@@ -94,6 +94,6 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   branch), Blob health, team unlock/lock, name gate, shared schemas, 28 unit + 4 e2e tests green.
 - 2026-12-03 · B02 · PR #2 · Packager CLI: scan/build/sample, real example package (98 screens, 4 pairs, 8.9 MB, ~2 min 40 s)
   published to the inbox as `pkg_pnbryhfvew`; 48 new unit tests (76 total) green; sample fixture in `e2e/fixtures/`.
-- 2026-12-03 · B03 · PR (see below) · Import wizard (inbox + file, Web Worker validation, phone/full + duplicate choices,
+- 2026-12-03 · B03 · PR #3 · Import wizard (inbox + file, Web Worker validation, phone/full + duplicate choices,
   screens step), direct-to-Blob uploads with resume, project cards with rename/archive/delete; real package (87 of 98 screens
   after Full only) uploads in ~40 s locally incl. a tab close mid-import; 23 new unit (99 total) + 2 new e2e (6 total) green.
