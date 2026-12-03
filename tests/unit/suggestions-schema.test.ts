@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { suggestionsSchema } from "@shared/suggestions-schema";
+
+const base = {
+  format: "snag-suggestions@1",
+  project: "abc123def456",
+  suggestions: [
+    {
+      screenKey: "101-530",
+      target: "build",
+      shape: "box",
+      x: 0.05,
+      y: 0.14,
+      w: 0.4,
+      h: 0.03,
+      elementName: "Price",
+      body: "Price is #000000 in the build; design uses #542338 (Cherry Cocoa).",
+      severity: "P2",
+    },
+  ],
+};
+
+describe("suggestions schema", () => {
+  it("accepts the documented example", () => {
+    expect(suggestionsSchema.safeParse(base).success).toBe(true);
+  });
+
+  it("defaults severity to P2 and accepts pins without w/h", () => {
+    const r = suggestionsSchema.safeParse({
+      ...base,
+      suggestions: [{ screenKey: "1-2", target: "design", shape: "pin", x: 0.5, y: 0.5, elementName: "Title", body: "Wrong font" }],
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.suggestions[0]!.severity).toBe("P2");
+  });
+
+  it("rejects w/h on a pin, coordinates outside 0..1 and boxes without size", () => {
+    const pinWithSize = { ...base.suggestions[0], shape: "pin" };
+    expect(suggestionsSchema.safeParse({ ...base, suggestions: [pinWithSize] }).success).toBe(false);
+    expect(suggestionsSchema.safeParse({ ...base, suggestions: [{ ...base.suggestions[0], x: 1.2 }] }).success).toBe(false);
+    const noW: Record<string, unknown> = { ...base.suggestions[0] };
+    delete noW.w;
+    expect(suggestionsSchema.safeParse({ ...base, suggestions: [noW] }).success).toBe(false);
+  });
+
+  it("rejects more than 200 suggestions and a wrong format", () => {
+    const many = Array.from({ length: 201 }, () => base.suggestions[0]);
+    expect(suggestionsSchema.safeParse({ ...base, suggestions: many }).success).toBe(false);
+    expect(suggestionsSchema.safeParse({ ...base, format: "snag-suggestions@2" }).success).toBe(false);
+  });
+});

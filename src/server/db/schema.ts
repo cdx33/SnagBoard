@@ -1,0 +1,237 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import {
+  EVENT_TYPES,
+  ISSUE_SHAPES,
+  ISSUE_SOURCES,
+  ISSUE_STATUSES,
+  ISSUE_TARGETS,
+  PROJECT_STATUSES,
+  SEVERITIES,
+  VARIANT_KINDS,
+} from "@shared/constants";
+
+/** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
+
+export const projectStatusEnum = pgEnum("project_status", PROJECT_STATUSES);
+export const variantKindEnum = pgEnum("variant_kind", VARIANT_KINDS);
+export const issueTargetEnum = pgEnum("issue_target", ISSUE_TARGETS);
+export const issueShapeEnum = pgEnum("issue_shape", ISSUE_SHAPES);
+export const severityEnum = pgEnum("severity", SEVERITIES);
+export const issueStatusEnum = pgEnum("issue_status", ISSUE_STATUSES);
+export const issueSourceEnum = pgEnum("issue_source", ISSUE_SOURCES);
+export const eventTypeEnum = pgEnum("event_type", EVENT_TYPES);
+
+const id = () => text().primaryKey().default(sql`gen_random_uuid()::text`);
+const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp({ withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+const version = () => integer().notNull().default(1);
+const deletedAt = () => timestamp({ withTimezone: true });
+
+export type Device = { width: number; viewportHeight: number };
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    figmaFileKey: text().notNull(),
+    figmaFileName: text().notNull(),
+    figmaRootNodeId: text().notNull(),
+    figmaUrl: text().notNull(),
+    packageVersion: integer().notNull(),
+    /** Not in SPEC §4 by name, but needed for resumable import (SPEC §10: "checked by packageId"). */
+    packageId: text().notNull(),
+    device: jsonb().$type<Device>().notNull(),
+    status: projectStatusEnum().notNull().default("importing"),
+    currentRound: integer().notNull().default(1),
+    firstPassCompletedAt: timestamp({ withTimezone: true }),
+    createdBy: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    version: version(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [uniqueIndex("projects_slug_uq").on(t.slug)],
+);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    key: text().notNull(),
+    name: text().notNull(),
+    position: integer().notNull(),
+  },
+  (t) => [uniqueIndex("categories_project_key_uq").on(t.projectId, t.key)],
+);
+
+export const screens = pgTable(
+  "screens",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    categoryId: text()
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    key: text().notNull(),
+    figmaNodeId: text().notNull(),
+    figmaName: text().notNull(),
+    displayName: text().notNull(),
+    stateLabel: text(),
+    position: integer().notNull(),
+    frameW: doublePrecision().notNull(),
+    frameH: doublePrecision().notNull(),
+    imageUrl: text().notNull(),
+    imageW: integer().notNull(),
+    imageH: integer().notNull(),
+    imageScale: doublePrecision().notNull(),
+    thumbUrl: text().notNull(),
+    thumbW: integer().notNull(),
+    thumbH: integer().notNull(),
+    annotationsUrl: text(),
+    variantGroupKey: text(),
+    variantKind: variantKindEnum(),
+    reviewedAt: timestamp({ withTimezone: true }),
+    reviewedBy: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    version: version(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    uniqueIndex("screens_project_key_uq").on(t.projectId, t.key),
+    index("screens_project_position_idx").on(t.projectId, t.position),
+  ],
+);
+
+export const buildShots = pgTable(
+  "build_shots",
+  {
+    id: id(),
+    screenId: text()
+      .notNull()
+      .references(() => screens.id, { onDelete: "cascade" }),
+    round: integer().notNull(),
+    url: text().notNull(),
+    width: integer().notNull(),
+    height: integer().notNull(),
+    uploadedBy: text(),
+    createdAt: createdAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [index("build_shots_screen_idx").on(t.screenId, t.createdAt)],
+);
+
+export const issues = pgTable(
+  "issues",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    screenId: text()
+      .notNull()
+      .references(() => screens.id, { onDelete: "cascade" }),
+    number: integer().notNull(),
+    target: issueTargetEnum().notNull(),
+    buildShotId: text().references(() => buildShots.id, { onDelete: "set null" }),
+    shape: issueShapeEnum().notNull(),
+    x: doublePrecision().notNull(),
+    y: doublePrecision().notNull(),
+    w: doublePrecision(),
+    h: doublePrecision(),
+    elementName: text().notNull(),
+    body: text().notNull(),
+    severity: severityEnum().notNull().default("P2"),
+    status: issueStatusEnum().notNull(),
+    source: issueSourceEnum().notNull().default("human"),
+    roundCreated: integer().notNull(),
+    lastConfirmedRound: integer(),
+    jiraKey: text(),
+    authorName: text().notNull(),
+    resolvedAt: timestamp({ withTimezone: true }),
+    resolvedBy: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    version: version(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    uniqueIndex("issues_project_number_uq").on(t.projectId, t.number),
+    index("issues_project_status_idx").on(t.projectId, t.status),
+    index("issues_screen_idx").on(t.screenId),
+  ],
+);
+
+export const replies = pgTable(
+  "replies",
+  {
+    id: id(),
+    issueId: text()
+      .notNull()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    authorName: text().notNull(),
+    body: text().notNull(),
+    createdAt: createdAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [index("replies_issue_idx").on(t.issueId)],
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    issueId: text().references(() => issues.id, { onDelete: "cascade" }),
+    screenId: text().references(() => screens.id, { onDelete: "cascade" }),
+    type: eventTypeEnum().notNull(),
+    by: text(),
+    data: jsonb().$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("events_project_created_idx").on(t.projectId, t.createdAt)],
+);
+
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: id(),
+    ip: text().notNull(),
+    ok: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auth_attempts_ip_created_idx").on(t.ip, t.createdAt)],
+);
+
+export type Project = typeof projects.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type Screen = typeof screens.$inferSelect;
+export type BuildShot = typeof buildShots.$inferSelect;
+export type Issue = typeof issues.$inferSelect;
+export type Reply = typeof replies.$inferSelect;
+export type Event = typeof events.$inferSelect;
