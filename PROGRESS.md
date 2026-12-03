@@ -45,6 +45,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   runs Node 22, which works. `NODE_USE_ENV_PROXY=1` needed for Node fetch in cloud sessions (README §5).
 - 2026-12-03 · B01 · Added a small "Set your name" chip in the top bar (uses `NameGate`) so the name can be set or
   changed any time; the comment flow in B05 will open `NameGate` before the first save.
+- 2026-12-03 · B01 · `vercel.json` pins `framework: nextjs` + `buildCommand: npm run vercel-build` (the Vercel project was
+  created on an empty repo, so its preset was "Other"). Blob store uses OIDC for Vercel projects; `BLOB_READ_WRITE_TOKEN`
+  was added manually in Vercel (all envs) because `handleUpload()`, cloud sessions and the packager need it — don't revoke it.
 - 2026-12-03 · B01 · Kept the `AGENTS.md` that Next writes (points agents at the bundled Next 16 docs in
   `node_modules/next/dist/docs/`).
 
