@@ -16,6 +16,10 @@ const prefsSchema = z.object({
   specsOverlay: z.boolean().catch(false),
   panelOpen: z.boolean().catch(true),
   panelTab: z.enum(["issues", "specs"]).catch("issues"),
+  /** Pins shown on the canvas (SPEC §6.2). Default All: resolved pins stay visible as green ✓. */
+  canvasFilter: z.enum(["all", "open", "mine"]).catch("all"),
+  /** Side panel Issues list filter. */
+  listFilter: z.enum(["open", "all", "mine"]).catch("open"),
 });
 export type StepPrefs = z.infer<typeof prefsSchema>;
 

@@ -118,7 +118,7 @@ export async function listEntryScreens(projectId: string): Promise<{ key: string
   return rows.map((r) => ({ key: r.key, reviewed: r.reviewedAt !== null }));
 }
 
-async function requireScreen(projectId: string, key: string) {
+export async function requireScreen(projectId: string, key: string) {
   const [row] = await getDb()
     .select()
     .from(screens)

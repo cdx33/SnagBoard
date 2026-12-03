@@ -5,6 +5,9 @@ import type { ImageRect, Point } from "@/lib/step/coords";
 
 export type CanvasTarget = "design" | "build";
 
+/** Canvas tool (SPEC §6.2): Comment (default) or Hand. */
+export type CanvasTool = "comment" | "hand";
+
 /**
  * Live coordinate helpers for the canvas (B05 pins use these). Rects come from the image elements,
  * so zoom, scroll and overlay mode are always accounted for.
@@ -18,6 +21,10 @@ export interface CanvasCoords {
   toNormalized(target: CanvasTarget, clientX: number, clientY: number): Point | null;
   /** 0..1 on the target image → client px. */
   toClient(target: CanvasTarget, n: Point): Point | null;
+  /** True while dragging would pan (Hand tool or Space held): pins must not be created or moved. */
+  panning: boolean;
+  /** Scrolls the pane showing `target` so the normalised point sits in its middle. */
+  scrollToCenter(target: CanvasTarget, n: Point): void;
 }
 
 export const CanvasCoordsContext = createContext<CanvasCoords | null>(null);

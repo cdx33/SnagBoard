@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronDownIcon, HandIcon, LayersIcon, LinkIcon, MinusIcon, PanelLeftIcon, PlusIcon, TypeIcon } from "lucide-react";
+import { ChevronDownIcon, HandIcon, LayersIcon, LinkIcon, MessageSquarePlusIcon, MinusIcon, PanelLeftIcon, PlusIcon, TypeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { StepPrefs } from "@/hooks/use-project-prefs";
 import { stepZoom, ZOOM_PRESETS, zoomLabel, type ZoomSetting } from "@/lib/step/zoom";
+import type { CanvasTool } from "./canvas-coords";
 
 function Toggle({
   pressed,
@@ -55,13 +56,15 @@ function Toggle({
 
 const Divider = () => <div className="mx-1 h-5 w-px bg-neutral-200" />;
 
-/** Floating canvas toolbar: tool, zoom, sync scroll, overlay, specs. B05 adds the Comment tool. */
+/** Floating canvas toolbar: tools (Comment / Hand), issue filter, zoom, sync scroll, overlay, specs. */
 export function CanvasToolbar({
   zoom,
   zoomSetting,
   onZoom,
-  hand,
-  onHand,
+  tool,
+  onTool,
+  canComment,
+  extra,
   prefs,
   setPrefs,
   hasBuild,
@@ -70,8 +73,10 @@ export function CanvasToolbar({
   zoom: number;
   zoomSetting: ZoomSetting;
   onZoom: (z: ZoomSetting) => void;
-  hand: boolean;
-  onHand: (on: boolean) => void;
+  tool: CanvasTool;
+  onTool: (tool: CanvasTool) => void;
+  canComment: boolean;
+  extra?: ReactNode;
   prefs: StepPrefs;
   setPrefs: (change: Partial<StepPrefs>) => void;
   hasBuild: boolean;
@@ -84,9 +89,20 @@ export function CanvasToolbar({
       aria-label="Canvas tools"
       className="absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-0.5 rounded-xl border bg-white p-1 shadow-md"
     >
-      <Toggle pressed={hand} onClick={() => onHand(!hand)} label="Hand tool" shortcut="H">
+      {canComment ? (
+        <Toggle pressed={tool === "comment"} onClick={() => onTool("comment")} label="Comment tool" shortcut="C">
+          <MessageSquarePlusIcon />
+        </Toggle>
+      ) : null}
+      <Toggle pressed={tool === "hand"} onClick={() => onTool(tool === "hand" && canComment ? "comment" : "hand")} label="Hand tool" shortcut="H">
         <HandIcon />
       </Toggle>
+      {extra ? (
+        <>
+          <Divider />
+          {extra}
+        </>
+      ) : null}
       <Divider />
       <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => onZoom(stepZoom(zoom, -1))}>
         <MinusIcon />

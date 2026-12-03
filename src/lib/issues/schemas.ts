@@ -1,0 +1,125 @@
+import { z } from "zod";
+import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, LIMITS, SEVERITIES, type IssueShape } from "@shared/constants";
+import { screenKeySchema } from "@shared/package-schema";
+
+/** Request contracts for `/api/p/[slug]/issues…` (B05). Used by the API routes and the step view. */
+
+const EPS = 1e-6;
+const unit = z.number().min(0).max(1);
+
+export const elementNameSchema = z
+  .string()
+  .trim()
+  .min(LIMITS.elementName.min, `Element: use at least ${LIMITS.elementName.min} characters`)
+  .max(LIMITS.elementName.max, `Element: use at most ${LIMITS.elementName.max} characters`);
+
+/** Plain text, line breaks kept; only outer whitespace is trimmed. */
+export const issueBodySchema = z
+  .string()
+  .trim()
+  .min(LIMITS.issueBody.min, `Describe what's wrong in at least ${LIMITS.issueBody.min} characters`)
+  .max(LIMITS.issueBody.max, `Keep it under ${LIMITS.issueBody.max} characters`);
+
+export const replyTextSchema = z
+  .string()
+  .trim()
+  .min(LIMITS.replyBody.min, "Write a reply first")
+  .max(LIMITS.replyBody.max, `Keep it under ${LIMITS.replyBody.max} characters`);
+
+export const geometrySchema = z.object({
+  x: unit,
+  y: unit,
+  w: unit.nullable(),
+  h: unit.nullable(),
+});
+export type GeometryInput = z.infer<typeof geometrySchema>;
+
+/** Pins have no size; boxes have a size that stays inside the image. Returns an error message or null. */
+export function geometryProblem(shape: IssueShape, g: GeometryInput): string | null {
+  if (shape === "pin") return g.w === null && g.h === null ? null : "A pin has no width or height.";
+  if (g.w === null || g.h === null || g.w <= 0 || g.h <= 0) return "A box needs a width and height.";
+  if (g.x + g.w > 1 + EPS || g.y + g.h > 1 + EPS) return "The box must stay inside the image.";
+  return null;
+}
+
+export const createIssueBodySchema = z
+  .object({
+    screenKey: screenKeySchema,
+    target: z.enum(ISSUE_TARGETS),
+    buildShotId: z.string().min(1).max(64).nullable().optional(),
+    shape: z.enum(ISSUE_SHAPES),
+    x: unit,
+    y: unit,
+    w: unit.nullable().optional(),
+    h: unit.nullable().optional(),
+    elementName: elementNameSchema,
+    body: issueBodySchema,
+    severity: z.enum(SEVERITIES).default("P2"),
+  })
+  .superRefine((v, ctx) => {
+    const problem = geometryProblem(v.shape, { x: v.x, y: v.y, w: v.w ?? null, h: v.h ?? null });
+    if (problem) ctx.addIssue({ code: "custom", message: problem, path: ["w"] });
+    if (v.target === "build" && !v.buildShotId) ctx.addIssue({ code: "custom", message: "Missing build shot.", path: ["buildShotId"] });
+    if (v.target === "design" && v.buildShotId) ctx.addIssue({ code: "custom", message: "Design issues have no build shot.", path: ["buildShotId"] });
+  });
+export type CreateIssueBody = z.infer<typeof createIssueBodySchema>;
+
+export const versionSchema = z.number().int().positive();
+
+export const patchIssueBodySchema = z
+  .object({
+    version: versionSchema,
+    elementName: elementNameSchema.optional(),
+    body: issueBodySchema.optional(),
+    severity: z.enum(SEVERITIES).optional(),
+    geometry: geometrySchema.optional(),
+    status: z.enum(ISSUE_STATUSES).optional(),
+    restore: z.literal(true).optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.elementName !== undefined ||
+      v.body !== undefined ||
+      v.severity !== undefined ||
+      v.geometry !== undefined ||
+      v.status !== undefined ||
+      v.restore !== undefined,
+    "Nothing to change.",
+  );
+export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
+
+export const versionBodySchema = z.object({ version: versionSchema });
+
+export const replyBodySchema = z.object({ body: replyTextSchema });
+
+export const restoreBodySchema = z.object({ restore: z.literal(true) });
+
+// ---------- list filters (SPEC §9 names, reused by the dashboard and exports) ----------
+
+const csv = <T extends readonly [string, ...string[]]>(values: T) =>
+  z
+    .string()
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.enum(values)));
+
+const boolParam = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
+export const listIssuesQuerySchema = z.object({
+  screen: screenKeySchema.optional(),
+  /** Comma list, or "all" (the default: every non-deleted status). */
+  status: z.union([z.literal("all"), csv(ISSUE_STATUSES)]).optional(),
+  severity: csv(SEVERITIES).optional(),
+  category: z.string().min(1).max(200).optional(),
+  round: z.coerce.number().int().positive().optional(),
+  source: z.enum(ISSUE_SOURCES).optional(),
+  hasJira: boolParam.optional(),
+});
+export type ListIssuesQuery = z.infer<typeof listIssuesQuerySchema>;
+
+/** URLSearchParams → plain object (empty values dropped) for `listIssuesQuerySchema`. */
+export function searchParamsObject(params: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of params) if (v !== "") out[k] = v;
+  return out;
+}

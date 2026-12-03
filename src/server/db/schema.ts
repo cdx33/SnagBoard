@@ -64,6 +64,8 @@ export const projects = pgTable(
     device: jsonb().$type<Device>().notNull(),
     status: projectStatusEnum().notNull().default("importing"),
     currentRound: integer().notNull().default(1),
+    /** Not in SPEC §4: last issue number handed out. Bumped in the same statement that inserts an issue (B05). */
+    lastIssueNumber: integer().notNull().default(0),
     firstPassCompletedAt: timestamp({ withTimezone: true }),
     createdBy: text(),
     createdAt: createdAt(),

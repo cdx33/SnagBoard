@@ -1,12 +1,25 @@
 "use client";
 
 import { cn } from "cn";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type UIEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  type UIEvent,
+} from "react";
 import { clientToNormalized, isInside, normalizedToClient, scrollForZoomAnchor, type Point } from "@/lib/step/coords";
 import { clampZoom, fitZoom, stepZoom } from "@/lib/step/zoom";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
 import type { StepPrefs } from "@/hooks/use-project-prefs";
-import { CanvasCoordsContext, type CanvasCoords, type CanvasTarget } from "./canvas-coords";
+import { CanvasCoordsContext, type CanvasCoords, type CanvasTarget, type CanvasTool } from "./canvas-coords";
 import { CanvasToolbar } from "./canvas-toolbar";
 
 /** Space around images inside each pane (SPEC §6.1 "generous space around images"). */
@@ -30,8 +43,17 @@ export interface ScreenCanvasProps {
   legend?: ReactNode;
   /** Drawn on top of the design image (specs outlines/highlights). */
   designLayer?: ReactNode;
-  /** Slot for pins/boxes (B05): rendered on top of each image, sized to the displayed image. */
+  /** Pins/boxes: rendered on top of each image, sized to the displayed image. */
   renderLayer?: (target: CanvasTarget, size: { width: number; height: number }) => ReactNode;
+  /** Current tool (owned by the step so `C`/`H` work everywhere). */
+  tool: CanvasTool;
+  onToolChange: (tool: CanvasTool) => void;
+  /** False on read-only layouts: no Comment tool. */
+  canComment: boolean;
+  /** Extra toolbar controls (issue filter). */
+  toolbarExtra?: ReactNode;
+  /** Receives the live coordinate helpers (for centring an issue from outside the canvas). */
+  coordsRef?: RefObject<CanvasCoords | null>;
   designHeader?: ReactNode;
   buildHeader?: ReactNode;
   /** Shown in the build pane when there is no build shot. */
@@ -53,7 +75,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   const { frame, design, build, prefs, setPrefs, narrow } = props;
   const overlay = prefs.overlay && build !== null && !narrow;
   const [paneWidth, setPaneWidth] = useState(0);
-  const [hand, setHand] = useState(false);
+  const hand = props.tool === "hand";
   const [space, setSpace] = useState(false);
   const panes = useRef<Panes>({ design: null, build: null, overlay: null });
   const images = useRef<Record<CanvasTarget, HTMLDivElement | null>>({ design: null, build: null });
@@ -235,7 +257,8 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   const drag = useRef<{ el: HTMLElement; x: number; y: number; left: number; top: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (!panning || e.button !== 0) return;
+    // React bubbles events from portals (issue popovers) through here: only pan for real pane clicks.
+    if (!panning || e.button !== 0 || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     drag.current = { el, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
@@ -258,7 +281,6 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     "=": () => applyZoom(stepZoom(zoomRef.current, 1)),
     "-": () => applyZoom(stepZoom(zoomRef.current, -1)),
     "0": () => applyZoom("fit"),
-    h: () => setHand((v) => !v),
     s: () => setPrefs({ specsOverlay: !prefs.specsOverlay }),
     o: () => {
       if (build && !narrow) setPrefs({ overlay: !prefs.overlay });
@@ -276,7 +298,20 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     return {
       zoom,
       frame,
+      panning,
       getRect,
+      scrollToCenter: (t, n) => {
+        const pane = overlay ? panes.current.overlay : panes.current[t];
+        const r = getRect(t);
+        if (!pane || !r) return;
+        const pr = pane.getBoundingClientRect();
+        const p = normalizedToClient(n, r);
+        pane.scrollTo({
+          top: pane.scrollTop + (p.y - (pr.top + pr.height / 2)),
+          left: pane.scrollLeft + (p.x - (pr.left + pr.width / 2)),
+          behavior: "smooth",
+        });
+      },
       toNormalized: (t, x, y) => {
         const r = getRect(t);
         return r ? clientToNormalized({ x, y }, r) : null;
@@ -286,7 +321,8 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         return r ? normalizedToClient(n, r) : null;
       },
     };
-  }, [frame, zoom]);
+  }, [frame, overlay, panning, zoom]);
+  useImperativeHandle(props.coordsRef, () => coords, [coords]);
 
   const designImageRef = useCallback((el: HTMLDivElement | null) => {
     images.current.design = el;
@@ -336,7 +372,12 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   );
 
   const designStage = (
-    <div ref={designImageRef} data-canvas-target="design" className="absolute top-0 left-0 bg-white shadow-sm ring-1 ring-black/5" style={{ width: displayW, height: designH }}>
+    <div
+      ref={designImageRef}
+      data-canvas-target="design"
+      className="absolute top-0 left-0 bg-white shadow-sm ring-1 ring-black/5 has-[>[data-crosshair]]:cursor-crosshair"
+      style={{ width: displayW, height: designH }}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
       <img
         src={design.url}
@@ -358,7 +399,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
       <div
         ref={buildImageRef}
         data-canvas-target="build"
-        className={cn("absolute top-0 left-0", !inOverlay && "bg-white shadow-sm ring-1 ring-black/5")}
+        className={cn("absolute top-0 left-0 has-[>[data-crosshair]]:cursor-crosshair", !inOverlay && "bg-white shadow-sm ring-1 ring-black/5")}
         style={{ width: displayW, height: buildH }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
@@ -456,8 +497,10 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           zoom={zoom}
           zoomSetting={prefs.zoom}
           onZoom={applyZoom}
-          hand={hand}
-          onHand={setHand}
+          tool={props.tool}
+          onTool={props.onToolChange}
+          canComment={props.canComment}
+          extra={props.toolbarExtra}
           prefs={prefs}
           setPrefs={setPrefs}
           hasBuild={build !== null}
