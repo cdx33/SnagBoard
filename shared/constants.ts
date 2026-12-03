@@ -83,6 +83,9 @@ export const TEAM_COOKIE = "snag_team";
 export const NAME_COOKIE = "snag_name";
 export const NAME_STORAGE_KEY = "snag:name";
 export const LAST_SCREEN_STORAGE_PREFIX = "snag:last:";
+/** Cookie mirror of `snag:last:<slug>` (path `/p/<slug>`) so the server can open the right screen without a blank first paint. */
+export const LAST_SCREEN_COOKIE = "snag_last";
+export const PREFS_STORAGE_PREFIX = "snag:prefs:";
 export const TEAM_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
 export const PASSCODE_HEADER = "x-snag-passcode";
 
