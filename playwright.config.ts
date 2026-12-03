@@ -9,7 +9,12 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL, trace: "off" },
+  use: {
+    baseURL,
+    trace: "off",
+    // Cloud sessions: the browser uploads straight to Blob, so it needs the outbound proxy too.
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "localhost,127.0.0.1" } : undefined,
+  },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: {
     command: `npm run dev -- -p ${PORT}`,

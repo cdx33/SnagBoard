@@ -4,7 +4,7 @@ import { LockButton } from "@/components/app/lock-button";
 import { NameChip } from "@/components/app/name-chip";
 import { PageShell } from "@/components/app/top-bar";
 import { UnlockForm } from "@/components/app/unlock-form";
-import { Badge } from "@/components/ui/badge";
+import { ProjectCard, type ProjectCardData } from "@/components/projects/project-card";
 import { Button } from "@/components/ui/button";
 import { getTeam } from "@/server/auth/team";
 import { listProjects, type ProjectListItem } from "@/server/services/projects";
@@ -66,22 +66,42 @@ function EmptyProjects() {
   );
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
 function ProjectList({ projects }: { projects: ProjectListItem[] }) {
+  const toCard = (p: ProjectListItem): ProjectCardData => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    status: p.status,
+    version: p.version,
+    createdAt: p.createdAt.toISOString(),
+    screenCount: p.screenCount,
+    openIssueCount: p.openIssueCount,
+  });
+  const active = projects.filter((p) => p.status !== "archived");
+  const archived = projects.filter((p) => p.status === "archived");
   return (
-    <ul className="divide-y rounded-xl border bg-white">
-      {projects.map((p) => (
-        <li key={p.id}>
-          <Link href={`/p/${p.slug}`} className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50">
-            <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-            {p.status === "importing" ? <Badge variant="outline">Import incomplete</Badge> : null}
-            {p.status === "archived" ? <Badge variant="secondary">Archived</Badge> : null}
-            <span className="text-muted-foreground text-sm">Round {p.currentRound}</span>
-            <span className="text-muted-foreground w-28 text-right text-sm">{dateFormat.format(p.updatedAt)}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-8">
+      {active.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {active.map((p) => (
+            <ProjectCard key={p.id} project={toCard(p)} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">All projects are archived. Start a new one with New project.</p>
+      )}
+      {archived.length > 0 ? (
+        <section aria-labelledby="archived-heading" className="flex flex-col gap-3">
+          <h2 id="archived-heading" className="text-muted-foreground font-medium">
+            Archived
+          </h2>
+          <ul className="grid grid-cols-1 gap-3 opacity-80 sm:grid-cols-2 lg:grid-cols-3">
+            {archived.map((p) => (
+              <ProjectCard key={p.id} project={toCard(p)} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   );
 }

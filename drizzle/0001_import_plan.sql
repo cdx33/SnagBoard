@@ -1,0 +1,2 @@
+ALTER TABLE "projects" ADD COLUMN "import_plan" jsonb;--> statement-breakpoint
+CREATE UNIQUE INDEX "projects_importing_package_uq" ON "projects" USING btree ("package_id") WHERE "projects"."status" = 'importing';

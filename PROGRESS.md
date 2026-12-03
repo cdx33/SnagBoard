@@ -8,7 +8,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 |---|---|---|---|---|---|---|
 | [x] | `prompts/B01-foundation.md` | Foundation: app, DB, Blob, auth, deploy | Vercel + Neon + Blob set up (README §2) | Opus 5.5 | high | **on** |
 | [x] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
-| [ ] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
@@ -64,6 +64,29 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   and `shared/image-size.ts` (PNG/WebP header reader). The import wizard should reuse them.
 - 2026-12-03 · B02 · The CLI re-spawns itself with `NODE_USE_ENV_PROXY=1` when an HTTPS proxy is set (cloud sessions),
   so no env prefix is needed. Deps: `sharp`, `jszip` (dependencies), `p-limit` (dev).
+- 2026-12-03 · B03 · **`projects.importPlan` (jsonb, nullable)** — not in SPEC §4. Holds the resolved screen list (key,
+  category, position, variant) while `status = importing`; cleared on finish. Resume therefore never re-asks the choices,
+  and `finish` checks every planned screen is registered. Plus a partial unique index on `package_id` where
+  `status = 'importing'`, so two parallel starts of the same package can't create two projects (migration `0001`).
+- 2026-12-03 · B03 · Re-importing a package whose project is already **ready** is allowed (user decision): the Summary step
+  says "already imported as X — Open it" and Import makes a separate project. An *unfinished* import of the same package
+  is always continued with its earlier choices (Summary offers "Resume import"; `POST /api/projects` returns it too).
+- 2026-12-03 · B03 · Choice rules: pairs first, then duplicates among what's left ("Keep first" = first remaining in
+  project order; options Keep first / Keep all). Only "Both" sets `variantKind`/`variantGroupKey`; if one side of a Both pair
+  is unticked on the Screens step, the other becomes a normal screen. Positions = chosen category order, then package order.
+  Categories with no screens are not created.
+- 2026-12-03 · B03 · Blob layout `projects/<projectId>/{screens,thumbs,annotations}/<key>.<ext>` (same as in the zip), public,
+  no random suffix, `allowOverwrite` for resume. The token route only issues tokens (no `onUploadCompleted`); it checks team
+  cookie + same origin, the exact path pattern, `clientPayload.projectId`, project still `importing`, content types and sizes
+  (image 50 MB, thumb 2 MB, annotations 10 MB). Register validates that every URL is on this store under the project prefix.
+- 2026-12-03 · B03 · Screens are registered every 10 uploaded screens, so a closed tab re-uploads at most ~13 screens.
+  The **inbox copy is deleted by `finish`** (server-side, best effort) whichever source was used. Delete project = Blob prefix
+  delete, then a hard row delete (cascade). Archive/restore and rename use `version` (409 on mismatch). Archived projects are
+  listed in an "Archived" group with Restore.
+- 2026-12-03 · B03 · Playwright passes `HTTPS_PROXY` to Chromium (bypass localhost) because the browser uploads straight to
+  Blob. Inbox zips download in the browser from the public Blob URL (CORS `*`, checked).
+- 2026-12-03 · B03 · `/p/[slug]` is a plain screen list grouped by category until B04 (the "open the first step" redirect
+  lands there for now).
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -71,3 +94,6 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   branch), Blob health, team unlock/lock, name gate, shared schemas, 28 unit + 4 e2e tests green.
 - 2026-12-03 · B02 · PR #2 · Packager CLI: scan/build/sample, real example package (98 screens, 4 pairs, 8.9 MB, ~2 min 40 s)
   published to the inbox as `pkg_pnbryhfvew`; 48 new unit tests (76 total) green; sample fixture in `e2e/fixtures/`.
+- 2026-12-03 · B03 · PR #3 · Import wizard (inbox + file, Web Worker validation, phone/full + duplicate choices,
+  screens step), direct-to-Blob uploads with resume, project cards with rename/archive/delete; real package (87 of 98 screens
+  after Full only) uploads in ~40 s locally incl. a tab close mid-import; 23 new unit (99 total) + 2 new e2e (6 total) green.

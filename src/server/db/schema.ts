@@ -21,6 +21,7 @@ import {
   SEVERITIES,
   VARIANT_KINDS,
 } from "@shared/constants";
+import type { ImportPlan } from "@/lib/import/schemas";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -58,6 +59,8 @@ export const projects = pgTable(
     packageVersion: integer().notNull(),
     /** Not in SPEC §4 by name, but needed for resumable import (SPEC §10: "checked by packageId"). */
     packageId: text().notNull(),
+    /** Not in SPEC §4: the resolved import choices while `status = importing` (resume + finish check). Cleared on finish. */
+    importPlan: jsonb().$type<ImportPlan>(),
     device: jsonb().$type<Device>().notNull(),
     status: projectStatusEnum().notNull().default("importing"),
     currentRound: integer().notNull().default(1),
@@ -68,7 +71,11 @@ export const projects = pgTable(
     version: version(),
     deletedAt: deletedAt(),
   },
-  (t) => [uniqueIndex("projects_slug_uq").on(t.slug)],
+  (t) => [
+    uniqueIndex("projects_slug_uq").on(t.slug),
+    // At most one unfinished import per package, so a second POST resumes instead of duplicating.
+    uniqueIndex("projects_importing_package_uq").on(t.packageId).where(sql`${t.status} = 'importing'`),
+  ],
 );
 
 export const categories = pgTable(
