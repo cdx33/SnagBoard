@@ -80,6 +80,7 @@ export function useIssueWorkspace({
   /** Issue to scroll into the middle once it is on screen. */
   const centerOn = useRef<number | null>(null);
   const pendingOpen = useRef<number | null>(initial.open);
+  const [openTick, setOpenTick] = useState(0);
   const resolving = useRef(false);
   const effectiveTool: CanvasTool = readOnly ? "hand" : tool;
   const currentShotId = screen?.buildShot?.id ?? null;
@@ -161,7 +162,7 @@ export function useIssueWorkspace({
       .finally(() => {
         resolving.current = false;
       });
-  }, [go, issues, loaded, open, screenKey, slug]);
+  }, [go, issues, loaded, open, openTick, screenKey, slug]);
 
   // The URL always reflects the open issue (SPEC §6).
   useEffect(() => {
@@ -258,6 +259,11 @@ export function useIssueWorkspace({
   );
 
   const select = useCallback((issue: IssueDto) => void open(issue, true), [open]);
+  /** Opens issue `#n` wherever it is (this screen, or another one: the screen changes first). */
+  const requestOpen = useCallback((n: number) => {
+    pendingOpen.current = n;
+    setOpenTick((t) => t + 1);
+  }, []);
   const onMarkerOpen = useCallback((issue: IssueDto) => void open(issue, false), [open]);
   const onMove = useCallback((issue: IssueDto, g: IssueGeometry) => void actions.move(issue, g).catch(() => undefined), [actions]);
 
@@ -379,5 +385,10 @@ export function useIssueWorkspace({
     dialogs,
     openCount: issues.filter((i) => i.status === "open").length,
     confirmLeave,
+    /** This screen's issues and the write actions (re-check uses them). */
+    screenIssues: actions,
+    openNumber,
+    select,
+    requestOpen,
   };
 }

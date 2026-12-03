@@ -11,7 +11,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
-| [ ] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
+| [x] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [ ] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [ ] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 
@@ -133,6 +133,32 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   that shot. The URL follows the open thread via `history.replaceState`. The step page server-renders the first screen's issues.
 - 2026-12-03 · B05 · Vitest aliases `server-only` to a stub; `tests/unit/issues-db.test.ts` runs against `DATABASE_URL` with a
   throw-away project (hard-deleted after) and is skipped without database env vars.
+- 2026-12-03 · B06 · **Stats = `src/server/stats.ts`**: pure `computeStats` / `computeMap` over rows + DB wrapper `loadStatsRows`
+  (one query set for dashboard, map and re-check). "Resolved this round" = issues now `resolved` with a `status_changed → resolved`
+  event since the current round began (latest `round_started` event, or project creation in round 1).
+- 2026-12-03 · B06 · **Re-check progress "23 / 40"**: total = open issues from earlier rounds + earlier-round issues fixed in this round;
+  done = Persisting + those fixed. So the total stays steady when someone clicks Fixed. SPEC §5 doesn't define it; this is the reading that
+  matches "re-checked 23 / 40 open issues".
+- 2026-12-03 · B06 · **Re-check API**: "Still there" = `POST /api/p/[slug]/issues/[number]/still-there {version}` (sets
+  `lastConfirmedRound`); "Fixed" = the existing PATCH `status: resolved` (so it keeps its Undo toast). No new event type (that would need a
+  DB enum migration): "Still there" is logged as `issue_edited` with `data.recheck = "still_there"`. `GET /api/p/[slug]/recheck` returns
+  progress + the screens still pending.
+- 2026-12-03 · B06 · **New team-only routes** (cookie or `x-snag-passcode`): `POST /api/p/[slug]/rounds {fromRound}` (409 if the round already
+  moved on, so a double click can't skip one) and `POST /api/p/[slug]/first-pass` ("Finish first pass now", `data.auto = false`).
+  `POST …/s/[key]/reviewed` now also returns `firstPassJustCompleted` + `issueCount`; the one-time "First pass complete — N issues found"
+  dialog shows only for the person whose click completed it (others see the dashboard unlock).
+- 2026-12-03 · B06 · **Map**: `GET /api/p/[slug]/map` (compact keys: `n/e/b` lines, `els` for search) is preloaded 1.5 s after the step opens
+  and revalidated on open. Thumbs `loading=lazy`, cards `content-visibility:auto`. Size S/M/L is `mapSize` in `snag:prefs:<slug>`.
+  A 150-screen mocked payload opened in ~250 ms (dev build, incl. Playwright overhead). Clicking an issue line goes through
+  `requestOpen(n)` in the issue workspace, so another screen / build shot is handled by the existing `?issue=` logic.
+- 2026-12-03 · B06 · **Re-check mode** = `?recheck=1` on any step (kept while navigating). Prev/next only visit screens with not-yet-re-checked
+  open issues (wrapping); the list sits above the Issues/Specs tabs; the Reviewed button is replaced by the progress pill + "Exit re-check"
+  (→ dashboard). When nothing is pending → toast + dashboard. Below 900 px (read-only layout) the mode is ignored.
+- 2026-12-03 · B06 · **Dashboard**: server-rendered; filters live in the URL (SPEC §9 names + `group=persisting|not_rechecked|new` for the tiles and
+  `q` for search; default `status=open`). Before the first pass the sections are visible but `inert` and greyed. Re-rendered from the server
+  every 10 s while visible (`router.refresh`). Outputs buttons are disabled "Coming in B07"; Jira keys already show as chips when set.
+- 2026-12-03 · B06 · Project entry is unchanged: SPEC §6 puts "resume where you left off" before "dashboard after the first pass", so a browser
+  with a remembered screen still resumes on it; a fresh browser lands on the dashboard.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -151,3 +177,5 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   autocomplete, move/resize with Undo, threads with replies, Resolve / Won't fix / Reopen, Accept / Reject, soft delete with
   Undo, `?issue=` links, 409 conflict handling; 24 new unit (151 total, incl. 7 against the DB: 10 concurrent creates → #1–#10)
   + 10 new e2e (22 total) green.
+- 2026-12-03 · B06 · PR #6 · Map modal (thumbnail cards, search, filters, sizes), dashboard (locked state, tiles, round card, breakdowns,
+  URL-filtered issue list), first-pass dialog, rounds + re-check mode; 23 new unit (174 total) + 7 new e2e (29 total) green.

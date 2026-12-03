@@ -20,6 +20,8 @@ const prefsSchema = z.object({
   canvasFilter: z.enum(["all", "open", "mine"]).catch("all"),
   /** Side panel Issues list filter. */
   listFilter: z.enum(["open", "all", "mine"]).catch("open"),
+  /** Map thumbnail size (SPEC §7: remembered). */
+  mapSize: z.enum(["s", "m", "l"]).catch("m"),
 });
 export type StepPrefs = z.infer<typeof prefsSchema>;
 

@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import type { IssueDto } from "@/lib/issues/types";
+import { applyDashboardFilters, dashboardHref, DEFAULT_FILTERS, filtersToSearch, parseDashboardFilters, toApiQuery } from "./filters";
+
+const issue = (over: Partial<IssueDto>): IssueDto => ({
+  id: "i",
+  number: 1,
+  screenKey: "101-1",
+  target: "design",
+  buildShotId: null,
+  shape: "pin",
+  x: 0,
+  y: 0,
+  w: null,
+  h: null,
+  elementName: "Price",
+  body: "Wrong colour",
+  severity: "P2",
+  status: "open",
+  source: "human",
+  roundCreated: 1,
+  lastConfirmedRound: null,
+  jiraKey: null,
+  authorName: "Ann",
+  resolvedAt: null,
+  resolvedBy: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+  version: 1,
+  replyCount: 0,
+  ...over,
+});
+
+describe("dashboard filters", () => {
+  it("defaults to open issues and ignores bad values", () => {
+    expect(parseDashboardFilters({})).toEqual(DEFAULT_FILTERS);
+    const f = parseDashboardFilters({ status: "nonsense", severity: "P9", round: "-3", group: "x", hasJira: "maybe" });
+    expect(f).toEqual(DEFAULT_FILTERS);
+  });
+
+  it("round-trips through the query string, leaving defaults out", () => {
+    expect(filtersToSearch(DEFAULT_FILTERS)).toBe("");
+    const f = parseDashboardFilters({ status: "all", severity: "P1", category: "cart", round: "2", source: "claude", hasJira: "true", group: "new", q: " price " });
+    expect(f).toMatchObject({ status: "all", severity: "P1", category: "cart", round: 2, source: "claude", hasJira: true, group: "new", q: "price" });
+    expect(parseDashboardFilters(Object.fromEntries(new URLSearchParams(filtersToSearch(f))))).toEqual(f);
+  });
+
+  it("builds tile links to a filtered list", () => {
+    expect(dashboardHref("abc", { status: "open", group: "persisting" })).toBe("/p/abc/dashboard?group=persisting#issues");
+    expect(dashboardHref("abc", { status: "resolved" })).toBe("/p/abc/dashboard?status=resolved#issues");
+    expect(dashboardHref("abc")).toBe("/p/abc/dashboard#issues");
+  });
+
+  it("maps to the API filters", () => {
+    expect(toApiQuery(DEFAULT_FILTERS)).toMatchObject({ status: ["open"] });
+    expect(toApiQuery({ ...DEFAULT_FILTERS, status: "all", severity: "P3", hasJira: false })).toMatchObject({ status: "all", severity: ["P3"], hasJira: false });
+  });
+
+  it("applies the round groups and the search box", () => {
+    const list = [
+      issue({ number: 1, roundCreated: 1, lastConfirmedRound: 2 }), // persisting in round 2
+      issue({ number: 2, roundCreated: 1 }), // not re-checked
+      issue({ number: 3, roundCreated: 2, elementName: "Banner" }), // new
+      issue({ number: 4, roundCreated: 2, status: "suggested" }), // suggested is never "new"
+    ];
+    const ctx = () => ({ screenName: "CART", stateLabel: null });
+    const numbers = (f: Partial<typeof DEFAULT_FILTERS>) => applyDashboardFilters(list, { ...DEFAULT_FILTERS, ...f }, 2, ctx).map((i) => i.number);
+    expect(numbers({ group: "persisting" })).toEqual([1]);
+    expect(numbers({ group: "not_rechecked" })).toEqual([2]);
+    expect(numbers({ group: "new" })).toEqual([3]);
+    expect(numbers({ q: "banner" })).toEqual([3]);
+    expect(numbers({ q: "#2" })).toEqual([2]);
+    expect(numbers({ q: "cart" })).toEqual([1, 2, 3, 4]);
+    expect(numbers({ q: "nothing" })).toEqual([]);
+  });
+});

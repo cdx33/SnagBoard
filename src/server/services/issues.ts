@@ -286,6 +286,35 @@ export async function rejectIssue(project: Project, number: number, version: num
   return deleteIssue(project, number, version, by, { rejected: true });
 }
 
+// ---------- re-check (SPEC §5) ----------
+
+/**
+ * Re-check "Still there": sets `lastConfirmedRound = currentRound` on an open issue from an earlier
+ * round. ("Fixed" is the normal open → resolved change.) Logged as `issue_edited` with a `recheck`
+ * marker, since SPEC §4 has no event type of its own for it.
+ */
+export async function confirmStillThere(project: Project, number: number, version: number, by: string | null): Promise<IssueDto> {
+  const current = await requireLiveIssue(project.id, number);
+  if (current.version !== version) throw conflict(current);
+  if (current.status !== "open" || current.roundCreated >= project.currentRound) {
+    throw conflict(current, "This issue isn't waiting for a re-check — updated to the latest.");
+  }
+  if (current.lastConfirmedRound === project.currentRound) return toIssueDto(current);
+  const [row] = await getDb()
+    .update(issues)
+    .set({ lastConfirmedRound: project.currentRound, version: sql`${issues.version} + 1` })
+    .where(and(eq(issues.id, current.id), eq(issues.version, version), eq(issues.status, "open"), isNull(issues.deletedAt)))
+    .returning();
+  if (!row) throw conflict(await findIssue(project.id, number));
+  await logEvents(
+    project,
+    row,
+    [{ type: "issue_edited", data: { recheck: "still_there", round: project.currentRound, from: { lastConfirmedRound: current.lastConfirmedRound }, to: { lastConfirmedRound: project.currentRound } } }],
+    by,
+  );
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount });
+}
+
 // ---------- replies ----------
 
 export async function addReply(project: Project, number: number, body: string, by: string | null): Promise<ReplyDto> {

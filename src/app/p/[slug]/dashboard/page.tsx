@@ -3,51 +3,129 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
+import { CategoryCard, SeverityCard, TopScreensCard } from "@/components/dashboard/breakdowns";
+import { AutoRefresh } from "@/components/dashboard/auto-refresh";
+import { FirstPassCard } from "@/components/dashboard/first-pass-card";
+import { IssueFilters } from "@/components/dashboard/issue-filters";
+import { IssueTable } from "@/components/dashboard/issue-table";
+import { OutputsCard } from "@/components/dashboard/outputs-card";
+import { RoundCard } from "@/components/dashboard/round-card";
+import { StatTiles } from "@/components/dashboard/stat-tiles";
 import { ProjectImporting } from "@/components/project/project-importing";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQuery } from "@/lib/dashboard/filters";
 import { decideEntry } from "@/lib/step/entry";
 import { stepPath } from "@/lib/step/types";
+import { getTeam } from "@/server/auth/team";
+import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
-import { listEntryScreens } from "@/server/services/steps";
+import { computeStats, loadStatsRows } from "@/server/stats";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-/** Dashboard (SPEC §8). For now only the first-pass card; the full dashboard comes with B06. */
-export default async function DashboardPage({ params }: PageProps<"/p/[slug]/dashboard">) {
+/** Dashboard (SPEC §8): locked behind the first pass, then numbers, round card, breakdowns, issue list, outputs. */
+export default async function DashboardPage({ params, searchParams }: PageProps<"/p/[slug]/dashboard">) {
   const { slug } = await params;
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
 
-  const list = await listEntryScreens(project.id);
-  const reviewed = list.filter((s) => s.reviewed).length;
+  const filters = parseDashboardFilters(await searchParams);
+  const [rows, issues, isTeam] = await Promise.all([loadStatsRows(project), listIssues(project, toApiQuery(filters)), getTeam()]);
+  const stats = computeStats({
+    round: project.currentRound,
+    categories: rows.categories,
+    screens: rows.screens,
+    issues: rows.issues,
+    resolvedThisRoundIds: rows.resolvedThisRoundIds,
+  });
+
   const firstPassDone = project.firstPassCompletedAt !== null;
-  const target = decideEntry({ lastKey: null, screens: list, firstPassComplete: false });
+  const target = decideEntry({
+    lastKey: null,
+    screens: rows.screens.map((s) => ({ key: s.key, reviewed: s.reviewed })),
+    firstPassComplete: false,
+  });
   const continueHref = target.kind === "screen" ? stepPath(slug, target.key) : null;
+
+  const screenByKey = new Map(rows.screens.map((s) => [s.key, s]));
+  const categoryById = new Map(rows.categories.map((c) => [c.id, c.name]));
+  const info = (i: { screenKey: string }) => {
+    const s = screenByKey.get(i.screenKey);
+    return s ? { screenName: s.displayName, stateLabel: s.stateLabel, categoryName: categoryById.get(s.categoryId) ?? "" } : undefined;
+  };
+  const shown = applyDashboardFilters(issues, filters, project.currentRound, (i) => {
+    const s = info(i);
+    return s ? { screenName: s.screenName, stateLabel: s.stateLabel } : undefined;
+  });
 
   return (
     <PageShell>
+      <AutoRefresh />
       <div className="mb-6 flex flex-wrap items-baseline gap-3">
         <h1 className="text-xl font-semibold">{project.name}</h1>
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
-      </div>
-      <section aria-label="First pass" className="flex max-w-xl flex-col gap-3 rounded-xl border bg-white p-5">
-        <h2 className="font-medium">
-          {firstPassDone ? "First pass complete" : "First pass"}: {reviewed} / {list.length} screens reviewed
-        </h2>
-        <Progress value={list.length ? (reviewed / list.length) * 100 : 0} aria-label="Screens reviewed" />
-        <p className="text-muted-foreground text-sm">
-          {firstPassDone
-            ? "Issue counts, rounds and exports will show here."
-            : "Walk through every screen and mark it reviewed. Issue counts, rounds and exports unlock after the first pass."}
-        </p>
-        {continueHref ? (
-          <Button asChild className="w-fit">
-            <Link href={continueHref}>{firstPassDone ? "Open the screens" : "Continue reviewing"}</Link>
+        {firstPassDone && continueHref ? (
+          <Button asChild variant="outline" size="sm" className="ml-auto">
+            <Link href={continueHref}>Open the screens</Link>
           </Button>
         ) : null}
-      </section>
+      </div>
+
+      <div className="flex flex-col gap-6">
+        {firstPassDone ? null : (
+          <FirstPassCard
+            slug={slug}
+            reviewed={stats.screens.reviewed}
+            total={stats.screens.total}
+            done={false}
+            continueHref={continueHref}
+            isTeam={isTeam}
+          />
+        )}
+
+        {/* Before the first pass everything below is visible but greyed and not clickable (SPEC §8). */}
+        <div className="relative flex flex-col gap-6">
+          {firstPassDone ? null : (
+            <p role="status" className="text-muted-foreground -mb-3 text-sm font-medium">
+              Unlocks after the first pass
+            </p>
+          )}
+          <div inert={!firstPassDone} aria-hidden={!firstPassDone || undefined} className={firstPassDone ? "flex flex-col gap-6" : "pointer-events-none flex flex-col gap-6 opacity-45 select-none"}>
+            <StatTiles slug={slug} counts={stats.counts} round={project.currentRound} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <RoundCard slug={slug} recheck={stats.recheck} openCount={stats.counts.open} isTeam={isTeam && firstPassDone} />
+              <SeverityCard slug={slug} bySeverity={stats.bySeverity} />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <CategoryCard slug={slug} rows={stats.byCategory} />
+              <TopScreensCard slug={slug} rows={stats.topScreens} />
+            </div>
+            <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
+              <h2 className="font-medium">Issues</h2>
+              <IssueFilters filters={filters} categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))} round={project.currentRound} />
+              <IssueTable
+                slug={slug}
+                issues={shown}
+                info={info}
+                empty={hasActiveFilters(filters) ? "No issues match these filters." : "No open issues yet. Click a screen to add one."}
+              />
+            </section>
+            <OutputsCard isTeam={isTeam} />
+          </div>
+        </div>
+
+        {firstPassDone ? (
+          <FirstPassCard
+            slug={slug}
+            reviewed={stats.screens.reviewed}
+            total={stats.screens.total}
+            done
+            continueHref={continueHref}
+            isTeam={false}
+          />
+        ) : null}
+      </div>
     </PageShell>
   );
 }
