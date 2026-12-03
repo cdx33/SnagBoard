@@ -27,8 +27,8 @@ validates, build uploads it with `@vercel/blob` `put` (multipart, public, conten
 `inbox/<packageId>/<file name>` plus a small `inbox/<packageId>/info.json` (name, createdAt, screens, size, Figma link),
 and prints `Import it: <SNAGBOARD_URL>/import?inbox=<packageId>`. This is how packages made in a cloud session reach
 the app without downloading anything.
-`packages/` and `.packager-cache/` are git-ignored. Downloads are cached in `.packager-cache/<fileKey>/` so
-a failed run resumes.
+`packages/` and `.packager-cache/` are git-ignored. Downloads are cached in `.packager-cache/<fileKey>/<version>/`
+(per Figma file version, so a changed file never reuses stale data) so a failed run resumes.
 
 ## Token
 
@@ -42,9 +42,11 @@ Settings → Security → Personal access tokens → scope **File content: Read-
    `branchKey`. `node-id=100-11873` → `100:11873`. No `node-id` → list pages (`GET /v1/files/<key>?depth=1`)
    and exit with "Add a page or section link (right-click the page → Copy link)".
 2. `GET /v1/files/<key>/nodes?ids=<root>&depth=2` → root node and its children (+ grandchildren for sections).
+   Non-archive SECTION children are then fetched again with `depth=2` so `TYPE` label frames inside sections can be read.
 3. Annotations: `GET /v1/files/<key>/nodes?ids=<up to 5 screen ids>` (full depth) — batch of 5, sequential with
    concurrency ≤ 3. The response's `styles` map gives style names for `node.styles.fill` / `node.styles.text`.
-4. Images: `GET /v1/images/<key>?ids=<≤10 ids>&format=png&scale=2` → download each S3 URL. If Figma returns a
+4. Images: `GET /v1/images/<key>?ids=<≤10 ids>&format=png&scale=2&use_absolute_bounds=true` (without it, frame
+   shadows make renders larger than the frame — 830 px instead of 430 on the example file) → download each S3 URL. If Figma returns a
    null URL or the request times out, retry that id alone, then at scale 1, then report it as a warning.
 5. Every call: retry on 429/5xx with exponential backoff (respect `Retry-After`), max 5 tries. Clear error text
    for 403 ("token has no access to this file") and 404 ("check the link").
@@ -89,8 +91,10 @@ So pairs need both position and a visual check:
    `|P.y − F.y| ≤ 200`, `|P.x − F.x| ≤ 2.5 × W`, and equal state labels (or both null).
 2. **Similarity**: render both to grayscale at 64 px width. Compare the region from 7 % to 75 % of the
    **phone** height (skips the status bar and bottom tab bars/sticky buttons) against the same region of F.
-   `similarity = 1 − meanAbsDiff / 255`.
-3. Accept if `similarity ≥ 0.90` (constant `VARIANT_THRESHOLD`, tune once on the example file — see below).
+   `similarity` = Pearson correlation of the two regions, clamped to 0..1 (flat, no-variance regions fall back to
+   the mean difference). *Changed on 2026-12-03 (B02):* the original `1 − meanAbsDiff / 255` scored unrelated
+   screens of the same app 0.94–0.98 because they share the background colour, so no threshold separated them.
+3. Accept if `similarity ≥ 0.90` (constant `VARIANT_THRESHOLD` in `packager/variants.ts`, tuned on the example file — see below).
    Greedy by highest similarity; each screen in at most one pair.
 4. Pairs are **suggestions**. The user chooses Full / Phone / Both / Not the same screen in the import wizard.
 
@@ -138,3 +142,20 @@ Example: `https://www.figma.com/design/FauD41mOS2voUVbWCswK0q/Internal-WIP---Scu
 
 These numbers were measured from the file on 2026-12-03; if the file has changed, report the differences
 instead of forcing the numbers.
+
+**Measured in B02 (2026-12-03, file version of 15:56 UTC):** scan = exactly the numbers above (98 screens,
+8 categories 4/4/8/7/7/31/17/20, 7 placeholder screens off, 4 archive frames skipped, CART ×4 unique).
+Build: 98 screens, 4 pairs, 7 duplicate groups, **8.9 MB**, ~2 min 40 s with a cold cache (Figma returns some 429s
+on the spec requests; the retries handle them). `VARIANT_THRESHOLD = 0.90`. Similarities (old mean-diff → correlation):
+
+| Phone ↔ Full | old | new | Pair? |
+|---|---|---|---|
+| PLP `101:3129` ↔ PLP - DEFAULT `101:3140` | 0.999 | 1.000 | yes |
+| BLOGS ↔ BLOGS (2) | 0.998 | 0.999 | yes |
+| ACCOUNT - GUEST `101:3019` ↔ `101:2904` | 0.992 | 0.990 | yes |
+| MEMBER ↔ MEMBER (2) | 0.980 | 0.960 | yes |
+| SMART SEARCH - TYPING ↔ MENU - GIFTING | 0.977 | 0.088 | no |
+| SMART SEARCH - DEFAULT `101:2501` ↔ MENU - SHOP `101:2433` | 0.946 | 0.123 | no |
+| PLP - FILTER ↔ PLP - DEFAULT | 0.946 | 0.000 | no |
+| PLP - RELATED CATEGORIES ↔ PLP - DEFAULT | 0.941 | 0.144 | no |
+| Videowise screens (3 candidates) | ≤ 0.72 | ≤ 0.28 | no |

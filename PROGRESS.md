@@ -7,7 +7,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | | Prompt | Title | Requires | Model | Effort | Plan mode |
 |---|---|---|---|---|---|---|
 | [x] | `prompts/B01-foundation.md` | Foundation: app, DB, Blob, auth, deploy | Vercel + Neon + Blob set up (README §2) | Opus 5.5 | high | **on** |
-| [ ] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
+| [x] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
@@ -50,8 +50,24 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   was added manually in Vercel (all envs) because `handleUpload()`, cloud sessions and the packager need it — don't revoke it.
 - 2026-12-03 · B01 · Kept the `AGENTS.md` that Next writes (points agents at the bundled Next 16 docs in
   `node_modules/next/dist/docs/`).
+- 2026-12-03 · B02 · **Variant similarity = Pearson correlation** (user approved), not `1 − meanAbsDiff/255`: the spec
+  formula scored unrelated screens 0.94–0.98 (shared background), e.g. MENU - SHOP ↔ SMART SEARCH 0.946 > 0.90.
+  Same region and threshold 0.90; real pairs ≥ 0.96, wrong ones ≤ 0.28. Numbers recorded in `docs/PACKAGER.md`.
+- 2026-12-03 · B02 · Images are requested with `use_absolute_bounds=true` (frame shadows otherwise widen renders to 830 px).
+- 2026-12-03 · B02 · Scan fetches non-archive sections again at `depth=2` (label frames inside sections). Cache lives in
+  `.packager-cache/<fileKey>/<version>/`. Display names are made unique across *all* detected screens (incl. include:false),
+  so toggling `include` never creates clashes; build rejects a scan file whose edits create duplicate names.
+- 2026-12-03 · B02 · Screens with `include: false` (and any whose image Figma fails to export) are listed in the manifest's
+  `excluded` with their reason. Empty categories are dropped and order renumbered at build.
+- 2026-12-03 · B02 · New shared contracts for B03: `shared/inbox-schema.ts` (`info.json`: packageId, name, fileName,
+  createdAt, screens, size, figmaUrl, **url** = public zip URL), `shared/package-validate.ts` (full package check, env-neutral)
+  and `shared/image-size.ts` (PNG/WebP header reader). The import wizard should reuse them.
+- 2026-12-03 · B02 · The CLI re-spawns itself with `NODE_USE_ENV_PROXY=1` when an HTTPS proxy is set (cloud sessions),
+  so no env prefix is needed. Deps: `sharp`, `jszip` (dependencies), `p-limit` (dev).
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
   branch), Blob health, team unlock/lock, name gate, shared schemas, 28 unit + 4 e2e tests green.
+- 2026-12-03 · B02 · PR (see below) · Packager CLI: scan/build/sample, real example package (98 screens, 4 pairs, 8.9 MB, ~2 min 40 s)
+  published to the inbox as `pkg_pnbryhfvew`; 48 new unit tests (76 total) green; sample fixture in `e2e/fixtures/`.
