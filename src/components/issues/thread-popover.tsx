@@ -1,0 +1,349 @@
+"use client";
+
+import { cn } from "cn";
+import { CheckIcon, CopyIcon, PencilIcon, RotateCcwIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { toast } from "sonner";
+import useSWR from "swr";
+import { POLL_INTERVAL_MS, SEVERITIES, UNDO_TOAST_MS } from "@shared/constants";
+import { Segmented } from "@/components/app/segmented";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PopoverContent } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+import { getJson, postJson, requestJson } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
+import { STATUS_LABEL } from "@/lib/issues/rules";
+import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
+import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
+import { AnchoredPopover } from "./draft-popover";
+import { SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
+import type { ScreenIssues } from "./use-screen-issues";
+
+const cmdEnter = (fn: () => void) => (e: KeyboardEvent) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    fn();
+  }
+};
+
+/** Swallows the error after the hook already showed a toast. */
+const quiet = (p: Promise<unknown>) => void p.catch(() => undefined);
+
+export function StatusChip({ status }: { status: IssueDto["status"] }) {
+  return <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium ring-1", STATUS_CHIP[status])}>{STATUS_LABEL[status]}</span>;
+}
+
+export function SeverityChip({ severity }: { severity: IssueDto["severity"] }) {
+  return <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold ring-1", SEVERITY_CHIP[severity])}>{severity}</span>;
+}
+
+/**
+ * An issue's thread (SPEC §6.2): details, inline edit, severity, Resolve / Won't fix / Reopen,
+ * Accept / Reject for suggestions, Delete (Undo), Copy link, replies with a reply box.
+ */
+export function ThreadPopover({
+  slug,
+  issue,
+  actions,
+  readOnly,
+  withName,
+  onClose,
+  onCopyLink,
+}: {
+  slug: string;
+  issue: IssueDto;
+  actions: ScreenIssues;
+  readOnly: boolean;
+  withName: (action: (name: string) => void) => void;
+  onClose: () => void;
+  onCopyLink: (issue: IssueDto) => void;
+}) {
+  const ids = { element: useId(), body: useId(), reply: useId() };
+  const [editing, setEditing] = useState<{ elementName: string; body: string; error: string | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const threadKey = issuePath(slug, issue.number);
+  const thread = useSWR(threadKey, (url: string) => getJson<IssueWithReplies>(url), {
+    refreshInterval: POLL_INTERVAL_MS,
+    refreshWhenHidden: false,
+    revalidateOnFocus: true,
+  });
+  const replies = thread.data?.replies ?? [];
+
+  // A newer row from the thread poll updates the canvas too.
+  const fresh = thread.data?.issue;
+  const { refreshRow } = actions;
+  useEffect(() => {
+    if (fresh && fresh.version > issue.version) refreshRow(fresh);
+  }, [fresh, issue.version, refreshRow]);
+
+  const saveEdit = () => {
+    if (!editing || saving) return;
+    const element = elementNameSchema.safeParse(editing.elementName);
+    const body = issueBodySchema.safeParse(editing.body);
+    if (!element.success || !body.success) {
+      const message = (!element.success ? element.error : body.error)?.issues[0]?.message ?? "Check the fields";
+      setEditing({ ...editing, error: message });
+      return;
+    }
+    setSaving(true);
+    actions
+      .edit(issue, { elementName: element.data, body: body.data })
+      .then(() => setEditing(null))
+      // On a conflict the row is already refreshed; the typed text stays in the form.
+      .catch(() => undefined)
+      .finally(() => setSaving(false));
+  };
+
+  const sendReply = () => {
+    const parsed = replyTextSchema.safeParse(reply);
+    if (!parsed.success || sending) return;
+    withName(() => {
+      setSending(true);
+      postJson<{ reply: ReplyDto }>(`${threadKey}/replies`, { body: parsed.data })
+        .then(({ reply: saved }) => {
+          setReply("");
+          void thread.mutate((cur) => (cur ? { ...cur, replies: [...cur.replies, saved] } : cur), { revalidate: true });
+          refreshRow({ ...issue, replyCount: issue.replyCount + 1 });
+        })
+        .catch((err: unknown) => toast.error(err instanceof Error && err.message ? err.message : "Couldn't send the reply. Try again."))
+        .finally(() => setSending(false));
+    });
+  };
+
+  const deleteReply = (r: ReplyDto) => {
+    void thread.mutate((cur) => (cur ? { ...cur, replies: cur.replies.filter((x) => x.id !== r.id) } : cur), { revalidate: false });
+    const url = `${threadKey}/replies/${r.id}`;
+    const pending = requestJson("DELETE", url);
+    pending.catch((err: unknown) => {
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't delete the reply.");
+      void thread.mutate();
+    });
+    toast("Reply deleted", {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          void pending
+            .then(() => requestJson("PATCH", url, { restore: true }))
+            .then(() => thread.mutate())
+            .catch(() => toast.error("Couldn't undo. Try again."));
+        },
+      },
+    });
+  };
+
+  const meta = [
+    issue.number === 0 ? "Saving…" : `by ${issue.authorName}`,
+    formatDateTime(issue.createdAt),
+    issue.target === "design" ? "on Design" : "on Build",
+    issue.source === "claude" ? "from Claude" : null,
+  ].filter(Boolean);
+
+  return (
+    <AnchoredPopover geometry={issue}>
+      <PopoverContent
+        side="right"
+        align="start"
+        sideOffset={issue.w === null ? 18 : 8}
+        collisionPadding={12}
+        className="flex max-h-[min(36rem,calc(100dvh-2rem))] w-88 flex-col gap-0 overflow-hidden p-0"
+        aria-label={`Issue #${issue.number}`}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => {
+          if (e.target instanceof Element && e.target.closest("[data-sonner-toaster], [role='dialog']")) e.preventDefault();
+          else onClose();
+        }}
+        onEscapeKeyDown={() => onClose()}
+        data-testid="issue-thread"
+      >
+        <div className="flex items-center gap-2 border-b px-3 py-2">
+          <span className="text-sm font-semibold tabular-nums">#{issue.number}</span>
+          <SeverityChip severity={issue.severity} />
+          <StatusChip status={issue.status} />
+          <div className="ml-auto flex items-center">
+            <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={() => onCopyLink(issue)}>
+              <CopyIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+              <XIcon />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+          {editing ? (
+            <div className="flex flex-col gap-2" onKeyDown={cmdEnter(saveEdit)}>
+              <Label htmlFor={ids.element}>Element</Label>
+              <Input
+                id={ids.element}
+                autoFocus
+                maxLength={60}
+                value={editing.elementName}
+                onChange={(e) => setEditing({ ...editing, elementName: e.target.value, error: null })}
+              />
+              <Label htmlFor={ids.body}>What&apos;s wrong</Label>
+              <Textarea
+                id={ids.body}
+                rows={4}
+                maxLength={2000}
+                value={editing.body}
+                onChange={(e) => setEditing({ ...editing, body: e.target.value, error: null })}
+                className="max-h-56 resize-y"
+              />
+              {editing.error ? (
+                <p role="alert" className="text-destructive text-xs">
+                  {editing.error}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={saveEdit} disabled={saving}>
+                  Save changes
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-start gap-2">
+                <p className="font-medium break-words" data-testid="issue-element">
+                  {issue.elementName}
+                </p>
+                {readOnly ? null : (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="ml-auto shrink-0"
+                    aria-label="Edit"
+                    onClick={() => setEditing({ elementName: issue.elementName, body: issue.body, error: null })}
+                  >
+                    <PencilIcon />
+                  </Button>
+                )}
+              </div>
+              <p className="text-sm break-words whitespace-pre-wrap" data-testid="issue-body">
+                {issue.body}
+              </p>
+              <p className="text-muted-foreground text-xs">{meta.join(" · ")}</p>
+              {issue.status === "resolved" && issue.resolvedBy ? (
+                <p className="text-xs text-green-700">
+                  Resolved by {issue.resolvedBy}
+                  {issue.resolvedAt ? ` · ${formatDateTime(issue.resolvedAt)}` : ""}
+                </p>
+              ) : null}
+            </div>
+          )}
+
+          {readOnly ? null : (
+            <div className="flex flex-col gap-2">
+              <Segmented
+                label="Severity"
+                value={issue.severity}
+                onChange={(severity) => severity !== issue.severity && quiet(actions.setSeverity(issue, severity))}
+                options={SEVERITIES.map((s) => ({ value: s, label: s }))}
+              />
+              <div className="flex flex-wrap gap-2">
+                {issue.status === "open" ? (
+                  <>
+                    <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" onClick={() => quiet(actions.setStatus(issue, "resolved"))}>
+                      <CheckIcon /> Resolve
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "wont_fix"))}>
+                      Won&apos;t fix
+                    </Button>
+                  </>
+                ) : null}
+                {issue.status === "resolved" || issue.status === "wont_fix" ? (
+                  <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "open"))}>
+                    <RotateCcwIcon /> Reopen
+                  </Button>
+                ) : null}
+                {issue.status === "suggested" ? (
+                  <>
+                    <Button size="sm" onClick={() => quiet(actions.accept(issue))}>
+                      <CheckIcon /> Accept
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onClose();
+                        quiet(actions.remove(issue, "reject"));
+                      }}
+                    >
+                      Reject
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive ml-auto"
+                    onClick={() => {
+                      onClose();
+                      quiet(actions.remove(issue));
+                    }}
+                  >
+                    <Trash2Icon /> Delete
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <section aria-label="Replies" className="flex flex-col gap-2 border-t pt-3">
+            {thread.isLoading && !thread.data ? <p className="text-muted-foreground text-xs">Loading replies…</p> : null}
+            {thread.data && replies.length === 0 ? <p className="text-muted-foreground text-xs">No replies yet.</p> : null}
+            <ul className="flex flex-col gap-2">
+              {replies.map((r) => (
+                <li key={r.id} className="group rounded-md bg-neutral-50 px-2.5 py-2 text-sm">
+                  <div className="text-muted-foreground flex items-center gap-1 text-xs">
+                    <span className="text-foreground font-medium">{r.authorName}</span> · {formatDateTime(r.createdAt)}
+                    {readOnly ? null : (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        aria-label="Delete reply"
+                        onClick={() => deleteReply(r)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    )}
+                  </div>
+                  <p className="break-words whitespace-pre-wrap">{r.body}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        {readOnly || issue.number === 0 ? null : (
+          <div className="flex items-end gap-2 border-t p-2" onKeyDown={cmdEnter(sendReply)}>
+            <Label htmlFor={ids.reply} className="sr-only">
+              Reply
+            </Label>
+            <Textarea
+              id={ids.reply}
+              rows={1}
+              maxLength={2000}
+              placeholder="Reply…"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              className="max-h-32 min-h-9 resize-none py-1.5"
+            />
+            <Button size="icon-sm" aria-label="Send reply" onClick={sendReply} disabled={sending || reply.trim() === ""}>
+              <SendIcon />
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </AnchoredPopover>
+  );
+}

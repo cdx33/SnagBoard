@@ -6,6 +6,7 @@ export const STEP_SHORTCUTS: readonly { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "Previous / next screen" },
   { keys: ["R"], label: "Mark reviewed / not reviewed" },
   { keys: ["M"], label: "Open the map" },
+  { keys: ["C"], label: "Comment tool (click = pin, drag = box)" },
   { keys: ["H"], label: "Hand tool (drag to pan)" },
   { keys: ["Space"], label: "Hold and drag to pan" },
   { keys: ["+", "−"], label: "Zoom in / out" },
@@ -14,6 +15,8 @@ export const STEP_SHORTCUTS: readonly { keys: string[]; label: string }[] = [
   { keys: ["O"], label: "Overlay build on design" },
   { keys: ["S"], label: "Specs overlay" },
   { keys: ["Ctrl/⌘", "V"], label: "Paste a build shot" },
+  { keys: ["Ctrl/⌘", "Enter"], label: "Save a comment or reply" },
+  { keys: ["Esc"], label: "Cancel a comment / close a thread" },
   { keys: ["?"], label: "This list" },
 ];
 

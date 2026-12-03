@@ -23,3 +23,18 @@ export function screenKeyParam(key: string): string {
   if (!screenKeySchema.safeParse(key).success) throw new ApiError("not_found", "Screen not found.");
   return key;
 }
+
+const issueNumber = z.coerce.number().int().positive().max(2_147_483_647);
+
+/** Issue numbers (`#12` → `12`); anything else is a 404. */
+export function issueNumberParam(value: string): number {
+  const parsed = /^\d+$/.test(value) ? issueNumber.safeParse(value) : null;
+  if (!parsed?.success) throw new ApiError("not_found", "Issue not found.");
+  return parsed.data;
+}
+
+/** Reply ids are uuids; anything else is a 404. */
+export function replyIdParam(id: string): string {
+  if (!uuid.safeParse(id).success) throw new ApiError("not_found", "Reply not found.");
+  return id;
+}

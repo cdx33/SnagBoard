@@ -1,0 +1,159 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newProjectSlug } from "@shared/slug";
+import type { CreateIssueBody } from "@/lib/issues/schemas";
+import { getDb } from "@/server/db";
+import { buildShots, categories, events, projects, screens, type Project } from "@/server/db/schema";
+import { ApiError } from "@/server/http";
+import {
+  acceptIssue,
+  addReply,
+  createIssue,
+  deleteIssue,
+  getIssueWithReplies,
+  listIssues,
+  updateIssue,
+} from "@/server/services/issues";
+
+/**
+ * Runs against the real database (DATABASE_URL, the dev branch) with a throw-away project that is
+ * hard-deleted afterwards. Skipped when no database is configured.
+ */
+const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE && process.env.BLOB_READ_WRITE_TOKEN);
+
+describe.skipIf(!hasDb)("issues service (database)", () => {
+  let project: Project;
+  let shotId = "";
+  const KEY = "900-1";
+
+  const pin = (over: Partial<CreateIssueBody> = {}): CreateIssueBody => ({
+    screenKey: KEY,
+    target: "design",
+    shape: "pin",
+    x: 0.5,
+    y: 0.25,
+    elementName: "Price",
+    body: "Wrong colour",
+    severity: "P2",
+    ...over,
+  });
+
+  async function expectConflict(p: Promise<unknown>): Promise<ApiError> {
+    const err = await p.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBe("conflict");
+    return err as ApiError;
+  }
+
+  beforeAll(async () => {
+    const db = getDb();
+    const [p] = await db
+      .insert(projects)
+      .values({
+        slug: newProjectSlug(),
+        name: "Vitest issues (temporary)",
+        figmaFileKey: "TEST",
+        figmaFileName: "Test",
+        figmaRootNodeId: "1:1",
+        figmaUrl: "https://www.figma.com/design/TEST/",
+        packageVersion: 1,
+        packageId: `pkg_vitest_${Date.now()}`,
+        device: { width: 430, viewportHeight: 932 },
+        status: "ready",
+      })
+      .returning();
+    project = p!;
+    const [c] = await db.insert(categories).values({ projectId: project.id, key: "test", name: "Test", position: 0 }).returning();
+    const [s] = await db
+      .insert(screens)
+      .values({
+        projectId: project.id,
+        categoryId: c!.id,
+        key: KEY,
+        figmaNodeId: "900:1",
+        figmaName: "Screen",
+        displayName: "Screen",
+        position: 0,
+        frameW: 430,
+        frameH: 932,
+        imageUrl: "https://example.invalid/a.webp",
+        imageW: 860,
+        imageH: 1864,
+        imageScale: 2,
+        thumbUrl: "https://example.invalid/t.webp",
+        thumbW: 240,
+        thumbH: 520,
+      })
+      .returning();
+    const [b] = await db
+      .insert(buildShots)
+      .values({ screenId: s!.id, round: 1, url: "https://example.invalid/b.png", width: 430, height: 932 })
+      .returning();
+    shotId = b!.id;
+  }, 30_000);
+
+  afterAll(async () => {
+    if (project) await getDb().delete(projects).where(eq(projects.id, project.id));
+  }, 30_000);
+
+  it("allocates unique sequential numbers under concurrent creates", async () => {
+    const created = await Promise.all(Array.from({ length: 10 }, (_, i) => createIssue(project, pin({ body: `Concurrent ${i}` }), "Tester")));
+    const numbers = created.map((i) => i.number).sort((a, b) => a - b);
+    expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(created.every((i) => i.status === "open" && i.source === "human" && i.roundCreated === 1)).toBe(true);
+  }, 30_000);
+
+  it("never reuses a number after a delete", async () => {
+    const a = await createIssue(project, pin(), "Tester");
+    await deleteIssue(project, a.number, a.version, "Tester");
+    const b = await createIssue(project, pin(), "Tester");
+    expect(b.number).toBe(a.number + 1);
+  }, 30_000);
+
+  it("creates a box on a build shot and lists it for the screen", async () => {
+    const box = await createIssue(project, pin({ target: "build", buildShotId: shotId, shape: "box", x: 0.1, y: 0.2, w: 0.3, h: 0.1 }), "Tester");
+    expect(box).toMatchObject({ target: "build", buildShotId: shotId, shape: "box", w: 0.3, h: 0.1 });
+    const list = await listIssues(project, { screen: KEY, status: ["open"] });
+    expect(list.some((i) => i.number === box.number)).toBe(true);
+  }, 30_000);
+
+  it("rejects a stale version with 409 and the latest row", async () => {
+    const issue = await createIssue(project, pin(), "Tester");
+    const edited = await updateIssue(project, issue.number, { version: issue.version, body: "Edited by A" }, "A");
+    expect(edited.version).toBe(issue.version + 1);
+    const err = await expectConflict(updateIssue(project, issue.number, { version: issue.version, body: "Edited by B" }, "B"));
+    expect((err.extra?.latest as { body: string }).body).toBe("Edited by A");
+  }, 30_000);
+
+  it("enforces status transitions and sets resolved fields", async () => {
+    const issue = await createIssue(project, pin(), "Tester");
+    const resolved = await updateIssue(project, issue.number, { version: issue.version, status: "resolved" }, "Ann");
+    expect(resolved).toMatchObject({ status: "resolved", resolvedBy: "Ann" });
+    expect(resolved.resolvedAt).not.toBeNull();
+    await expectConflict(updateIssue(project, issue.number, { version: resolved.version, status: "wont_fix" }, "Ann"));
+    const reopened = await updateIssue(project, issue.number, { version: resolved.version, status: "open" }, "Ann");
+    expect(reopened).toMatchObject({ status: "open", resolvedAt: null, resolvedBy: null });
+    await expectConflict(acceptIssue(project, issue.number, reopened.version, "Ann"));
+  }, 30_000);
+
+  it("soft-deletes, restores and logs events; replies count", async () => {
+    const issue = await createIssue(project, pin(), "Tester");
+    const deleted = await deleteIssue(project, issue.number, issue.version, "Tester");
+    await expect(getIssueWithReplies(project, issue.number)).rejects.toMatchObject({ code: "not_found" });
+    const restored = await updateIssue(project, issue.number, { version: deleted.version, restore: true }, "Tester");
+    expect(restored.version).toBe(deleted.version + 1);
+    await addReply(project, issue.number, "On it", "Bob");
+    const thread = await getIssueWithReplies(project, issue.number);
+    expect(thread.issue.replyCount).toBe(1);
+    expect(thread.replies[0]).toMatchObject({ authorName: "Bob", body: "On it" });
+    const types = (await getDb().select({ type: events.type }).from(events).where(eq(events.issueId, issue.id))).map((e) => e.type);
+    expect(types).toEqual(expect.arrayContaining(["issue_created", "issue_deleted", "issue_restored", "reply_added"]));
+  }, 30_000);
+
+  it("needs a name to create", async () => {
+    await expect(createIssue(project, pin(), null)).rejects.toMatchObject({ code: "unprocessable" });
+  });
+});

@@ -10,7 +10,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
 | [x] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
-| [ ] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [ ] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [ ] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
@@ -110,6 +110,29 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   The Hand tool state is local to the canvas; B05 lifts it when adding the Comment tool.
 - 2026-12-03 · B04 · Added `swr` (SPEC §3 stack). `withRetry` moved to `src/lib/retry.ts`. Below 900 px the step is
   read-only (single image with Design/Build switch, panel below, no uploads/Reviewed).
+- 2026-12-03 · B05 · **Issue numbers come from a counter column `projects.lastIssueNumber`** (not in SPEC §4; migration `0002`,
+  backfilled from `max(issues.number)`). Create is one statement: `WITH n AS (UPDATE projects SET last_issue_number = +1 …
+  RETURNING) INSERT INTO issues … (SELECT … FROM n)`. The project row lock serialises concurrent creates without retries
+  (Neon HTTP has no interactive transactions); numbers are never reused. B07's bulk suggestions can bump it by N.
+- 2026-12-03 · B05 · API: `GET/POST /api/p/[slug]/issues` (filters `screen, status, severity, category, round, source, hasJira`;
+  default every non-deleted status), `GET/PATCH/DELETE …/issues/[n]` (PATCH body `{version, elementName?, body?, severity?,
+  geometry?: {x,y,w,h}, status?, restore?}` — one event per kind of change; DELETE `{version}`), `POST …/[n]/accept|reject`
+  `{version}`, `POST …/[n]/replies`, `DELETE …/replies/[id]` + `PATCH …/replies/[id] {restore:true}` (undo; no event type
+  exists for reply deletes). 409 bodies carry `latest`. Creating/replying without a `snag_name` cookie → 422.
+- 2026-12-03 · B05 · `resolvedAt/resolvedBy` are set on → `resolved` and cleared on → `open`/`wont_fix`. Status, move and
+  delete/reject all have Undo toasts (8 s); Accept has none. Events are written right after the versioned update.
+- 2026-12-03 · B05 · **Overlay mode: new comments go on the build shot** (the image on top); below a shorter build, on the
+  design. Pins of both images stay clickable (markers are `z-10`).
+- 2026-12-03 · B05 · Canvas filter (toolbar) defaults to **All** so resolved pins stay visible as green ✓; the side-panel
+  list defaults to **Open**. "Open" includes `suggested`. Both remembered in `snag:prefs:<slug>`. The open issue is always drawn.
+- 2026-12-03 · B05 · Tool state moved from `ScreenCanvas` to the step (`C` comment, `H` hand). The issue layer listens on the
+  image stage itself so the specs-overlay hover keeps working; box interiors stay clickable (boxes move by their badge/edges,
+  resize from 3 corners — the badge sits on the 4th). A press with a thread open only closes it; a press with a typed draft
+  asks "Discard this comment?" (also when leaving the screen). After a failed create the draft reopens with its text.
+- 2026-12-03 · B05 · `?issue=N` for an issue on another screen navigates there; on an older build shot it switches the view to
+  that shot. The URL follows the open thread via `history.replaceState`. The step page server-renders the first screen's issues.
+- 2026-12-03 · B05 · Vitest aliases `server-only` to a stub; `tests/unit/issues-db.test.ts` runs against `DATABASE_URL` with a
+  throw-away project (hard-deleted after) and is skipped without database env vars.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -124,3 +147,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   sync scroll), build shots (file/drop/paste, history, aspect warning), specs legend/overlay, resume; 28 new unit
   (127 total) + 6 new e2e (12 total) green. 4000-px screen checked: sync scroll keeps both panes at the same fraction,
   overlay of a same-ratio shot lines up.
+- 2026-12-03 · B05 · PR #5 · Issues: pins/boxes on design and build (click / drag > 8 px), draft popover with annotation
+  autocomplete, move/resize with Undo, threads with replies, Resolve / Won't fix / Reopen, Accept / Reject, soft delete with
+  Undo, `?issue=` links, 409 conflict handling; 24 new unit (151 total, incl. 7 against the DB: 10 concurrent creates → #1–#10)
+  + 10 new e2e (22 total) green.

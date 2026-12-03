@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowRightIcon, CheckIcon, MessageSquareIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,14 +13,17 @@ export function SidePanel({
   setPrefs,
   specs,
   issues,
+  issueCount,
   footer,
   narrow,
 }: {
   prefs: StepPrefs;
   setPrefs: (change: Partial<StepPrefs>) => void;
   specs: ReactNode;
-  /** B05 renders the issue list here; until then the empty state. */
-  issues?: ReactNode;
+  /** This screen's issue list. */
+  issues: ReactNode;
+  /** Open issues on this screen (tab label). */
+  issueCount: number;
   footer: ReactNode;
   narrow: boolean;
 }) {
@@ -42,7 +45,14 @@ export function SidePanel({
       >
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <TabsList>
-            <TabsTrigger value="issues">Issues</TabsTrigger>
+            <TabsTrigger value="issues">
+              Issues
+              {issueCount > 0 ? (
+                <span className="rounded-full bg-indigo-100 px-1.5 text-[11px] font-semibold text-indigo-800 tabular-nums" aria-label={`${issueCount} open`}>
+                  {issueCount}
+                </span>
+              ) : null}
+            </TabsTrigger>
             <TabsTrigger value="specs">Specs</TabsTrigger>
           </TabsList>
           {narrow ? null : (
@@ -52,12 +62,7 @@ export function SidePanel({
           )}
         </div>
         <TabsContent value="issues" className="min-h-0 flex-1 overflow-y-auto">
-          {issues ?? (
-            <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-12 text-center text-sm">
-              <MessageSquareIcon className="size-6" />
-              No issues on this screen yet — click the design to add one.
-            </div>
-          )}
+          {issues}
         </TabsContent>
         <TabsContent value="specs" className="min-h-0 flex-1 overflow-y-auto">
           {specs}

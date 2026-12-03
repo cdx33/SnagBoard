@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import useSWR from "swr";
 import { POLL_INTERVAL_MS } from "@shared/constants";
 import { NameGate } from "@/components/app/name-gate";
+import { preloadScreenIssues } from "@/components/issues/use-screen-issues";
+import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
 import { Segmented } from "@/components/app/segmented";
 import { preloadAnnotations, useAnnotations } from "@/hooks/use-annotations";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -18,7 +20,8 @@ import { saveLastScreen } from "@/lib/step/last-screen";
 import type { SpecsSelection } from "@/lib/step/specs";
 import { stepPath, type StepBuildShot, type StepData, type StepScreen } from "@/lib/step/types";
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
-import type { CanvasTarget } from "./canvas-coords";
+import type { IssueDto } from "@/lib/issues/types";
+import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
 import { MapDialog } from "./map-dialog";
 import { ScreenCanvas } from "./screen-canvas";
 import { ScreenNotFound } from "./screen-not-found";
@@ -40,7 +43,16 @@ function keyFromPath(pathname: string | null): string | null {
  * The step view (SPEC §6.1): one screen with design and build side by side. Server-rendered with real
  * data; screen changes after that are client-side (`history.pushState`), the list polls every 10 s.
  */
-export function StepView({ initial, resumed }: { initial: StepData; resumed: boolean }) {
+export function StepView({
+  initial,
+  initialIssues,
+  resumed,
+}: {
+  initial: StepData;
+  /** Issues of the server-rendered screen and the `?issue=` to open. */
+  initialIssues: { screenKey: string; issues: IssueDto[]; open: number | null };
+  resumed: boolean;
+}) {
   const { project, categories } = initial;
   const slug = project.slug;
   const pathname = usePathname();
@@ -70,9 +82,10 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const coordsRef = useRef<CanvasCoords | null>(null);
 
   // ---------- navigation ----------
-  const go = useCallback(
+  const goNow = useCallback(
     (key: string) => {
       if (keyFromPath(window.location.pathname) === key) return;
       window.history.pushState(null, "", stepPath(slug, key));
@@ -80,6 +93,9 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
     },
     [slug],
   );
+  // Set below once the issue workspace exists: asks before dropping an unsaved comment.
+  const leaveGuard = useRef<(then: () => void) => void>((then) => then());
+  const go = useCallback((key: string) => leaveGuard.current(() => goNow(key)), [goNow]);
   const goRelative = useCallback(
     (delta: 1 | -1) => {
       const at = screens.findIndex((s) => s.key === keyFromPath(window.location.pathname));
@@ -112,7 +128,8 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
     img.decoding = "async";
     img.src = next.imageUrl;
     preloadAnnotations(next.annotationsUrl);
-  }, [next]);
+    preloadScreenIssues(slug, next.key);
+  }, [next, slug]);
 
   // ---------- reviewed ----------
   const setReviewed = useCallback(
@@ -170,6 +187,34 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
   // ---------- specs ----------
   const annotations = useAnnotations(screen?.annotationsUrl ?? null);
 
+  // ---------- issues ----------
+  const viewingShot = screen && viewing && viewing.key === screen.key && viewing.shot.id !== screen.buildShot?.id ? viewing.shot : null;
+  const shownShot = viewingShot ?? screen?.buildShot ?? null;
+  const onViewShot = useCallback(
+    (shot: StepBuildShot | null) => {
+      const key = keyFromPath(window.location.pathname);
+      setViewing(shot && key ? { key, shot } : null);
+    },
+    [],
+  );
+  const issues = useIssueWorkspace({
+    slug,
+    screen,
+    shownShot,
+    initial: initialIssues,
+    annotations: annotations.data,
+    canvasFilter: prefs.canvasFilter,
+    listFilter: prefs.listFilter,
+    setPrefs,
+    readOnly,
+    coordsRef,
+    onViewShot,
+    go: goNow,
+  });
+  useEffect(() => {
+    leaveGuard.current = issues.confirmLeave;
+  }, [issues.confirmLeave]);
+
   // ---------- shortcuts ----------
   const toggleReviewed = useCallback(() => {
     if (screen && !readOnly) void setReviewed(screen, screen.reviewedAt === null);
@@ -180,6 +225,8 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
     r: toggleReviewed,
     m: () => setMapOpen(true),
     "?": () => setShortcutsOpen(true),
+    c: () => issues.setTool("comment"),
+    h: () => issues.setTool(issues.tool === "hand" ? "comment" : "hand"),
   });
 
   const categoryName = useMemo(
@@ -191,8 +238,6 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
     return <ScreenNotFound projectName={project.name} firstHref={screens[0] ? stepPath(slug, screens[0].key) : null} />;
   }
 
-  const viewingShot = viewing && viewing.key === screen.key && viewing.shot.id !== screen.buildShot?.id ? viewing.shot : null;
-  const shownShot = viewingShot ?? screen.buildShot;
   const aspectWarning = shownShot ? hasAspectWarning({ width: screen.frameW, height: screen.frameH }, shownShot) : false;
   const specsList = (size: "compact" | "large") => (
     <SpecsList
@@ -238,6 +283,12 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
           designLayer={
             annotations.data ? <SpecsLayer annotations={annotations.data} overlayOn={prefs.specsOverlay} selection={selection} /> : null
           }
+          renderLayer={issues.renderLayer}
+          tool={issues.tool}
+          onToolChange={issues.setTool}
+          canComment={!readOnly}
+          toolbarExtra={issues.toolbarFilter}
+          coordsRef={coordsRef}
           buildHeader={
             screen.buildShot ? (
               <BuildShotHeader
@@ -279,6 +330,8 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
           setPrefs={setPrefs}
           narrow={narrow}
           specs={specsList("large")}
+          issues={issues.list}
+          issueCount={issues.openCount}
           footer={
             <ReviewFooter
               reviewed={screen.reviewedAt !== null}
@@ -309,6 +362,7 @@ export function StepView({ initial, resumed }: { initial: StepData; resumed: boo
         }}
       />
       <NameGate open={gate.open} onOpenChange={gate.onOpenChange} onDone={gate.onDone} />
+      {issues.dialogs}
       <MapDialog
         open={mapOpen}
         onOpenChange={setMapOpen}
