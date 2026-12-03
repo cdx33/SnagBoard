@@ -1,0 +1,134 @@
+# Packager — Figma link → `.snagpkg.zip`
+
+A Node CLI in `packager/` that turns a Figma link into a design package. It uses the **Figma REST API**
+with a personal access token, is deterministic, and needs no AI. Claude Code runs it for you with
+`prompts/USE-01-make-package.md`, but you can run it by hand.
+
+## Commands
+
+```bash
+npm run package:scan   -- --url "<figma url>"            # step 1: detect screens, write scan file, print summary
+npm run package:build  -- --scan packages/<name>.scan.json  # step 2: export images + annotations, write zip
+npm run package:sample                                    # tiny synthetic package for tests (no Figma needed)
+```
+
+Options (scan): `--include-archive` (default off), `--exclude "<regex>"` (extra name exclusions, repeatable),
+`--label-frame "TYPE"` (name of state-label frames, default `TYPE`), `--device-width 430` (override detection).
+Options (build): `--scale 2` (1 or 2), `--token-names tokens.json` (optional name map, see below), `--concurrency 3`.
+
+The scan file is plain JSON (same shape as the manifest's `screens`/`categories`/`excluded`, without images).
+A person (or Claude, after asking) may edit it between scan and build: set `"include": false` on a screen,
+rename a category, change `order`. Build uses the edited scan file as truth.
+
+Output: `packages/<file-name-slug>-<page-slug>-<yyyymmdd-hhmm>.snagpkg.zip` plus a printed summary.
+`packages/` and `.packager-cache/` are git-ignored. Downloads are cached in `.packager-cache/<fileKey>/` so
+a failed run resumes.
+
+## Token
+
+`FIGMA_TOKEN` in `.env.local` (never committed, never printed). Create it in Figma: avatar menu →
+Settings → Security → Personal access tokens → scope **File content: Read-only**. The CLI checks it with
+`GET /v1/me` first and explains clearly if it is missing, expired or has no access to the file.
+
+## Figma REST calls
+
+1. Parse the URL: `figma.com/design/<key>/…` or `/file/<key>/…`; `/design/<key>/branch/<branchKey>/…` → use
+   `branchKey`. `node-id=100-11873` → `100:11873`. No `node-id` → list pages (`GET /v1/files/<key>?depth=1`)
+   and exit with "Add a page or section link (right-click the page → Copy link)".
+2. `GET /v1/files/<key>/nodes?ids=<root>&depth=2` → root node and its children (+ grandchildren for sections).
+3. Annotations: `GET /v1/files/<key>/nodes?ids=<up to 5 screen ids>` (full depth) — batch of 5, sequential with
+   concurrency ≤ 3. The response's `styles` map gives style names for `node.styles.fill` / `node.styles.text`.
+4. Images: `GET /v1/images/<key>?ids=<≤10 ids>&format=png&scale=2` → download each S3 URL. If Figma returns a
+   null URL or the request times out, retry that id alone, then at scale 1, then report it as a warning.
+5. Every call: retry on 429/5xx with exponential backoff (respect `Retry-After`), max 5 tries. Clear error text
+   for 403 ("token has no access to this file") and 404 ("check the link").
+
+## Detection rules (scan)
+
+Work on the **direct children** of the root (a CANVAS/page or a SECTION). Children of a SECTION child are also
+scanned, and that section's name becomes their category. A FRAME root is treated as a single screen.
+
+1. **Candidates**: node type `FRAME`, `COMPONENT` or `INSTANCE`, `visible !== false`.
+2. **Device width W** = most common width (rounded) among candidates with height ≥ 600. Override with `--device-width`.
+3. **Screen** = candidate with `|width − W| ≤ 2` AND `height ≥ 1.6 × W` AND name does **not** match the default
+   exclusions `/^(asset-|module\b|blocks\b|superlistcell|type$|note$|product grid cell|badges)/i` (+ `--exclude`).
+   Sections named `/archive/i` are skipped unless `--include-archive`. Screens in sections named
+   `/placeholder/i` are detected but get `"include": false` (reason `placeholder section`) so the user can opt in.
+   Everything else goes to `excluded` with a reason (`not screen-sized`, `name excluded`, `hidden`, `archive`, `label frame`).
+4. **Viewport height H** = most common height among screens (e.g. 932). `phone` = height within ±2 % of H;
+   `full` = height > 1.1 × H.
+5. **Categories**:
+   - Screen inside a SECTION → that section (`source: "section"`).
+   - Otherwise **headings** = TEXT children of the root whose bottom edge is above the top of the highest screen.
+     A screen's category = the heading with the largest `x` that is ≤ `screen.x + 10` (`source: "heading"`).
+   - No heading found → "Uncategorised" (`source: "fallback"`). Categories with no screens are dropped.
+   - Category order = by heading `x` (sections: by section `x`, then `y`).
+   - Decode HTML entities in names (`&amp;` → `&`).
+6. **State label**: label frames = children named exactly `--label-frame` (default `TYPE`, case-insensitive) that
+   contain a TEXT node. Label text = the TEXT node's `characters` (fallback: its name). A screen gets the label
+   whose frame spans the screen's `x` (`label.x ≤ screen.x + 5 ≤ label.x + label.width`) and sits above it
+   (`label.y < screen.y`, nearest one). Otherwise `null`.
+7. **Order** within a category: group screens into rows (same row if `|Δy| ≤ 200`), rows top to bottom,
+   screens left to right. Project order = categories in order, then that.
+8. **Display names**: `figmaName` trimmed; leading `- ` removed. If several screens in the **package** share a
+   display name, add the state label in brackets when it makes them unique, else ` (2)`, ` (3)`… by order.
+   Example: four frames named `CART` → `CART`, `CART (2)`, `CART (3)`, `CART (4)`.
+
+## Variant pairs (phone vs full length) — build step, after images exist
+
+Position alone is **not** enough (in the example file, `MENU - SHOP` sits right next to `SMART SEARCH - DEFAULT`).
+So pairs need both position and a visual check:
+
+1. Candidates: one `full` screen F and one `phone` screen P with the same category, same width,
+   `|P.y − F.y| ≤ 200`, `|P.x − F.x| ≤ 2.5 × W`, and equal state labels (or both null).
+2. **Similarity**: render both to grayscale at 64 px width. Compare the region from 7 % to 75 % of the
+   **phone** height (skips the status bar and bottom tab bars/sticky buttons) against the same region of F.
+   `similarity = 1 − meanAbsDiff / 255`.
+3. Accept if `similarity ≥ 0.90` (constant `VARIANT_THRESHOLD`, tune once on the example file — see below).
+   Greedy by highest similarity; each screen in at most one pair.
+4. Pairs are **suggestions**. The user chooses Full / Phone / Both / Not the same screen in the import wizard.
+
+**Identical duplicates**: screens with the same frame size and dHash Hamming distance 0 → `duplicateGroups`.
+
+## Annotations
+
+Walk each screen's subtree, skipping nodes with `visible === false` (and their children) and nodes fully
+outside the frame. Ignore by default: subtrees named `/^(status bar|home indicator|keyboard)$/i`.
+- **TEXT** → `texts[]`: box = `absoluteBoundingBox` minus the frame's origin; font from `style`
+  (`fontFamily`, `fontPostScriptName`→style fallback, `fontWeight`, `fontSize`, `lineHeightPx`,
+  `letterSpacing`, `textCase`); colour = first visible SOLID fill (opacity = `fill.opacity × color.a`).
+  If `characterStyleOverrides` has entries → `mixed: true`, use the most used style.
+  `styleName` from `node.styles.text` via the response `styles` map.
+- **Colours**: solid fills/strokes of all visible nodes, counted; names from `node.styles.fill`/`stroke`
+  style names, then from `--token-names`.
+- **Fonts**: unique combinations of family/style/size/lineHeight/letterSpacing, counted, named from text styles.
+
+### Optional token-name enrichment (`--token-names tokens.json`)
+
+Figma variable names need the Enterprise Variables API, so they are not read by the CLI. If Claude Code has
+the Figma connector, it can call `get_variable_defs` on a few screens and write `tokens.json`:
+`{ "Raspberry": "#C5587A", "Font Group/Fonts/Bold": "Font(family: \"Gotham\", style: Medium, size: 14, …)" }`.
+The packager maps colour hexes to names (exact match) and fonts by family+style+size.
+
+## Acceptance check on the example file
+
+Example: `https://www.figma.com/design/FauD41mOS2voUVbWCswK0q/Internal-WIP---Sculpted-by-Aimee?node-id=100-11873`
+(page "App Design v3"). With default options the scan must give (± 2 where marked ~):
+
+- Device width **430**, viewport height **932**, **~98 screens**, **8 categories**:
+  onboarding (4), login / sign up (4), home (8), shop menu (7), plp (product listing page) (7),
+  pdp (product display page) (~31), cart & wishlist (~17), profile (~20).
+- Excluded include every `TYPE` frame, `Note` instances, all `asset-*`, `Module - …`, `SuperListCell…`,
+  `Badges`, `Product Grid Cell / SuperGrid`, and nothing screen-sized from the sections Icons / Apple
+  Developer Assets / Android Developer Assets / Styles / Modules. The `archive` section (4 screen-sized frames)
+  is skipped.
+- 7 more screens are found in the two `Design Placeholder - …` sections (Lock Screen: 5, Shop The Look: 2) and
+  are listed with `include: false`.
+- `CART` appears 4 times → 4 distinct display names.
+- After build, these must hold (tune `VARIANT_THRESHOLD` if not, and write the chosen value in this file):
+  - `ACCOUNT - GUEST` phone `101:3019` ↔ full `101:2904` **is** a pair.
+  - `MENU - SHOP` `101:2433` ↔ `SMART SEARCH - DEFAULT` `101:2501` is **not** a pair.
+  - `PLP - DEFAULT` `101:3140` pairs with at most one of `PLP` `101:3129` / `PLP - RELATED CATEGORIES` `101:3170` / `PLP - FILTER` `101:3236`.
+
+These numbers were measured from the file on 2026-12-03; if the file has changed, report the differences
+instead of forcing the numbers.
