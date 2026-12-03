@@ -6,7 +6,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 
 | | Prompt | Title | Requires | Model | Effort | Plan mode |
 |---|---|---|---|---|---|---|
-| [x] | `prompts/B01-foundation.md` | Foundation: app, DB, Blob, auth, deploy | Vercel + Neon + Blob set up (README §2) | Opus 5.5 | high | **on** |
+| [~] | `prompts/B01-foundation.md` | Foundation: app, DB, Blob, auth, deploy | Vercel + Neon + Blob set up (README §2) | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
@@ -50,5 +50,5 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
-- 2026-12-03 · B01 · (see PR) · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
+- 2026-12-03 · B01 · [~] **Vercel preview build fails** (logs not visible from the session; local build/tests pass) · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
   branch), Blob health, team unlock/lock, name gate, shared schemas, 28 unit + 4 e2e tests green.
