@@ -1,0 +1,125 @@
+import { ISSUE_SOURCES, SEVERITIES, type IssueSource, type Severity } from "@shared/constants";
+import { isNewThisRound, isNotRechecked, isPersisting } from "@/lib/issues/rules";
+import type { ListIssuesQuery } from "@/lib/issues/schemas";
+import type { IssueDto } from "@/lib/issues/types";
+
+/**
+ * Dashboard issue-list filters (SPEC §8). They live in the URL query so a copied link shows the same
+ * list. The API filters (status, severity, category, round, source, hasJira) are the SPEC §9 ones;
+ * `group` and `q` are applied on top, here.
+ */
+
+export const DASHBOARD_STATUSES = ["open", "resolved", "wont_fix", "suggested", "all"] as const;
+export type DashboardStatus = (typeof DASHBOARD_STATUSES)[number];
+
+export const DASHBOARD_GROUPS = ["persisting", "not_rechecked", "new"] as const;
+export type DashboardGroup = (typeof DASHBOARD_GROUPS)[number];
+
+export const GROUP_LABEL: Record<DashboardGroup, string> = {
+  persisting: "Persisting",
+  not_rechecked: "Not re-checked yet",
+  new: "New this round",
+};
+
+export interface DashboardFilters {
+  status: DashboardStatus;
+  severity: Severity | null;
+  /** Category key. */
+  category: string | null;
+  round: number | null;
+  source: IssueSource | null;
+  hasJira: boolean | null;
+  group: DashboardGroup | null;
+  q: string;
+}
+
+export const DEFAULT_FILTERS: DashboardFilters = {
+  status: "open",
+  severity: null,
+  category: null,
+  round: null,
+  source: null,
+  hasJira: null,
+  group: null,
+  q: "",
+};
+
+type Params = Record<string, string | string[] | undefined>;
+
+const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+const oneOf = <T extends string>(list: readonly T[], v: string | undefined): T | null => (v !== undefined && (list as readonly string[]).includes(v) ? (v as T) : null);
+
+/** Lenient: an unknown or malformed value is ignored (a shared link never errors). */
+export function parseDashboardFilters(params: Params): DashboardFilters {
+  const round = Number(first(params.round));
+  const jira = first(params.hasJira);
+  return {
+    status: oneOf(DASHBOARD_STATUSES, first(params.status)) ?? DEFAULT_FILTERS.status,
+    severity: oneOf(SEVERITIES, first(params.severity)),
+    category: first(params.category)?.slice(0, 200) || null,
+    round: Number.isInteger(round) && round > 0 && round < 10_000 ? round : null,
+    source: oneOf(ISSUE_SOURCES, first(params.source)),
+    hasJira: jira === "true" ? true : jira === "false" ? false : null,
+    group: oneOf(DASHBOARD_GROUPS, first(params.group)),
+    q: (first(params.q) ?? "").trim().slice(0, 100),
+  };
+}
+
+/** Query string for the filters; defaults are left out. */
+export function filtersToSearch(f: DashboardFilters): string {
+  const p = new URLSearchParams();
+  if (f.status !== DEFAULT_FILTERS.status) p.set("status", f.status);
+  if (f.severity) p.set("severity", f.severity);
+  if (f.category) p.set("category", f.category);
+  if (f.round) p.set("round", String(f.round));
+  if (f.source) p.set("source", f.source);
+  if (f.hasJira !== null) p.set("hasJira", String(f.hasJira));
+  if (f.group) p.set("group", f.group);
+  if (f.q) p.set("q", f.q);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export function dashboardHref(slug: string, change: Partial<DashboardFilters> = {}, hash = "issues"): string {
+  return `/p/${slug}/dashboard${filtersToSearch({ ...DEFAULT_FILTERS, ...change })}${hash ? `#${hash}` : ""}`;
+}
+
+export function hasActiveFilters(f: DashboardFilters): boolean {
+  return filtersToSearch(f) !== "";
+}
+
+/** The SPEC §9 filters for `listIssues`. */
+export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
+  return {
+    status: f.status === "all" ? "all" : [f.status],
+    severity: f.severity ? [f.severity] : undefined,
+    category: f.category ?? undefined,
+    round: f.round ?? undefined,
+    source: f.source ?? undefined,
+    hasJira: f.hasJira ?? undefined,
+  };
+}
+
+export interface IssueRowContext {
+  screenName: string;
+  stateLabel: string | null;
+}
+
+/** `group` and the search box, on top of what the API already filtered. */
+export function applyDashboardFilters(
+  list: readonly IssueDto[],
+  f: DashboardFilters,
+  round: number,
+  context: (issue: IssueDto) => IssueRowContext | undefined,
+): IssueDto[] {
+  const q = f.q.toLowerCase().replace(/^#/, "");
+  return list.filter((i) => {
+    if (f.group === "persisting" && !isPersisting(i, round)) return false;
+    if (f.group === "not_rechecked" && !isNotRechecked(i, round)) return false;
+    if (f.group === "new" && !isNewThisRound(i, round)) return false;
+    if (!q) return true;
+    const c = context(i);
+    const hay = [String(i.number), i.elementName, i.body, i.jiraKey ?? "", i.authorName, c?.screenName ?? "", c?.stateLabel ?? ""];
+    return hay.some((h) => h.toLowerCase().includes(q));
+  });
+}

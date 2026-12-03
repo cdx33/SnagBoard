@@ -175,3 +175,22 @@ export function filterSuggestions(list: readonly ElementSuggestion[], query: str
   scored.sort((a, b) => Number(b.s.near) - Number(a.s.near) || a.rank - b.rank || a.i - b.i);
   return scored.slice(0, limit).map((x) => x.s);
 }
+
+// ---------- round groups (SPEC §5) ----------
+
+type RoundFields = Pick<IssueDto, "status" | "roundCreated" | "lastConfirmedRound">;
+
+/** Open, from an earlier round, and confirmed "Still there" in the current round. */
+export function isPersisting(i: RoundFields, round: number): boolean {
+  return i.status === "open" && i.roundCreated < round && i.lastConfirmedRound === round;
+}
+
+/** Open, from an earlier round, and not yet re-checked in the current round. */
+export function isNotRechecked(i: RoundFields, round: number): boolean {
+  return i.status === "open" && i.roundCreated < round && (i.lastConfirmedRound === null || i.lastConfirmedRound < round);
+}
+
+/** Created in the current round (any status except suggested). */
+export function isNewThisRound(i: RoundFields, round: number): boolean {
+  return i.status !== "suggested" && i.roundCreated === round;
+}

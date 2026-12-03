@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -15,6 +15,8 @@ import { useProjectPrefs } from "@/hooks/use-project-prefs";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
 import { getJson, postJson } from "@/lib/api-client";
 import { hasAspectWarning } from "@/lib/step/aspect";
+import { nextPending, RECHECK_SEARCH } from "@/lib/step/recheck";
+import type { RecheckSummary } from "@/lib/stats-types";
 import { BUILD_SHOT_TYPES } from "@/lib/step/build-shot";
 import { saveLastScreen } from "@/lib/step/last-screen";
 import type { SpecsSelection } from "@/lib/step/specs";
@@ -22,7 +24,9 @@ import { stepPath, type StepBuildShot, type StepData, type StepScreen } from "@/
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
 import type { IssueDto } from "@/lib/issues/types";
 import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
-import { MapDialog } from "./map-dialog";
+import { FirstPassDialog } from "./first-pass-dialog";
+import { MapDialog, preloadMap } from "./map-dialog";
+import { RecheckFooter, RecheckPanel } from "./recheck-panel";
 import { ScreenCanvas } from "./screen-canvas";
 import { ScreenNotFound } from "./screen-not-found";
 import { ShortcutsDialog } from "./shortcuts-dialog";
@@ -81,14 +85,28 @@ export function StepView({
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
+  const [firstPassDialog, setFirstPassDialog] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const coordsRef = useRef<CanvasCoords | null>(null);
+
+  // ---------- re-check mode (SPEC §8): `?recheck=1` ----------
+  const recheckMode = useSearchParams().get("recheck") === "1" && !narrow;
+  const recheckOn = useRef(recheckMode);
+  useEffect(() => {
+    recheckOn.current = recheckMode;
+  }, [recheckMode]);
+  const { data: recheckData, mutate: mutateRecheck } = useSWR(
+    recheckMode ? `/api/p/${slug}/recheck` : null,
+    (url: string) => getJson<{ recheck: RecheckSummary }>(url).then((r) => r.recheck),
+    { refreshInterval: POLL_INTERVAL_MS, refreshWhenHidden: false, revalidateOnFocus: true },
+  );
+  const recheckRound = recheckData?.round ?? project.currentRound;
 
   // ---------- navigation ----------
   const goNow = useCallback(
     (key: string) => {
       if (keyFromPath(window.location.pathname) === key) return;
-      window.history.pushState(null, "", stepPath(slug, key));
+      window.history.pushState(null, "", `${stepPath(slug, key)}${recheckOn.current ? RECHECK_SEARCH : ""}`);
       setSelection(null);
     },
     [slug],
@@ -96,13 +114,20 @@ export function StepView({
   // Set below once the issue workspace exists: asks before dropping an unsaved comment.
   const leaveGuard = useRef<(then: () => void) => void>((then) => then());
   const go = useCallback((key: string) => leaveGuard.current(() => goNow(key)), [goNow]);
+  const pendingKeys = useMemo(() => new Set(recheckData?.pending.map((p) => p.key) ?? []), [recheckData]);
   const goRelative = useCallback(
     (delta: 1 | -1) => {
-      const at = screens.findIndex((s) => s.key === keyFromPath(window.location.pathname));
+      const here = keyFromPath(window.location.pathname) ?? "";
+      if (recheckOn.current) {
+        const target = nextPending(screens.map((s) => s.key), pendingKeys, here, delta);
+        if (target) go(target);
+        return;
+      }
+      const at = screens.findIndex((s) => s.key === here);
       const next = screens[at + delta];
       if (at >= 0 && next) go(next.key);
     },
-    [go, screens],
+    [go, pendingKeys, screens],
   );
 
   useEffect(() => {
@@ -131,6 +156,12 @@ export function StepView({
     preloadScreenIssues(slug, next.key);
   }, [next, slug]);
 
+  // Warm the map's data so it opens at once (SPEC §7).
+  useEffect(() => {
+    const t = window.setTimeout(() => preloadMap(slug), 1500);
+    return () => window.clearTimeout(t);
+  }, [slug]);
+
   // ---------- reviewed ----------
   const setReviewed = useCallback(
     async (s: StepScreen, reviewed: boolean) => {
@@ -141,23 +172,28 @@ export function StepView({
         revalidate: false,
       });
       try {
-        const res = await postJson<{ reviewedAt: string | null; reviewedBy: string | null; firstPassCompletedAt: string | null }>(
+        const res = await postJson<{
+          reviewedAt: string | null;
+          reviewedBy: string | null;
+          firstPassCompletedAt: string | null;
+          firstPassJustCompleted: boolean;
+          issueCount: number | null;
+        }>(
           `/api/p/${slug}/s/${s.key}/reviewed`,
           { reviewed },
         );
         void mutate((list) => patch(list, { reviewedAt: res.reviewedAt, reviewedBy: res.reviewedBy }), { revalidate: false });
         if (res.firstPassCompletedAt && !firstPassDone) {
           setFirstPassDone(true);
-          toast.success("First pass complete — every screen is reviewed", {
-            action: { label: "Open dashboard", onClick: () => router.push(`/p/${slug}/dashboard`) },
-          });
+          // One-time dialog for the person who finished it (SPEC §8); others just see the dashboard unlock.
+          if (res.firstPassJustCompleted) setFirstPassDialog(res.issueCount ?? 0);
         }
       } catch (err) {
         void mutate((list) => patch(list, before), { revalidate: false });
         toast.error(err instanceof Error ? err.message : "Couldn't save. Try again.");
       }
     },
-    [firstPassDone, mutate, router, slug],
+    [firstPassDone, mutate, slug],
   );
 
   // ---------- build shots ----------
@@ -215,9 +251,65 @@ export function StepView({
     leaveGuard.current = issues.confirmLeave;
   }, [issues.confirmLeave]);
 
+  // ---------- re-check actions ----------
+  const earlierOpen = useMemo(
+    () => issues.screenIssues.issues.filter((i) => i.status === "open" && i.roundCreated < recheckRound),
+    [issues.screenIssues.issues, recheckRound],
+  );
+  const leftHere = earlierOpen.filter((i) => i.lastConfirmedRound !== recheckRound).length;
+  const exitRecheck = useCallback(() => issues.confirmLeave(() => router.push(`/p/${slug}/dashboard`)), [issues, router, slug]);
+
+  /** Re-syncs the progress after a decision; `counted` = the issue was waiting (so progress moves). */
+  const afterRecheck = useCallback(
+    (key: string, counted: boolean) => {
+      void mutateRecheck(
+        (cur) =>
+          cur && counted
+            ? {
+                ...cur,
+                done: cur.done + 1,
+                pending: cur.pending.map((p) => (p.key === key ? { ...p, count: p.count - 1 } : p)).filter((p) => p.count > 0),
+              }
+            : cur,
+        { revalidate: true },
+      );
+    },
+    [mutateRecheck],
+  );
+  const stillThere = useCallback(
+    (issue: IssueDto) => {
+      const counted = issue.lastConfirmedRound !== recheckRound;
+      issues.screenIssues
+        .stillThere(issue, recheckRound)
+        .then(() => afterRecheck(issue.screenKey, counted))
+        .catch(() => void mutateRecheck());
+    },
+    [afterRecheck, issues.screenIssues, mutateRecheck, recheckRound],
+  );
+  const fixed = useCallback(
+    (issue: IssueDto) => {
+      const counted = issue.lastConfirmedRound !== recheckRound;
+      issues.screenIssues
+        .setStatus(issue, "resolved")
+        .then(() => afterRecheck(issue.screenKey, counted))
+        .catch(() => void mutateRecheck());
+    },
+    [afterRecheck, issues.screenIssues, mutateRecheck, recheckRound],
+  );
+
+  // Everything re-checked → toast and back to the dashboard (once).
+  const recheckFinished = useRef(false);
+  useEffect(() => {
+    if (!recheckMode || !recheckData || recheckFinished.current || recheckData.pending.length > 0) return;
+    recheckFinished.current = true;
+    if (recheckData.total > 0) toast.success("Re-check complete — every issue is checked");
+    else toast("Nothing to re-check yet");
+    router.push(`/p/${slug}/dashboard`);
+  }, [recheckData, recheckMode, router, slug]);
+
   // ---------- shortcuts ----------
   const toggleReviewed = useCallback(() => {
-    if (screen && !readOnly) void setReviewed(screen, screen.reviewedAt === null);
+    if (screen && !readOnly && !recheckOn.current) void setReviewed(screen, screen.reviewedAt === null);
   }, [readOnly, screen, setReviewed]);
   useShortcuts({
     ArrowRight: () => goRelative(1),
@@ -265,6 +357,17 @@ export function StepView({
         onMap={() => setMapOpen(true)}
         onShortcuts={() => setShortcutsOpen(true)}
         readOnly={readOnly}
+        recheck={
+          recheckMode
+            ? {
+                done: recheckData?.done ?? null,
+                total: recheckData?.total ?? null,
+                canPrev: nextPending(screens.map((s) => s.key), pendingKeys, screen.key, -1) !== null,
+                canNext: nextPending(screens.map((s) => s.key), pendingKeys, screen.key, 1) !== null,
+                onExit: exitRecheck,
+              }
+            : undefined
+        }
       />
       {narrow ? (
         <p role="note" className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900">
@@ -332,7 +435,26 @@ export function StepView({
           specs={specsList("large")}
           issues={issues.list}
           issueCount={issues.openCount}
+          top={
+            recheckMode ? (
+              <RecheckPanel
+                round={recheckRound}
+                issues={earlierOpen}
+                openNumber={issues.openNumber}
+                onSelect={issues.select}
+                onStillThere={stillThere}
+                onFixed={fixed}
+              />
+            ) : undefined
+          }
           footer={
+            recheckMode ? (
+              <RecheckFooter
+                leftHere={leftHere}
+                hasNext={nextPending(screens.map((s) => s.key), pendingKeys, screen.key, 1) !== null}
+                onNext={() => goRelative(1)}
+              />
+            ) : (
             <ReviewFooter
               reviewed={screen.reviewedAt !== null}
               isLast={index === screens.length - 1}
@@ -344,6 +466,7 @@ export function StepView({
                 goRelative(1);
               }}
             />
+            )
           }
         />
       </div>
@@ -366,12 +489,25 @@ export function StepView({
       <MapDialog
         open={mapOpen}
         onOpenChange={setMapOpen}
-        categories={categories}
-        screens={screens}
+        slug={slug}
         currentKey={screen.key}
+        size={prefs.mapSize}
+        onSize={(mapSize) => setPrefs({ mapSize })}
         onGo={(key) => {
           setMapOpen(false);
           go(key);
+        }}
+        onOpenIssue={(_screenKey, n) => {
+          setMapOpen(false);
+          leaveGuard.current(() => issues.requestOpen(n));
+        }}
+      />
+      <FirstPassDialog
+        issueCount={firstPassDialog}
+        onClose={() => setFirstPassDialog(null)}
+        onOpenDashboard={() => {
+          setFirstPassDialog(null);
+          router.push(`/p/${slug}/dashboard`);
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

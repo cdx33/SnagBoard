@@ -6,6 +6,7 @@ import { blobStoreHost, isOwnBlobUrl } from "../blob";
 import { getDb } from "../db";
 import { buildShots, categories, events, projects, screens, type Project } from "../db/schema";
 import { ApiError } from "../http";
+import { countFoundIssues } from "../stats";
 import { getProjectBySlug } from "./projects";
 
 /** Step view data + writes (SPEC §6, B04). */
@@ -166,6 +167,16 @@ export async function addBuildShot(project: Project, key: string, body: AddBuild
   return toStepShot(row!);
 }
 
+export interface SetReviewedResult {
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  firstPassCompletedAt: string | null;
+  /** True only in the call that completed the first pass (drives the one-time dialog). */
+  firstPassJustCompleted: boolean;
+  /** Issues found so far; set together with `firstPassJustCompleted`. */
+  issueCount: number | null;
+}
+
 /**
  * Sets the reviewed state (idempotent: no event when nothing changes). Reviewing the last unreviewed
  * screen completes the first pass once (SPEC §5).
@@ -175,7 +186,7 @@ export async function setReviewed(
   key: string,
   reviewed: boolean,
   by: string | null,
-): Promise<{ reviewedAt: string | null; reviewedBy: string | null; firstPassCompletedAt: string | null }> {
+): Promise<SetReviewedResult> {
   const screen = await requireScreen(project.id, key);
   const db = getDb();
   const [row] = await db
@@ -189,8 +200,15 @@ export async function setReviewed(
     .returning({ reviewedAt: screens.reviewedAt, reviewedBy: screens.reviewedBy });
 
   let firstPassCompletedAt = iso(project.firstPassCompletedAt);
+  let firstPassJustCompleted = false;
   if (!row) {
-    return { reviewedAt: iso(screen.reviewedAt), reviewedBy: screen.reviewedBy, firstPassCompletedAt };
+    return {
+      reviewedAt: iso(screen.reviewedAt),
+      reviewedBy: screen.reviewedBy,
+      firstPassCompletedAt,
+      firstPassJustCompleted: false,
+      issueCount: null,
+    };
   }
   await db.insert(events).values({
     projectId: project.id,
@@ -212,9 +230,16 @@ export async function setReviewed(
         .returning({ at: projects.firstPassCompletedAt });
       if (done) {
         firstPassCompletedAt = iso(done.at);
+        firstPassJustCompleted = true;
         await db.insert(events).values({ projectId: project.id, type: "first_pass_completed", by, data: { auto: true } });
       }
     }
   }
-  return { reviewedAt: iso(row.reviewedAt), reviewedBy: row.reviewedBy, firstPassCompletedAt };
+  return {
+    reviewedAt: iso(row.reviewedAt),
+    reviewedBy: row.reviewedBy,
+    firstPassCompletedAt,
+    firstPassJustCompleted,
+    issueCount: firstPassJustCompleted ? await countFoundIssues(project.id) : null,
+  };
 }

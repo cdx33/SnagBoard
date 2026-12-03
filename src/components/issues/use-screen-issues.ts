@@ -187,6 +187,17 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     [current, patch],
   );
 
+  /** Re-check "Still there": confirms the issue in `round` (optimistic, rolls back on error). */
+  const stillThere = useCallback(
+    (issue: IssueDto, round: number) => {
+      const before = current(issue.id) ?? issue;
+      return write(issue, { ...before, lastConfirmedRound: round }, () =>
+        postJson<Row>(`${issuePath(slug, issue.number)}/still-there`, { version: before.version }),
+      );
+    },
+    [current, slug, write],
+  );
+
   const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity }), [patch]);
 
   const edit = useCallback(
@@ -243,7 +254,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   /** Replace one row with fresher data (e.g. from the thread poll). */
   const refreshRow = useCallback((row: IssueDto) => apply(upsert(row)), [apply]);
 
-  return { issues, loaded: data !== undefined, create, move, setStatus, setSeverity, edit, remove, accept, refreshRow, revalidate: () => void mutate() };
+  return { issues, loaded: data !== undefined, create, move, setStatus, stillThere, setSeverity, edit, remove, accept, refreshRow, revalidate: () => void mutate() };
 }
 
 export type ScreenIssues = ReturnType<typeof useScreenIssues>;

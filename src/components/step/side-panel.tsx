@@ -16,6 +16,7 @@ export function SidePanel({
   issueCount,
   footer,
   narrow,
+  top,
 }: {
   prefs: StepPrefs;
   setPrefs: (change: Partial<StepPrefs>) => void;
@@ -26,8 +27,10 @@ export function SidePanel({
   issueCount: number;
   footer: ReactNode;
   narrow: boolean;
+  /** Pinned above the tabs (the re-check list); keeps the panel open while shown. */
+  top?: ReactNode;
 }) {
-  if (!prefs.panelOpen && !narrow) {
+  if (!prefs.panelOpen && !narrow && !top) {
     return (
       <div className="flex w-10 shrink-0 flex-col items-center border-l bg-white py-2">
         <Button variant="ghost" size="icon-sm" aria-label="Show side panel" onClick={() => setPrefs({ panelOpen: true })}>
@@ -38,6 +41,7 @@ export function SidePanel({
   }
   return (
     <aside aria-label="Side panel" className={cn("flex shrink-0 flex-col bg-white", narrow ? "border-t" : "w-80 border-l")}>
+      {top}
       <Tabs
         value={prefs.panelTab}
         onValueChange={(v) => setPrefs({ panelTab: v === "specs" ? "specs" : "issues" })}

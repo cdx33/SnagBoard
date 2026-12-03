@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SkipBackIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, RotateCcwIcon, SkipBackIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { toast } from "sonner";
@@ -53,6 +53,7 @@ export function StepTopBar({
   onMap,
   onShortcuts,
   readOnly,
+  recheck,
 }: {
   project: StepProject;
   categoryName: string;
@@ -66,6 +67,8 @@ export function StepTopBar({
   onMap: () => void;
   onShortcuts: () => void;
   readOnly: boolean;
+  /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
+  recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
 }) {
   const reviewed = screen.reviewedAt !== null;
   return (
@@ -96,16 +99,30 @@ export function StepTopBar({
           Step {index + 1} / {total}
         </span>
         <Hint label="Previous screen" keys="←">
-          <Button variant="ghost" size="icon-sm" aria-label="Previous screen" onClick={onPrev} disabled={index === 0}>
+          <Button variant="ghost" size="icon-sm" aria-label="Previous screen" onClick={onPrev} disabled={recheck ? !recheck.canPrev : index === 0}>
             <ChevronLeftIcon />
           </Button>
         </Hint>
         <Hint label="Next screen" keys="→">
-          <Button variant="ghost" size="icon-sm" aria-label="Next screen" onClick={onNext} disabled={index >= total - 1}>
+          <Button variant="ghost" size="icon-sm" aria-label="Next screen" onClick={onNext} disabled={recheck ? !recheck.canNext : index >= total - 1}>
             <ChevronRightIcon />
           </Button>
         </Hint>
-        {readOnly ? null : (
+        {recheck ? (
+          <>
+            <span
+              className="flex h-7 items-center gap-1.5 rounded-lg bg-indigo-50 px-2 text-sm font-medium whitespace-nowrap text-indigo-900 tabular-nums"
+              aria-live="polite"
+              data-testid="recheck-progress"
+            >
+              <RotateCcwIcon className="size-3.5" aria-hidden />
+              Re-check: {recheck.done ?? "…"} / {recheck.total ?? "…"}
+            </span>
+            <Button variant="outline" size="sm" onClick={recheck.onExit}>
+              <XIcon /> Exit re-check
+            </Button>
+          </>
+        ) : readOnly ? null : (
           <Hint label={reviewed ? "Mark as not reviewed" : "Mark reviewed"} keys="R">
             <Button
               variant="outline"
