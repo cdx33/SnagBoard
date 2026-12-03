@@ -21,6 +21,12 @@ A person (or Claude, after asking) may edit it between scan and build: set `"inc
 rename a category, change `order`. Build uses the edited scan file as truth.
 
 Output: `packages/<file-name-slug>-<page-slug>-<yyyymmdd-hhmm>.snagpkg.zip` plus a printed summary.
+
+**Publishing to the inbox** (default when `BLOB_READ_WRITE_TOKEN` is set; `--no-publish` to skip): after the zip
+validates, build uploads it with `@vercel/blob` `put` (multipart, public, content type `application/zip`) to
+`inbox/<packageId>/<file name>` plus a small `inbox/<packageId>/info.json` (name, createdAt, screens, size, Figma link),
+and prints `Import it: <SNAGBOARD_URL>/import?inbox=<packageId>`. This is how packages made in a cloud session reach
+the app without downloading anything.
 `packages/` and `.packager-cache/` are git-ignored. Downloads are cached in `.packager-cache/<fileKey>/` so
 a failed run resumes.
 

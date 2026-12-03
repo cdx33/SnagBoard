@@ -30,17 +30,23 @@ Figma link ──(packager, Claude Code)──► .snagpkg.zip ──(import wiz
    - `TEAM_PASSCODE` — the team passcode (share privately).
    - `SESSION_SECRET` — 32+ random characters (e.g. `openssl rand -base64 32`).
    - optional `NEXT_PUBLIC_JIRA_BASE_URL` — e.g. `https://yourco.atlassian.net`.
-5. Locally: `npm i -g vercel`, `vercel link`, `vercel env pull .env.local`.
-6. For the packager add to `.env.local` yourself: `FIGMA_TOKEN=...` (Figma → Settings → Security → Personal access
-   tokens → scope *File content: Read-only*). Never commit it.
+5. **Function region**: Settings → Functions → London (lhr1), next to the database.
 
 Share the **production** URL (`<project>.vercel.app` or your domain). Preview URLs are behind Vercel login by default.
 
-## 3. Build it with Claude Code
-Each build prompt is one focused chunk. Run them in order, **one prompt per new chat**.
+## 3. Build it with Claude Code (on the web, connected to GitHub)
+Each build prompt is one focused chunk. Run them in order, **one prompt per new session**.
+
+**Once — set up the Claude Code cloud environment** for this repo (environment settings):
+- Environment variables: `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` (copy the values
+  from Vercel), `SNAGBOARD_URL` (your production URL), and `FIGMA_TOKEN` when you have it (needed from B02).
+  Tip: in Neon, create a `dev` branch and use *its* connection string here, so builds and tests never touch real data.
+- Network access: allow at least the npm registry, your Neon host (`*.neon.tech`), `*.blob.vercel-storage.com`,
+  `vercel.com`, `api.figma.com` and Figma's image host (`*.figma.com` / `figma-alpha-api.s3.us-west-2.amazonaws.com`) —
+  or choose full access.
 
 **Every time:**
-1. Start Claude Code in the repo folder (`claude`). For each prompt after the first, start a new chat with `/clear`.
+1. Start a new Claude Code session on the repo (from `main`, after merging the previous PR).
 2. Set the model and effort from the table in `PROGRESS.md` (`/model`; effort in the same picker or `/effort`,
    depending on your Claude Code version).
 3. Plan mode where the table says **on**: press **Shift+Tab** until it shows plan mode. Read the plan, then approve.
@@ -48,9 +54,9 @@ Each build prompt is one focused chunk. Run them in order, **one prompt per new 
    ```
    next
    ```
-   Claude reads `CLAUDE.md` → `PROGRESS.md` → the next prompt, builds, tests, commits, and ends with
-   "Next: B0X … start a new chat, set …, then type: next".
-5. Push when Claude asks (pushing `main` deploys to Vercel). Check the "Check it" items on the live URL.
+   Claude reads `CLAUDE.md` → `PROGRESS.md` → the next prompt, builds, tests, pushes a branch, opens a PR and ends with
+   "Next: B0X … start a new session, set …, then type: next".
+5. Check the PR's Vercel preview link, then **merge the PR** — that deploys to production.
 
 **First time only**, paste this instead of `next`:
 ```
@@ -73,10 +79,10 @@ so nothing is lost.
 | B08 Hardening | Opus 5.5 | high | on | review first, then fix |
 
 ## 4. Use it
-1. **Make a package** (Claude Code in this repo): `Run prompts/USE-01-make-package.md for: <figma page link>`
-   → `packages/<name>.snagpkg.zip`.
-2. **Import**: open the app → unlock with the passcode → **New project** → drop the zip → choose Full / Phone / Both
-   for repeated screens → Import.
+1. **Make a package** (Claude Code session on this repo): `Run prompts/USE-01-make-package.md for: <figma page link>`
+   → Claude replies with an **Import it** link (the package waits in the app's inbox).
+2. **Import**: open that link → unlock with the passcode → choose Full / Phone / Both for repeated screens → Import.
+   (You can also drop a `.snagpkg.zip` file on **New project**.)
 3. **Share** the project link. People enter their name once and can comment.
 4. **Review**: go step by step, paste build screenshots (Cmd/Ctrl+V), click to pin issues, name the element,
    mark the screen Reviewed (`R`). `M` opens the map. The project reopens where you left it.

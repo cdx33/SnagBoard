@@ -2,7 +2,10 @@
 
 **Model** Opus 5.5 · **Effort** high · **Plan mode ON**.
 **Read**: `docs/PACKAGER.md` (all — it is the spec for this prompt), `docs/PACKAGE-FORMAT.md` §1, `shared/package-schema.ts`.
-**Requires**: `FIGMA_TOKEN` in `.env.local` (ask the user to add it themselves; never ask them to paste it in chat).
+**Requires**: `FIGMA_TOKEN` and `SNAGBOARD_URL` as environment variables of this session (cloud) or in `.env.local`
+(local), and network access to `api.figma.com` and the Figma image hosts. Ask the user to add them themselves;
+never ask them to paste the token in chat. If the token is missing, build and test everything with the fixture and
+the sample package, mark the real run as pending in `PROGRESS.md`, and say how to finish it later.
 
 ## Goal
 A reliable CLI that turns a Figma page/section link into a valid package that passes the shared zod schema.
@@ -21,12 +24,14 @@ A reliable CLI that turns a Figma page/section link into a valid package that pa
    - `cli.ts` — commands, printed summary (table per category: included/excluded counts, pairs with similarity, warnings, output path, size in MB).
 3. `scan` writes `packages/<slug>.scan.json` and prints the summary, ending with:
    `Next: review the list, then run npm run package:build -- --scan packages/<slug>.scan.json`.
-4. `build` refuses to run if the scan file is invalid or if the Figma file's `lastModified` changed since the scan
+4. Publishing to the inbox as in `docs/PACKAGER.md` (`@vercel/blob` `put`, multipart), with a `--no-publish` flag.
+   Unit-test the info.json shape; the real publish happens in the real run below.
+5. `build` refuses to run if the scan file is invalid or if the Figma file's `lastModified` changed since the scan
    (print both dates; `--force` to override).
-5. `package:sample` generates `packages/sample.snagpkg.zip` from **synthetic** images (sharp-generated, 3 categories,
+6. `package:sample` generates `packages/sample.snagpkg.zip` from **synthetic** images (sharp-generated, 3 categories,
    6 screens incl. 1 phone/full pair and 1 duplicate) for e2e tests — no Figma needed. Commit a copy to
    `e2e/fixtures/sample.snagpkg.zip` (small, < 1 MB).
-6. Fixtures: run one real scan of the example file (`docs/PACKAGER.md`), save a **trimmed** node tree (no
+7. Fixtures: run one real scan of the example file (`docs/PACKAGER.md`), save a **trimmed** node tree (no
    images, names/ids/types/boxes/visibility/text styles only) to `packager/fixtures/example-tree.json` for tests.
 
 ## Tests (Vitest)

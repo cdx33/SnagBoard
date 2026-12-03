@@ -57,7 +57,7 @@ Rules:
 - Tests: Vitest (unit), Playwright (e2e against `npm run dev` with a generated sample package).
 
 Env vars (document all in `.env.example`):
-`DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`), and for the packager only: `FIGMA_TOKEN`.
+`DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`), and for the packager only: `FIGMA_TOKEN`, `SNAGBOARD_URL` (e.g. `https://snagboard-six.vercel.app`).
 Validate env at startup with zod and show a clear error page listing what is missing.
 
 ## 4. Data model (Postgres)
@@ -186,7 +186,10 @@ All exports default to `status=open` and accept filters `status, severity, categ
 
 ## 10. Import (wizard, team only)
 
-1. **Choose package**: drop or choose a `.snagpkg.zip`. Parsed in the browser (JSZip). Validate `manifest.json` with the shared zod schema; check every referenced file exists and image sizes match the manifest. Errors are shown as a readable list; nothing is uploaded until the package is valid.
+1. **Choose package**: either pick one from **Packages waiting to import** (the *inbox*: zips the packager published
+   to Blob under `inbox/<packageId>/`, listed newest first with name, date, size, screen count; `/import?inbox=<packageId>`
+   preselects one) or drop/choose a `.snagpkg.zip` file. Inbox zips are downloaded by the browser from their Blob URL.
+   After a successful import the inbox zip is deleted; the list also has a Delete button per package. Parsed in the browser (JSZip). Validate `manifest.json` with the shared zod schema; check every referenced file exists and image sizes match the manifest. Errors are shown as a readable list; nothing is uploaded until the package is valid.
 2. **Summary**: project name (prefilled `<figmaFileName> — <rootNodeName>`), Figma link, counts per category, package warnings.
 3. **Phone vs full length — step 1 of 2** (only if `variantGroups` is not empty): "We found N screens that exist twice: as a phone view and as a full-length view." Choice: **Full length only (recommended — no double work)** · **Phone view only** · **Both**.
 4. **Phone vs full length — step 2 of 2**: grid of the pairs (both thumbnails side by side, similarity %, names). Each pair has a segmented control `Full | Phone | Both | Not the same screen` preset from step 1. "Not the same screen" keeps both as separate normal screens. Also lists **identical duplicates** (`duplicateGroups`) with "keep first" preselected.

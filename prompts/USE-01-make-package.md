@@ -14,9 +14,10 @@ Run prompts/USE-01-make-package.md for: <figma link to a page or section>
 You make a `.snagpkg.zip` with the repo's packager. Follow `docs/PACKAGER.md`. Be brief with the user;
 ask only the questions listed here.
 
-1. **Check setup**: `FIGMA_TOKEN` exists in `.env.local` (check presence only — never print it). If missing, tell
-   the user how to create it (Figma → Settings → Security → Personal access tokens, scope *File content: Read-only*)
-   and to add `FIGMA_TOKEN=...` to `.env.local` themselves. Stop until they say done.
+1. **Check setup**: `FIGMA_TOKEN`, `SNAGBOARD_URL` and `BLOB_READ_WRITE_TOKEN` exist as environment variables (or in
+   `.env.local`) — check presence only, never print them. If one is missing, tell the user how to add it in the
+   Claude Code environment settings (README §3); for the Figma token: Figma → Settings → Security → Personal access
+   tokens, scope *File content: Read-only*. Stop until they say done.
 2. **Check the link**: it must contain `node-id` of a page or section. If not, run scan anyway to list the pages and
    ask which one (one question, page names as options).
 3. **Scan**: `npm run package:scan -- --url "<link>"`. Show the user a compact summary:
@@ -36,6 +37,7 @@ ask only the questions listed here.
    - package path and size, screens, categories,
    - phone/full pairs found (names + similarity), identical duplicates,
    - warnings,
-   - "Next: open Snagboard → New project → drop this file. You'll choose Full / Phone / Both for the pairs in the wizard."
+   - the **Import it** link the packager printed ("Open this link, unlock if asked, and you'll choose Full / Phone / Both
+     for the pairs in the wizard"). If publishing failed, say why and how to retry.
 
-Never upload the package anywhere yourself, never commit it.
+Publish only to the project's own Blob inbox (the packager does this). Never upload the package anywhere else, never commit it.

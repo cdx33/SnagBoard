@@ -8,8 +8,10 @@ A deployed, empty-but-real Snagboard: Next.js app with database, Blob, team unlo
 shared schemas, base UI shell — so every later prompt only adds features.
 
 ## Before coding — check with the user (one message, then wait)
-- Confirm Vercel project exists and is linked to this GitHub repo, Neon and Blob are connected
-  (README §2). Ask them to run `vercel link` and `vercel env pull .env.local` if `.env.local` is missing.
+- Confirm Vercel project exists and is linked to this GitHub repo, Neon and Blob are connected (README §2).
+- Check this session can see `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` as
+  environment variables (presence only — never print values) and can reach the Neon host and the npm registry.
+  If not, tell the user exactly what to add in the Claude Code environment settings (README §3).
 - Confirm `TEAM_PASSCODE` and `SESSION_SECRET` are set in Vercel (Production + Preview + Development).
 
 ## Build

@@ -26,13 +26,15 @@ The user can also name a prompt directly ("run B04"); then run that one, after c
 1. Run `npm run lint`, `npm run typecheck`, `npm test` (and e2e if the prompt says so). Fix failures.
 2. Update `PROGRESS.md`: mark the prompt `[x]` (or `[~]` with a one-line reason), add notes under
    "Decisions & deviations" for anything that differs from the spec, and the date.
-3. Commit with message `B0X: <summary>` on the current branch. **Do not push** — ask "Push now?"
-   (pushing to `main` deploys to Vercel).
+3. Commit with message `B0X: <summary>` and push to the session's working branch (never to `main`).
+   Open or update a pull request into `main`. Vercel builds a **preview deployment** for it; give the user its
+   URL if you can see it. Merging the PR (done by the user) deploys to production.
 4. Print, exactly in this shape:
    ```
    ✅ B0X done — <one line>
    Check it: <1–3 things the user should click/try, with URLs>
-   Next: B0Y — <title>. Start a NEW chat (/clear), set <model> · <effort> · <plan mode on/off>, then type: next
+   Merge: <PR link> → then production updates
+   Next: B0Y — <title>. Start a NEW session (after merging), set <model> · <effort> · <plan mode on/off>, then type: next
    ```
 
 ## Rules while building
@@ -40,6 +42,11 @@ The user can also name a prompt directly ("run B04"); then run that one, after c
   recommended answer) — do not silently invent product behaviour. Small technical choices: decide, note them.
 - Never add runtime AI calls, analytics, or third-party services not in the spec.
 - Never commit secrets. `.env.local`, `packages/`, `.packager-cache/` stay git-ignored. Never print tokens.
+- This project is usually built in **Claude Code on the web** (cloud session on the GitHub repo). Secrets come from
+  the session's environment variables, not from `.env.local`. If a needed variable or network access is missing,
+  say exactly which one and stop — don't work around it.
+- Each session starts from the branch it was opened on. If the previous prompt's PR isn't merged yet, say so and
+  ask whether to wait or to continue on top of that branch.
 - Never run destructive DB commands (drop, truncate, reset) against `DATABASE_URL` without asking.
   Migrations go through drizzle-kit migration files that are committed.
 - Keep shared contracts in `shared/` (zod schemas for package, export, suggestions). App and packager import them.

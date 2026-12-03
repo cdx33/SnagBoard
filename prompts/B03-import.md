@@ -13,6 +13,9 @@ project with all images in Blob — reliably, resumably, without hitting Vercel'
    choose package → summary → phone/full step 1 (global choice) → phone/full step 2 (per pair + duplicates)
    → screens (include/exclude, rename/reorder categories) → import progress.
    Skip the two phone/full steps when the package has no variant or duplicate groups.
+   Step 1 has two sources: **Packages waiting to import** (inbox, SPEC §10: `GET /api/inbox` lists
+   `inbox/*/info.json` via `@vercel/blob` `list`, team only; `DELETE /api/inbox/[packageId]`; `?inbox=` preselects)
+   and file drop. Delete the inbox package after a successful import.
 2. Browser-side parsing with JSZip in a Web Worker (keeps the UI responsive): validate manifest with the shared
    schema, check files exist, read image headers for real sizes. Show errors as a list with the screen name.
 3. Choices → final screen list. Rules: "Full" keeps the full screen and drops the phone one; "Phone" the reverse;
