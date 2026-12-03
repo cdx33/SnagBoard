@@ -69,5 +69,5 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
   branch), Blob health, team unlock/lock, name gate, shared schemas, 28 unit + 4 e2e tests green.
-- 2026-12-03 · B02 · PR (see below) · Packager CLI: scan/build/sample, real example package (98 screens, 4 pairs, 8.9 MB, ~2 min 40 s)
+- 2026-12-03 · B02 · PR #2 · Packager CLI: scan/build/sample, real example package (98 screens, 4 pairs, 8.9 MB, ~2 min 40 s)
   published to the inbox as `pkg_pnbryhfvew`; 48 new unit tests (76 total) green; sample fixture in `e2e/fixtures/`.
