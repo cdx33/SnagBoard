@@ -14,7 +14,10 @@
     "test:e2e": "playwright test --trace off",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "package:scan": "tsx packager/cli.ts scan",
+    "package:build": "tsx packager/cli.ts build",
+    "package:sample": "tsx packager/cli.ts sample"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -22,6 +25,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.87.0",
     "nanoid": "^6.0.2",
     "next": "16.5.0",
@@ -29,6 +33,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "sonner": "^2.0.8",
     "tw-animate-css": "^1.4.0",
     "ws": "^8.23.1",
@@ -45,6 +50,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "p-limit": "^7.3.3",
     "shadcn": "^4.24.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
