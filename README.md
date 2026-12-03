@@ -91,3 +91,23 @@ so nothing is lost.
    accept/reject.
 7. **Jira**: CSV import, or `prompts/USE-03-jira-from-export.md` in Cursor/Claude → paste Jira keys back.
 8. **Next build**: Start new round → upload new build shots → Start re-check → Still there / Fixed.
+
+## 5. Develop locally
+Requires Node 24 (see `.nvmrc`; Node 22 also works).
+```bash
+npm install
+cp .env.example .env.local   # fill in values (use a Neon dev branch for DATABASE_URL)
+npm run db:migrate           # applies committed migrations in drizzle/ (safe to re-run)
+npm run dev                  # http://localhost:3000
+```
+Checks: `npm run lint` · `npm run typecheck` · `npm test` (Vitest) · `npm run test:e2e` (Playwright; starts its own
+dev server on port 3100 and needs `TEAM_PASSCODE` + a reachable database).
+
+Database changes: edit `src/server/db/schema.ts` → `npm run db:generate` → commit the new file in `drizzle/`.
+Vercel runs `npm run db:migrate && next build` (`vercel-build`), so merged migrations apply on deploy.
+If env vars are missing the app shows a "not set up yet" page listing them, and Vercel builds fail with the same list.
+
+**Claude Code on the web:** env vars come from the cloud environment, not `.env.local`. Outbound HTTPS goes through
+a proxy that Node's `fetch` ignores by default, so prefix local commands that talk to Neon/Blob with
+`NODE_USE_ENV_PROXY=1` (e.g. `NODE_USE_ENV_PROXY=1 npm run db:migrate`); Playwright sets it for its dev server.
+WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.

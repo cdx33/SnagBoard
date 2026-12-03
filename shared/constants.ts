@@ -1,0 +1,92 @@
+/** Shared product constants (SPEC §2, §4, §5, §6). Imported by the app and the packager. */
+
+export const SEVERITIES = ["P1", "P2", "P3"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+export const DEFAULT_SEVERITY: Severity = "P2";
+
+export const ISSUE_STATUSES = ["suggested", "open", "resolved", "wont_fix"] as const;
+export type IssueStatus = (typeof ISSUE_STATUSES)[number];
+
+export const ISSUE_TARGETS = ["design", "build"] as const;
+export type IssueTarget = (typeof ISSUE_TARGETS)[number];
+
+export const ISSUE_SHAPES = ["pin", "box"] as const;
+export type IssueShape = (typeof ISSUE_SHAPES)[number];
+
+export const ISSUE_SOURCES = ["human", "claude"] as const;
+export type IssueSource = (typeof ISSUE_SOURCES)[number];
+
+export const PROJECT_STATUSES = ["importing", "ready", "archived"] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+
+export const VARIANT_KINDS = ["phone", "full"] as const;
+export type VariantKind = (typeof VARIANT_KINDS)[number];
+
+export const EVENT_TYPES = [
+  "issue_created",
+  "issue_edited",
+  "issue_moved",
+  "status_changed",
+  "issue_deleted",
+  "issue_restored",
+  "reply_added",
+  "screen_reviewed",
+  "screen_unreviewed",
+  "build_shot_added",
+  "round_started",
+  "first_pass_completed",
+  "suggestions_imported",
+  "jira_keys_set",
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/** SPEC §5: allowed status transitions. Anything else → 409. (Reject of a suggestion = soft delete, not a status.) */
+export const ALLOWED_TRANSITIONS: Readonly<Record<IssueStatus, readonly IssueStatus[]>> = {
+  suggested: ["open"],
+  open: ["resolved", "wont_fix"],
+  resolved: ["open"],
+  wont_fix: ["open"],
+};
+
+export function canTransition(from: IssueStatus, to: IssueStatus): boolean {
+  return ALLOWED_TRANSITIONS[from].includes(to);
+}
+
+/** Jira CSV priority mapping (SPEC §9). */
+export const SEVERITY_TO_JIRA_PRIORITY: Readonly<Record<Severity, string>> = {
+  P1: "High",
+  P2: "Medium",
+  P3: "Low",
+};
+
+export const LIMITS = {
+  displayName: { min: 2, max: 40 },
+  elementName: { min: 2, max: 60 },
+  issueBody: { min: 3, max: 2000 },
+  replyBody: { min: 1, max: 2000 },
+  buildShotMaxBytes: 15 * 1024 * 1024,
+  buildShotTypes: ["image/png", "image/jpeg", "image/webp"],
+  aspectWarnRatio: 0.15,
+  boxDragThresholdPx: 8,
+  moveDragThresholdPx: 4,
+  suggestionsPerPaste: 200,
+  registerBatchBytes: 2.5 * 1024 * 1024,
+  uploadConcurrency: 4,
+  uploadRetries: 3,
+} as const;
+
+export const SLUG_LENGTH = 12;
+/** url-safe, no look-alikes (0/O/o, 1/l/I, etc.). */
+export const SLUG_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+
+export const TEAM_COOKIE = "snag_team";
+export const NAME_COOKIE = "snag_name";
+export const NAME_STORAGE_KEY = "snag:name";
+export const LAST_SCREEN_STORAGE_PREFIX = "snag:last:";
+export const TEAM_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
+export const PASSCODE_HEADER = "x-snag-passcode";
+
+export const UNLOCK_RATE_LIMIT = { maxFailures: 5, windowMs: 10 * 60 * 1000 } as const;
+
+export const UNDO_TOAST_MS = 8000;
+export const POLL_INTERVAL_MS = 10_000;
