@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { projectBlobPrefix } from "@/lib/import/schemas";
 import { deleteBlobPrefix } from "../blob";
 import { getDb } from "../db";
-import { categories, issues, projects, screens } from "../db/schema";
+import { issues, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
 
 export type ProjectListItem = Pick<
@@ -61,22 +61,6 @@ export async function getProjectById(id: string) {
     .where(and(eq(projects.id, id), isNull(projects.deletedAt)))
     .limit(1);
   return row ?? null;
-}
-
-/** Categories + screens in project order (temporary list view until B04's step view). */
-export async function listProjectScreens(projectId: string) {
-  const db = getDb();
-  const [cats, rows] = await Promise.all([
-    db.select().from(categories).where(eq(categories.projectId, projectId)).orderBy(asc(categories.position)),
-    db
-      .select()
-      .from(screens)
-      .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
-      .orderBy(asc(screens.position)),
-  ]);
-  return cats
-    .map((c) => ({ ...c, screens: rows.filter((s) => s.categoryId === c.id) }))
-    .filter((c) => c.screens.length > 0);
 }
 
 /** Rename and/or archive/restore with optimistic concurrency (409 + latest on version mismatch). */

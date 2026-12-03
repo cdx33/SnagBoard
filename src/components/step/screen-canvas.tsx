@@ -1,0 +1,469 @@
+"use client";
+
+import { cn } from "cn";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type UIEvent } from "react";
+import { clientToNormalized, isInside, normalizedToClient, scrollForZoomAnchor, type Point } from "@/lib/step/coords";
+import { clampZoom, fitZoom, stepZoom } from "@/lib/step/zoom";
+import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
+import type { StepPrefs } from "@/hooks/use-project-prefs";
+import { CanvasCoordsContext, type CanvasCoords, type CanvasTarget } from "./canvas-coords";
+import { CanvasToolbar } from "./canvas-toolbar";
+
+/** Space around images inside each pane (SPEC §6.1 "generous space around images"). */
+export const CANVAS_PADDING = 32;
+
+export interface CanvasImage {
+  url: string;
+  /** Natural pixel size. */
+  width: number;
+  height: number;
+}
+
+export interface ScreenCanvasProps {
+  frame: { width: number; height: number };
+  design: CanvasImage;
+  /** Build shot to show (current or an older one), or null for the drop zone. */
+  build: CanvasImage | null;
+  prefs: StepPrefs;
+  setPrefs: (change: Partial<StepPrefs>) => void;
+  /** Left margin (specs legend). Hidden on narrow screens. */
+  legend?: ReactNode;
+  /** Drawn on top of the design image (specs outlines/highlights). */
+  designLayer?: ReactNode;
+  /** Slot for pins/boxes (B05): rendered on top of each image, sized to the displayed image. */
+  renderLayer?: (target: CanvasTarget, size: { width: number; height: number }) => ReactNode;
+  designHeader?: ReactNode;
+  buildHeader?: ReactNode;
+  /** Shown in the build pane when there is no build shot. */
+  buildEmpty: ReactNode;
+  /** Shown over the build pane (e.g. "Uploading…"). */
+  buildBusy?: ReactNode;
+  onDropFile?: (file: File) => void;
+  /** Single column (narrow screens): which image to show. */
+  narrow?: { target: CanvasTarget; switcher: ReactNode } | null;
+  className?: string;
+}
+
+type Panes = { design: HTMLDivElement | null; build: HTMLDivElement | null; overlay: HTMLDivElement | null };
+
+const fraction = (pos: number, max: number) => (max > 0 ? pos / max : 0);
+
+/** Design and build side by side (or overlaid) with zoom, pan and sync scroll. */
+export function ScreenCanvas(props: ScreenCanvasProps) {
+  const { frame, design, build, prefs, setPrefs, narrow } = props;
+  const overlay = prefs.overlay && build !== null && !narrow;
+  const [paneWidth, setPaneWidth] = useState(0);
+  const [hand, setHand] = useState(false);
+  const [space, setSpace] = useState(false);
+  const panes = useRef<Panes>({ design: null, build: null, overlay: null });
+  const images = useRef<Record<CanvasTarget, HTMLDivElement | null>>({ design: null, build: null });
+  const expected = useRef(new WeakMap<HTMLElement, { top: number; left: number }>());
+  const pending = useRef(new Map<HTMLElement, { top: number; left: number }>());
+
+  const zoom = prefs.zoom === "fit" ? (paneWidth > 0 ? fitZoom(paneWidth, frame.width, CANVAS_PADDING) : 1) : prefs.zoom;
+  const zoomRef = useRef(zoom);
+  const displayW = frame.width * zoom;
+  const designH = displayW * (design.height / design.width);
+  const buildH = build ? displayW * (build.height / build.width) : 0;
+
+  // ---------- pane width (fit) ----------
+  const measured = useRef<HTMLDivElement | null>(null);
+  const observer = useMemo(
+    () =>
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            const el = entries[0]?.target as HTMLElement | undefined;
+            if (el) setPaneWidth(el.clientWidth);
+          }),
+    [],
+  );
+  useEffect(() => () => observer?.disconnect(), [observer]);
+  const measure = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (measured.current === el) return;
+      if (measured.current) observer?.unobserve(measured.current);
+      measured.current = el;
+      if (el) {
+        observer?.observe(el);
+        setPaneWidth(el.clientWidth);
+      }
+    },
+    [observer],
+  );
+
+  // ---------- zoom ----------
+  const visiblePanes = useCallback((): HTMLDivElement[] => {
+    const p = panes.current;
+    return [p.design, p.build, p.overlay].filter((el): el is HTMLDivElement => el !== null);
+  }, []);
+
+  const applyZoom = useCallback(
+    (next: number | "fit", anchor?: Point) => {
+      const from = zoomRef.current;
+      const to = next === "fit" ? (paneWidth > 0 ? fitZoom(paneWidth, frame.width, CANVAS_PADDING) : from) : clampZoom(next);
+      if (Math.abs(to - from) > 1e-4) {
+        for (const el of visiblePanes()) {
+          const r = el.getBoundingClientRect();
+          const a = anchor && isInside(anchor, r) ? anchor : { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 120) };
+          const pos = scrollForZoomAnchor({
+              anchor: a,
+              paneLeft: r.left,
+              paneTop: r.top,
+              scrollLeft: el.scrollLeft,
+              scrollTop: el.scrollTop,
+              padding: CANVAS_PADDING,
+              fromZoom: from,
+              toZoom: to,
+            });
+          pending.current.set(el, { top: pos.scrollTop, left: pos.scrollLeft });
+        }
+      }
+      setPrefs({ zoom: next === "fit" ? "fit" : to });
+    },
+    [frame.width, paneWidth, setPrefs, visiblePanes],
+  );
+
+  useLayoutEffect(() => {
+    zoomRef.current = zoom;
+    for (const [el, pos] of pending.current) {
+      expected.current.set(el, pos);
+      el.scrollTo({ top: pos.top, left: pos.left, behavior: "instant" });
+    }
+    pending.current.clear();
+  }, [zoom]);
+
+  // A new screen starts at the top.
+  useLayoutEffect(() => {
+    for (const el of visiblePanes()) {
+      el.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+  }, [design.url, visiblePanes]);
+
+  // Ctrl/Cmd + wheel zooms around the cursor (non-passive so the browser doesn't zoom the page).
+  const applyZoomRef = useRef(applyZoom);
+  useEffect(() => {
+    applyZoomRef.current = applyZoom;
+  });
+  const wheelTargets = useRef(new Map<HTMLElement, (e: WheelEvent) => void>());
+  const bindWheel = useCallback((el: HTMLDivElement | null, prev: HTMLDivElement | null) => {
+    if (prev) {
+      const fn = wheelTargets.current.get(prev);
+      if (fn) prev.removeEventListener("wheel", fn);
+      wheelTargets.current.delete(prev);
+    }
+    if (!el) return;
+    const fn = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002));
+      applyZoomRef.current(zoomRef.current * factor, { x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener("wheel", fn, { passive: false });
+    wheelTargets.current.set(el, fn);
+  }, []);
+
+  const paneRef = useCallback(
+    (name: keyof Panes) => (el: HTMLDivElement | null) => {
+      const prev = panes.current[name];
+      if (prev === el) return;
+      panes.current[name] = el;
+      bindWheel(el, prev);
+    },
+    [bindWheel],
+  );
+  const designPaneRef = useMemo(() => paneRef("design"), [paneRef]);
+  const buildPaneRef = useMemo(() => paneRef("build"), [paneRef]);
+  const overlayPaneRef = useMemo(() => paneRef("overlay"), [paneRef]);
+  const designRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      designPaneRef(el);
+      measure(el);
+    },
+    [designPaneRef, measure],
+  );
+  const overlayRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      overlayPaneRef(el);
+      measure(el);
+    },
+    [overlayPaneRef, measure],
+  );
+
+  // ---------- sync scroll ----------
+  const onPaneScroll = useCallback(
+    (src: HTMLDivElement) => {
+      const exp = expected.current.get(src);
+      expected.current.delete(src);
+      if (exp && Math.abs(exp.top - src.scrollTop) < 2 && Math.abs(exp.left - src.scrollLeft) < 2) return;
+      if (!prefs.sync || overlay || narrow) return;
+      const { design: d, build: b } = panes.current;
+      const other = src === d ? b : src === b ? d : null;
+      if (!other || !build) return;
+      const fy = fraction(src.scrollTop, src.scrollHeight - src.clientHeight);
+      const fx = fraction(src.scrollLeft, src.scrollWidth - src.clientWidth);
+      const top = fy * (other.scrollHeight - other.clientHeight);
+      const left = fx * (other.scrollWidth - other.clientWidth);
+      if (Math.abs(other.scrollTop - top) < 1 && Math.abs(other.scrollLeft - left) < 1) return;
+      expected.current.set(other, { top, left });
+      other.scrollTo({ top, left, behavior: "instant" });
+    },
+    [build, narrow, overlay, prefs.sync],
+  );
+
+  // ---------- pan (Hand tool or Space + drag) ----------
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || isTypingTarget(e.target) || (e.target instanceof HTMLElement && e.target.closest("button, a"))) return;
+      e.preventDefault();
+      setSpace(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") setSpace(false);
+    };
+    const blur = () => setSpace(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  const panning = hand || space;
+  const drag = useRef<{ el: HTMLElement; x: number; y: number; left: number; top: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!panning || e.button !== 0) return;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    drag.current = { el, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+    setDragging(true);
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    d.el.scrollTo({ left: d.left - (e.clientX - d.x), top: d.top - (e.clientY - d.y), behavior: "instant" });
+  };
+  const endDrag = () => {
+    drag.current = null;
+    setDragging(false);
+  };
+
+  // ---------- shortcuts owned by the canvas ----------
+  useShortcuts({
+    "+": () => applyZoom(stepZoom(zoomRef.current, 1)),
+    "=": () => applyZoom(stepZoom(zoomRef.current, 1)),
+    "-": () => applyZoom(stepZoom(zoomRef.current, -1)),
+    "0": () => applyZoom("fit"),
+    h: () => setHand((v) => !v),
+    s: () => setPrefs({ specsOverlay: !prefs.specsOverlay }),
+    o: () => {
+      if (build && !narrow) setPrefs({ overlay: !prefs.overlay });
+    },
+  });
+
+  // ---------- coordinates (B05) ----------
+  const coords = useMemo<CanvasCoords>(() => {
+    const getRect = (t: CanvasTarget) => {
+      const el = images.current[t];
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    };
+    return {
+      zoom,
+      frame,
+      getRect,
+      toNormalized: (t, x, y) => {
+        const r = getRect(t);
+        return r ? clientToNormalized({ x, y }, r) : null;
+      },
+      toClient: (t, n) => {
+        const r = getRect(t);
+        return r ? normalizedToClient(n, r) : null;
+      },
+    };
+  }, [frame, zoom]);
+
+  const designImageRef = useCallback((el: HTMLDivElement | null) => {
+    images.current.design = el;
+  }, []);
+  const buildImageRef = useCallback((el: HTMLDivElement | null) => {
+    images.current.build = el;
+  }, []);
+
+  // ---------- drop ----------
+  const [dropping, setDropping] = useState(false);
+  const dropProps = props.onDropFile
+    ? {
+        onDragOver: (e: DragEvent) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDropping(true);
+        },
+        onDragLeave: () => setDropping(false),
+        onDrop: (e: DragEvent) => {
+          setDropping(false);
+          const file = e.dataTransfer.files[0];
+          if (!file) return;
+          e.preventDefault();
+          props.onDropFile?.(file);
+        },
+      }
+    : {};
+
+  const paneClass = cn(
+    "relative min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable]",
+    panning && (dragging ? "cursor-grabbing" : "cursor-grab"),
+  );
+  const paneHandlers = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onScroll: (e: UIEvent<HTMLDivElement>) => onPaneScroll(e.currentTarget),
+  };
+
+  const content = (h: number, children: ReactNode) => (
+    <div style={{ padding: CANVAS_PADDING, width: displayW + CANVAS_PADDING * 2, minWidth: "100%", boxSizing: "border-box" }}>
+      <div className="relative mx-auto" style={{ width: displayW, height: h }}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const designStage = (
+    <div ref={designImageRef} data-canvas-target="design" className="absolute top-0 left-0 bg-white shadow-sm ring-1 ring-black/5" style={{ width: displayW, height: designH }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
+      <img
+        src={design.url}
+        alt="Design"
+        width={design.width}
+        height={design.height}
+        draggable={false}
+        decoding="async"
+        fetchPriority="high"
+        className="block size-full select-none"
+      />
+      {props.designLayer}
+      {props.renderLayer?.("design", { width: displayW, height: designH })}
+    </div>
+  );
+
+  const buildStage = (inOverlay: boolean) =>
+    build ? (
+      <div
+        ref={buildImageRef}
+        data-canvas-target="build"
+        className={cn("absolute top-0 left-0", !inOverlay && "bg-white shadow-sm ring-1 ring-black/5")}
+        style={{ width: displayW, height: buildH }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
+        <img
+          src={build.url}
+          alt="Build shot"
+          width={build.width}
+          height={build.height}
+          draggable={false}
+          decoding="async"
+          className="pointer-events-none block size-full select-none"
+          style={inOverlay ? { opacity: prefs.opacity, mixBlendMode: prefs.difference ? "difference" : "normal" } : undefined}
+        />
+        {props.renderLayer?.("build", { width: displayW, height: buildH })}
+      </div>
+    ) : null;
+
+  const header = (label: string, right?: ReactNode) => (
+    <div className="flex h-9 shrink-0 items-center gap-2 px-4 text-xs">
+      <span className="text-muted-foreground font-medium tracking-wide uppercase">{label}</span>
+      <div className="ml-auto flex min-w-0 items-center gap-1">{right}</div>
+    </div>
+  );
+
+  const buildPane = (
+    <section aria-label="Build" className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", dropping && "bg-indigo-50")} {...dropProps}>
+      {header("Build", props.buildHeader)}
+      {build ? (
+        <div ref={narrow ? measure : buildPaneRef} className={paneClass} {...paneHandlers} data-pane="build">
+          {content(buildH, buildStage(false))}
+        </div>
+      ) : (
+        <div ref={narrow ? measure : undefined} className="min-h-0 flex-1 overflow-auto" style={{ padding: CANVAS_PADDING }}>
+          <div className="mx-auto" style={{ width: narrow ? "100%" : displayW, maxWidth: "100%", minHeight: Math.min(designH, 640) }}>
+            {props.buildEmpty}
+          </div>
+        </div>
+      )}
+      {props.buildBusy}
+    </section>
+  );
+
+  const designPane = (
+    <section aria-label="Design" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {header("Design", props.designHeader)}
+      <div ref={designRef} className={paneClass} {...paneHandlers} data-pane="design">
+        {content(designH, designStage)}
+      </div>
+    </section>
+  );
+
+  let body: ReactNode;
+  if (narrow) {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex justify-center pt-3">{narrow.switcher}</div>
+        {narrow.target === "design" ? designPane : buildPane}
+      </div>
+    );
+  } else if (overlay) {
+    body = (
+      <section aria-label="Overlay" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {header("Design + build overlay", props.buildHeader)}
+        <div ref={overlayRef} className={paneClass} {...paneHandlers} data-pane="overlay">
+          {content(Math.max(designH, buildH), (
+            <>
+              {designStage}
+              {buildStage(true)}
+            </>
+          ))}
+        </div>
+        {props.buildBusy}
+      </section>
+    );
+  } else {
+    body = (
+      <>
+        {designPane}
+        <div className="w-px shrink-0 bg-neutral-300/70" />
+        {buildPane}
+      </>
+    );
+  }
+
+  return (
+    <CanvasCoordsContext.Provider value={coords}>
+      <div className={cn("relative flex min-h-0 min-w-0 bg-neutral-200/70", props.className)} data-testid="screen-canvas" data-zoom={zoom.toFixed(3)}>
+        {props.legend && !narrow && prefs.legend ? (
+          <aside aria-label="Specs legend" className="w-60 shrink-0 overflow-y-auto border-r bg-white/70">
+            {props.legend}
+          </aside>
+        ) : null}
+        <div className="flex min-w-0 flex-1">{body}</div>
+        <CanvasToolbar
+          zoom={zoom}
+          zoomSetting={prefs.zoom}
+          onZoom={applyZoom}
+          hand={hand}
+          onHand={setHand}
+          prefs={prefs}
+          setPrefs={setPrefs}
+          hasBuild={build !== null}
+          narrow={Boolean(narrow)}
+        />
+      </div>
+    </CanvasCoordsContext.Provider>
+  );
+}

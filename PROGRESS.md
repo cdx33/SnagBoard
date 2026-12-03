@@ -9,7 +9,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B01-foundation.md` | Foundation: app, DB, Blob, auth, deploy | Vercel + Neon + Blob set up (README §2) | Opus 5.5 | high | **on** |
 | [x] | `prompts/B02-packager.md` | Packager CLI (Figma → package) | B01, `FIGMA_TOKEN` in `.env.local` | Opus 5.5 | high | **on** |
 | [x] | `prompts/B03-import.md` | Import wizard + projects | B01, B02 | Opus 5.5 | high | **on** |
-| [ ] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
 | [ ] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [ ] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
@@ -87,6 +87,29 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   Blob. Inbox zips download in the browser from the public Blob URL (CORS `*`, checked).
 - 2026-12-03 · B03 · `/p/[slug]` is a plain screen list grouped by category until B04 (the "open the first step" redirect
   lands there for now).
+- 2026-12-03 · B04 · **Entry decision on the server via a cookie mirror.** The step view writes `localStorage["snag:last:<slug>"]`
+  *and* cookie `snag_last` (path `/p/<slug>`, 1 year); `/p/[slug]` reads the cookie and redirects (no blank first paint).
+  Resume adds `?resumed=1` → toast "Resumed where you left off · Go to start" (start = first screen), param stripped.
+- 2026-12-03 · B04 · Screen changes after the first server render are client-side (`history.pushState`, which Next 16 syncs
+  with `usePathname`): the light screen list (incl. image/annotation URLs + current build shot) ships with the page and
+  polls `GET /api/p/[slug]/screens` every 10 s while visible. Browser back/forward works.
+- 2026-12-03 · B04 · **Reviewed is idempotent** (`POST …/s/[key]/reviewed {reviewed}` sets the state, no `version`/409).
+  Reviewing the last unreviewed screen sets `firstPassCompletedAt` once + `first_pass_completed` event (`data.auto = true`).
+- 2026-12-03 · B04 · Build shots: `/api/blob/upload` now has two branches — import files (team, project importing) and
+  `projects/<id>/build/<key>-<ts>.(png|jpg|webp)` for **link holders** (`clientPayload {slug}` must match the project; project
+  not importing; screen exists; PNG/JPEG/WebP ≤ 15 MB). Width/height come from the browser (decoded image); the server checks
+  the URL is on our store under `build/<key>-`. `uploadedBy` = `snag_name` cookie.
+- 2026-12-03 · B04 · Placeholders until B06: `/p/[slug]/dashboard` shows only the first-pass card; Map (`M`) is a plain
+  screen list by category (✓ reviewed, camera if a build shot) that jumps to a screen.
+- 2026-12-03 · B04 · Extra shortcut `O` = Overlay (not in SPEC). Canvas owns `+ = - 0 H S O` and Space-drag; the step owns
+  `← → R M ?`. Prefs (zoom, sync, overlay, opacity, difference, legend, specs overlay, panel open/tab) live in
+  `localStorage["snag:prefs:<slug>"]`. The specs legend can be hidden (toolbar). Clicking a colour used only on shapes shows
+  "No text layer uses this" (annotations only have boxes for text layers).
+- 2026-12-03 · B04 · Pin slot for B05: `ScreenCanvas` `renderLayer(target, size)` draws on top of each image;
+  `useCanvasCoords()` (`toNormalized`, `toClient`, `getRect`, `zoom`, `frame`) + pure helpers in `src/lib/step/coords.ts`.
+  The Hand tool state is local to the canvas; B05 lifts it when adding the Comment tool.
+- 2026-12-03 · B04 · Added `swr` (SPEC §3 stack). `withRetry` moved to `src/lib/retry.ts`. Below 900 px the step is
+  read-only (single image with Design/Build switch, panel below, no uploads/Reviewed).
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -97,3 +120,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-03 · B03 · PR #3 · Import wizard (inbox + file, Web Worker validation, phone/full + duplicate choices,
   screens step), direct-to-Blob uploads with resume, project cards with rename/archive/delete; real package (87 of 98 screens
   after Full only) uploads in ~40 s locally incl. a tab close mid-import; 23 new unit (99 total) + 2 new e2e (6 total) green.
+- 2026-12-03 · B04 · PR #4 · Step view: server-rendered steps with client navigation, side-by-side/overlay canvas (zoom, pan,
+  sync scroll), build shots (file/drop/paste, history, aspect warning), specs legend/overlay, resume; 28 new unit
+  (127 total) + 6 new e2e (12 total) green. 4000-px screen checked: sync scroll keeps both panes at the same fraction,
+  overlay of a same-ratio shot lines up.

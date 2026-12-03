@@ -1,0 +1,163 @@
+"use client";
+
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SkipBackIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactElement } from "react";
+import { toast } from "sonner";
+import { NameChip } from "@/components/app/name-chip";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { APP_NAME } from "@/lib/app-name";
+import { figmaFrameUrl, type StepProject, type StepScreen } from "@/lib/step/types";
+
+function Hint({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {keys ? <kbd className="ml-1.5 opacity-70">{keys}</kbd> : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success("Link copied");
+  } catch {
+    toast.error("Couldn't copy. Copy the address from the browser bar instead.");
+  }
+}
+
+/** Step top bar (SPEC §6.1). */
+export function StepTopBar({
+  project,
+  categoryName,
+  screen,
+  index,
+  total,
+  onPrev,
+  onNext,
+  onFirst,
+  onToggleReviewed,
+  onMap,
+  onShortcuts,
+  readOnly,
+}: {
+  project: StepProject;
+  categoryName: string;
+  screen: StepScreen;
+  index: number;
+  total: number;
+  onPrev: () => void;
+  onNext: () => void;
+  onFirst: () => void;
+  onToggleReviewed: () => void;
+  onMap: () => void;
+  onShortcuts: () => void;
+  readOnly: boolean;
+}) {
+  const reviewed = screen.reviewedAt !== null;
+  return (
+    <header className="z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-white px-3">
+      <Link href="/" className="hidden font-semibold tracking-tight xl:block">
+        {APP_NAME}
+      </Link>
+      <span className="hidden text-neutral-300 xl:block">/</span>
+      <span className="max-w-48 truncate text-sm font-medium" title={project.name}>
+        {project.name}
+      </span>
+      {project.status === "archived" ? <Badge variant="secondary">Archived</Badge> : null}
+      <span className="text-neutral-300">·</span>
+      <nav aria-label="Current screen" className="flex min-w-0 items-center gap-1.5 text-sm">
+        <span className="text-muted-foreground hidden max-w-40 truncate lg:block" title={categoryName}>
+          {categoryName}
+        </span>
+        <ChevronRightIcon className="text-muted-foreground hidden size-3.5 shrink-0 lg:block" />
+        <h1 className="truncate font-medium" title={screen.displayName}>
+          {screen.displayName}
+        </h1>
+        {screen.stateLabel ? <Badge variant="outline">{screen.stateLabel}</Badge> : null}
+        {screen.variantKind ? <Badge variant="secondary">{screen.variantKind === "phone" ? "Phone" : "Full length"}</Badge> : null}
+      </nav>
+
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <span className="text-muted-foreground px-1 text-sm tabular-nums" aria-live="polite">
+          Step {index + 1} / {total}
+        </span>
+        <Hint label="Previous screen" keys="←">
+          <Button variant="ghost" size="icon-sm" aria-label="Previous screen" onClick={onPrev} disabled={index === 0}>
+            <ChevronLeftIcon />
+          </Button>
+        </Hint>
+        <Hint label="Next screen" keys="→">
+          <Button variant="ghost" size="icon-sm" aria-label="Next screen" onClick={onNext} disabled={index >= total - 1}>
+            <ChevronRightIcon />
+          </Button>
+        </Hint>
+        {readOnly ? null : (
+          <Hint label={reviewed ? "Mark as not reviewed" : "Mark reviewed"} keys="R">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={reviewed}
+              onClick={onToggleReviewed}
+              className="aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white aria-pressed:hover:bg-emerald-700"
+            >
+              {reviewed ? <CheckIcon aria-hidden /> : <CircleIcon aria-hidden />} Reviewed
+            </Button>
+          </Hint>
+        )}
+        <Hint label="Map of all screens" keys="M">
+          <Button variant="ghost" size="sm" onClick={onMap}>
+            <LayoutGridIcon /> <span className="hidden lg:inline">Map</span>
+          </Button>
+        </Hint>
+        <Button variant="ghost" size="sm" asChild>
+          <Link href={`/p/${project.slug}/dashboard`}>
+            <LayoutDashboardIcon /> <span className="hidden lg:inline">Dashboard</span>
+          </Link>
+        </Button>
+        <Hint label="Copy a link to this screen">
+          <Button variant="ghost" size="sm" onClick={() => void copyLink()}>
+            <LinkIcon /> <span className="hidden lg:inline">Share</span>
+          </Button>
+        </Hint>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="More">
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <a href={figmaFrameUrl(project.figmaFileKey, screen.figmaNodeId)} target="_blank" rel="noreferrer">
+                <ExternalLinkIcon /> Open in Figma
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onFirst}>
+              <SkipBackIcon /> Go to the first screen
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onShortcuts}>
+              <KeyboardIcon /> Keyboard shortcuts
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="hidden xl:block">
+          <NameChip />
+        </div>
+      </div>
+    </header>
+  );
+}

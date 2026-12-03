@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import type { Annotations } from "@shared/package-schema";
+import { aspectDifference, hasAspectWarning } from "./aspect";
+import { buildShotPath, parseBuildShotPath } from "./build-shot";
+import { colorNames, countMatches, fontKey, textTooltip } from "./specs";
+import { fitZoom, stepZoom } from "./zoom";
+
+const PROJECT = "0b6a3c5e-3f1d-4b9a-9c1e-2d7f8a6b5c4d";
+
+describe("build shot paths", () => {
+  it("builds and parses the Blob path", () => {
+    const path = buildShotPath(PROJECT, "101-530", "image/jpeg", 1764770400000);
+    expect(path).toBe(`projects/${PROJECT}/build/101-530-1764770400000.jpg`);
+    expect(parseBuildShotPath(path)).toEqual({ projectId: PROJECT, screenKey: "101-530" });
+  });
+
+  it("rejects other paths", () => {
+    expect(parseBuildShotPath(`projects/${PROJECT}/screens/101-530.webp`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-1764770400000.gif`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/../101-530-1764770400000.png`)).toBeNull();
+    expect(parseBuildShotPath(`projects/not-a-uuid/build/101-530-1764770400000.png`)).toBeNull();
+  });
+});
+
+describe("aspect warning (SPEC §6.1: > 15 %)", () => {
+  const design = { width: 430, height: 932 };
+  it("accepts the same ratio at any size", () => {
+    expect(hasAspectWarning(design, { width: 1290, height: 2796 })).toBe(false);
+  });
+  it("accepts a small difference", () => {
+    expect(hasAspectWarning(design, { width: 1179, height: 2556 })).toBe(false);
+  });
+  it("warns on a cropped or long screenshot", () => {
+    expect(hasAspectWarning(design, { width: 1290, height: 2000 })).toBe(true);
+    expect(aspectDifference({ width: 430, height: 2000 }, { width: 1290, height: 2796 })).toBeGreaterThan(0.5);
+  });
+});
+
+describe("zoom", () => {
+  it("fits the frame inside the pane padding", () => {
+    expect(fitZoom(494, 430, 32)).toBeCloseTo(1);
+    expect(fitZoom(279, 430, 32)).toBeCloseTo(0.5);
+  });
+  it("steps through the presets", () => {
+    expect(stepZoom(1, 1)).toBe(1.5);
+    expect(stepZoom(1, -1)).toBe(0.75);
+    expect(stepZoom(0.83, 1)).toBe(1);
+    expect(stepZoom(0.83, -1)).toBe(0.75);
+  });
+});
+
+describe("specs", () => {
+  const font = { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 14, letterSpacingPx: 1 };
+  const annotations: Annotations = {
+    screenKey: "101-530",
+    frame: { width: 430, height: 932 },
+    texts: [
+      { nodeId: "1", name: "Price", text: "£10", box: { x: 0, y: 0, w: 10, h: 10 }, font, color: "#3D3935", opacity: 1, styleName: null, mixed: false },
+      { nodeId: "2", name: "Title", text: "Hi", box: { x: 0, y: 0, w: 10, h: 10 }, font: { ...font, size: 20 }, color: "#C5587A", opacity: 1, styleName: null, mixed: false },
+    ],
+    layers: [],
+    colors: [
+      { hex: "#3D3935", name: "Charcoal", uses: 3, kinds: ["text"] },
+      { hex: "#FFFFFF", name: null, uses: 1, kinds: ["fill"] },
+    ],
+    fonts: [{ ...font, name: null, uses: 1 }],
+  };
+
+  it("formats the hover tooltip like the spec", () => {
+    expect(textTooltip(annotations.texts[0]!, colorNames(annotations))).toBe("Gotham Medium · 14/14 · ls 1 · #3D3935 (Charcoal)");
+    expect(textTooltip(annotations.texts[1]!, colorNames(annotations))).toBe("Gotham Medium · 20/14 · ls 1 · #C5587A");
+  });
+
+  it("matches text boxes to a font or colour row", () => {
+    expect(countMatches(annotations, { kind: "font", key: fontKey(font) })).toBe(1);
+    expect(countMatches(annotations, { kind: "color", hex: "#C5587A" })).toBe(1);
+    expect(countMatches(annotations, { kind: "color", hex: "#FFFFFF" })).toBe(0);
+    expect(countMatches(annotations, null)).toBe(0);
+  });
+});

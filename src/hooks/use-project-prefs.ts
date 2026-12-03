@@ -1,0 +1,81 @@
+"use client";
+
+import { useCallback, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { PREFS_STORAGE_PREFIX } from "@shared/constants";
+import { clampZoom } from "@/lib/step/zoom";
+
+/** Step view preferences, per project, in localStorage (B04 §7). Survive reloads; never shared. */
+const prefsSchema = z.object({
+  zoom: z.union([z.literal("fit"), z.number().transform(clampZoom)]).catch("fit"),
+  sync: z.boolean().catch(true),
+  overlay: z.boolean().catch(false),
+  opacity: z.number().min(0).max(1).catch(0.5),
+  difference: z.boolean().catch(false),
+  legend: z.boolean().catch(true),
+  specsOverlay: z.boolean().catch(false),
+  panelOpen: z.boolean().catch(true),
+  panelTab: z.enum(["issues", "specs"]).catch("issues"),
+});
+export type StepPrefs = z.infer<typeof prefsSchema>;
+
+export const DEFAULT_PREFS: StepPrefs = prefsSchema.parse({});
+
+const listeners = new Set<() => void>();
+const cache = new Map<string, { raw: string | null; value: StepPrefs }>();
+
+function storageKey(slug: string) {
+  return `${PREFS_STORAGE_PREFIX}${slug}`;
+}
+
+function readRaw(slug: string): string | null {
+  try {
+    return window.localStorage.getItem(storageKey(slug));
+  } catch {
+    return null;
+  }
+}
+
+function read(slug: string): StepPrefs {
+  const raw = readRaw(slug);
+  const hit = cache.get(slug);
+  if (hit && hit.raw === raw) return hit.value;
+  let parsed: unknown = {};
+  try {
+    parsed = raw ? JSON.parse(raw) : {};
+  } catch {
+    parsed = {};
+  }
+  const value = prefsSchema.parse(typeof parsed === "object" && parsed !== null ? parsed : {});
+  cache.set(slug, { raw, value });
+  return value;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+export function useProjectPrefs(slug: string): [StepPrefs, (change: Partial<StepPrefs>) => void] {
+  const prefs = useSyncExternalStore(subscribe, () => read(slug), () => DEFAULT_PREFS);
+  const update = useCallback(
+    (change: Partial<StepPrefs>) => {
+      const next = { ...read(slug), ...change };
+      const raw = JSON.stringify(next);
+      try {
+        window.localStorage.setItem(storageKey(slug), raw);
+        cache.set(slug, { raw, value: next });
+      } catch {
+        // storage blocked: keep the change for this page only
+        cache.set(slug, { raw: readRaw(slug), value: next });
+      }
+      listeners.forEach((l) => l());
+    },
+    [slug],
+  );
+  return [prefs, update];
+}
