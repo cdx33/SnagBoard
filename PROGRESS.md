@@ -14,9 +14,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
-| [~] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
+| [x] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
 
-**The build is complete (B01–B08).** B0R (R2 storage) is code-complete and verified against the real (EU) bucket; waiting on Vercel env (`R2_JURISDICTION=eu`, R2 vars in Preview) to confirm the preview. From here on, use the usage prompts below.
+**The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -262,6 +262,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   `storage:cors`. New `npm run storage:smoke` (list → presigned PUT → 412 on re-PUT → head → public GET → delete) passed against the real
   bucket from the cloud session with `R2_JURISDICTION=eu`. Vercel needs `R2_JURISDICTION=eu` in Production **and** Preview.
 
+- 2026-12-04 · B0R · **Previews:** Neon preview branching hits the free plan's branch limit ("Branch limit reached" while creating
+  a database branch, so preview deployments failed in ~1 s). Preview deployments should use the Neon dev branch (`DATABASE_URL` for
+  Preview = dev connection string, preview branching off). B0R was therefore verified in **production** (README §2 and §6 updated).
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -294,3 +297,6 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   Live R2 check blocked: the session's R2 token gets AccessDenied on the bucket.
 - 2026-12-04 · B0R (cont.) · PR (see hand-off) · AccessDenied cause = EU jurisdiction bucket → `R2_JURISDICTION`; `storage:smoke` green against the real
   bucket; 2 new unit (266 total) green. Still `[~]`: Vercel preview build fails (env, not code — same build passes locally with `VERCEL=1`).
+- 2026-12-04 · B0R · PR #9 + docs PR · Production (merge `8d3df8a`): `/api/health` → `{"ok":true,"db":true,"storage":true}`; real round trip
+  via production: presigned PUT 200 → public GET 200 (bytes match) → `POST /api/inbox` 201 (production HEAD) → `DELETE /api/inbox/:id` 200
+  (production delete) → object gone, inbox empty. **B0R done.**
