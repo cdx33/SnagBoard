@@ -4,13 +4,13 @@ import { assertSameOrigin } from "@/server/auth/request";
 import { handle, parseJson } from "@/server/http";
 import { issueNumberParam, replyIdParam, slugParam } from "@/server/route-params";
 import { setReplyDeleted } from "@/server/services/issues";
-import { requireViewableProject } from "@/server/services/steps";
+import { requireWritableProject } from "@/server/services/steps";
 
 type Ctx = RouteContext<"/api/p/[slug]/issues/[number]/replies/[id]">;
 
 async function target(ctx: Ctx) {
   const { slug, number, id } = await ctx.params;
-  return { project: await requireViewableProject(slugParam(slug)), number: issueNumberParam(number), id: replyIdParam(id) };
+  return { project: await requireWritableProject(slugParam(slug)), number: issueNumberParam(number), id: replyIdParam(id) };
 }
 
 /** Soft-delete a reply. */

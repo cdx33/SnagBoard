@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -75,4 +76,77 @@ export async function importSample(page: Page, name: string): Promise<string> {
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.waitForURL(/\/p\/[A-Za-z0-9]{12}\/s\/\d+-\d+/, { timeout: 90_000 });
   return /\/p\/([A-Za-z0-9]{12})\//.exec(page.url())![1]!;
+}
+
+export const NAME = "E2E Reviewer";
+export const ORIGIN = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
+
+/** Remember the reviewer's name in this browser context (skips the name gate). */
+export async function rememberName(page: Page, name = NAME) {
+  await page.context().addCookies([{ name: "snag_name", value: encodeURIComponent(name), domain: "localhost", path: "/" }]);
+  await page.addInitScript((n) => window.localStorage.setItem("snag:name", n), name);
+}
+
+/** Adds a pin issue on the design through the API (as a browser link holder). */
+export async function createIssue(
+  page: Page,
+  slug: string,
+  screenKey: string,
+  elementName: string,
+  body: string,
+  severity: "P1" | "P2" | "P3",
+) {
+  const res = await page.request.post(`/api/p/${slug}/issues`, {
+    headers: { origin: ORIGIN },
+    data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity },
+  });
+  expect(res.status()).toBe(201);
+}
+
+/** Marks a screen reviewed through the API. */
+export async function review(page: Page, slug: string, screenKey: string) {
+  const res = await page.request.post(`/api/p/${slug}/s/${screenKey}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true } });
+  expect(res.ok()).toBe(true);
+}
+
+/** Client point at a normalised position on the design or build image. */
+export async function at(page: Page, target: "design" | "build", nx: number, ny: number) {
+  const box = await page.locator(`[data-canvas-target="${target}"]`).boundingBox();
+  if (!box) throw new Error(`${target} image not visible`);
+  return { x: box.x + nx * box.width, y: box.y + ny * box.height };
+}
+
+export async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+/** Pastes a grey PNG of the given size into the page (like ⌘V of a screenshot). */
+export async function pasteImage(page: Page, width: number, height: number) {
+  await page.evaluate(
+    async ({ width, height }) => {
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#b0b0b0";
+      ctx.fillRect(0, 0, width, height);
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    },
+    { width, height },
+  );
+}
+
+/** Clicks a download link by test id; returns the file name and its text. */
+export async function download(page: Page, testId: string) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId(testId).click()]);
+  return { name: dl.suggestedFilename(), text: await readFile(await dl.path(), "utf8") };
+}
+
+/** Waits until the step view shows this screen (the URL changes a moment before the screen renders). */
+export async function onScreen(page: Page, key: string) {
+  await expect(page.locator(`[data-screen-key="${key}"]`).first()).toBeAttached();
 }

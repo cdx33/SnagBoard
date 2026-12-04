@@ -71,6 +71,10 @@ export const LIMITS = {
   moveDragThresholdPx: 4,
   suggestionsPerPaste: 200,
   registerBatchBytes: 2.5 * 1024 * 1024,
+  /** Default max JSON body for API writes (413 above it). */
+  jsonBodyBytes: 64 * 1024,
+  /** Pasted suggestions / project create: larger lists. */
+  largeJsonBodyBytes: 1024 * 1024,
   uploadConcurrency: 4,
   uploadRetries: 3,
 } as const;

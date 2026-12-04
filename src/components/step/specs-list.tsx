@@ -86,7 +86,9 @@ export function SpecsList({
                 onClick={() => onSelect(active ? null : { kind: "font", key })}
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={cn("truncate font-medium", large ? "text-sm" : "text-xs")}>{fontName(f)}</span>
+                  <span className={cn("truncate font-medium", large ? "text-sm" : "text-xs")} title={fontName(f)}>
+                    {fontName(f)}
+                  </span>
                   <span className="text-muted-foreground text-xs tabular-nums">
                     {fontSize(f)} · {letterSpacing(f)}
                   </span>
@@ -116,7 +118,11 @@ export function SpecsList({
                   <span className={cn("shrink-0 rounded border border-black/10", large ? "size-6" : "size-4")} style={{ background: c.hex }} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className={cn("font-mono", large ? "text-sm" : "text-xs")}>{c.hex}</span>
-                    {c.name ? <span className="text-muted-foreground truncate text-xs">{c.name}</span> : null}
+                    {c.name ? (
+                      <span className="text-muted-foreground truncate text-xs" title={c.name}>
+                        {c.name}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title={`Used ${c.uses} times`}>
                     ×{c.uses}

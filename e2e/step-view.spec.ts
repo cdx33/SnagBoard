@@ -1,6 +1,6 @@
 import sharp from "sharp";
-import { expect, test, type Page } from "@playwright/test";
-import { cleanup, importSample, passcode, SAMPLE_KEYS } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { cleanup, importSample, passcode, pasteImage, SAMPLE_KEYS } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -16,21 +16,6 @@ function png(width: number, height: number): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: "#8a8a8a" } }).png().toBuffer();
 }
 
-async function pasteImage(page: Page, width: number, height: number) {
-  await page.evaluate(
-    async ({ width, height }) => {
-      const canvas = new OffscreenCanvas(width, height);
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#c0c0c0";
-      ctx.fillRect(0, 0, width, height);
-      const blob = await canvas.convertToBlob({ type: "image/png" });
-      const dt = new DataTransfer();
-      dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
-      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    },
-    { width, height },
-  );
-}
 
 test("import the sample, then open the project on its first screen", async ({ page }) => {
   slug = await importSample(page, `E2E step ${Date.now()}`);

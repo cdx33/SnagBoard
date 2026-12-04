@@ -202,6 +202,7 @@ export async function registerScreens(projectId: string, items: RegisterScreen[]
         variantKind: excluded("variant_kind"),
         deletedAt: null,
         updatedAt: new Date(),
+        version: sql`${screens.version} + 1`,
       },
     });
   return { registered: values.length };

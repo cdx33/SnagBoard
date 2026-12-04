@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { UNDO_TOAST_MS } from "@shared/constants";
 import type { ProjectStatus } from "@shared/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,10 +47,14 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const importing = project.status === "importing";
 
-  async function setArchived(archived: boolean) {
+  async function setArchived(archived: boolean, version = project.version, undoable = true) {
     try {
-      await requestJson("PATCH", `/api/projects/${project.id}`, { version: project.version, archived });
-      toast.success(archived ? `Archived “${project.name}”` : `Restored “${project.name}”`);
+      const res = await requestJson<{ project: { version: number } }>("PATCH", `/api/projects/${project.id}`, { version, archived });
+      const message = archived ? `Archived “${project.name}” — it is now read-only` : `Restored “${project.name}”`;
+      toast.success(message, {
+        duration: UNDO_TOAST_MS,
+        action: undoable ? { label: "Undo", onClick: () => void setArchived(!archived, res.project.version, false) } : undefined,
+      });
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not change the project.");
@@ -64,7 +69,9 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
           href={importing ? `/import?resume=${project.id}` : `/p/${project.slug}`}
           className="min-w-0 flex-1 font-medium after:absolute after:inset-0 hover:underline"
         >
-          <span className="line-clamp-2">{project.name}</span>
+          <span className="line-clamp-2" title={project.name}>
+            {project.name}
+          </span>
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -72,7 +79,7 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
               <MoreHorizontalIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem onSelect={() => setDialog("rename")}>
               <PencilIcon /> Rename
             </DropdownMenuItem>

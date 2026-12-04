@@ -5,13 +5,13 @@ import { assertSameOrigin } from "@/server/auth/request";
 import { handle, parseJson } from "@/server/http";
 import { issueNumberParam, slugParam } from "@/server/route-params";
 import { addReply } from "@/server/services/issues";
-import { requireViewableProject } from "@/server/services/steps";
+import { requireWritableProject } from "@/server/services/steps";
 
 /** Add a reply to an issue's thread. */
 export const POST = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/issues/[number]/replies">) => {
   assertSameOrigin(req);
   const { slug, number } = await params;
-  const project = await requireViewableProject(slugParam(slug));
+  const project = await requireWritableProject(slugParam(slug));
   const { body } = await parseJson(req, replyBodySchema);
   const reply = await addReply(project, issueNumberParam(number), body, await getDisplayName());
   return NextResponse.json({ reply }, { status: 201 });

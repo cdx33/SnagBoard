@@ -5,6 +5,7 @@ import { ProjectEmpty, ProjectImporting } from "@/components/project/project-imp
 import { ScreenNotFound } from "@/components/step/screen-not-found";
 import { StepView } from "@/components/step/step-view";
 import { stepPath } from "@/lib/step/types";
+import { getTeam } from "@/server/auth/team";
 import { getProjectBySlug } from "@/server/services/projects";
 import { listScreenIssues } from "@/server/services/issues";
 import { getStepData } from "@/server/services/steps";
@@ -22,13 +23,13 @@ export default async function StepPage({ params, searchParams }: PageProps<"/p/[
   if (!project) notFound();
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
 
-  const [data, issues] = await Promise.all([getStepData(project), listScreenIssues(project, screenKey)]);
+  const [data, issues, isTeam] = await Promise.all([getStepData(project), listScreenIssues(project, screenKey), getTeam()]);
   if (data.screens.length === 0) return <ProjectEmpty name={project.name} />;
   if (!data.screens.some((s) => s.key === screenKey)) {
-    return <ScreenNotFound projectName={project.name} firstHref={stepPath(slug, data.screens[0]!.key)} />;
+    return <ScreenNotFound projectName={project.name} firstHref={stepPath(slug, data.screens[0]!.key)} dashboardHref={`/p/${slug}/dashboard`} />;
   }
   const query = await searchParams;
   const resumed = query.resumed === "1";
   const issueParam = typeof query.issue === "string" && /^\d{1,9}$/.test(query.issue) ? Number(query.issue) : null;
-  return <StepView initial={data} initialIssues={{ screenKey, issues, open: issueParam }} resumed={resumed} />;
+  return <StepView initial={data} initialIssues={{ screenKey, issues, open: issueParam }} resumed={resumed} isTeam={isTeam} />;
 }

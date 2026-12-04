@@ -112,7 +112,10 @@ export function StepScreens({
                       />
                       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                         <ScreenThumb src={thumbs[screen.key]} alt="" width={32} />
-                        <span className="min-w-0 flex-1 truncate text-sm">
+                        <span
+                          className="min-w-0 flex-1 truncate text-sm"
+                          title={screen.stateLabel ? `${screen.displayName} · ${screen.stateLabel}` : screen.displayName}
+                        >
                           {screen.displayName}
                           {screen.stateLabel ? <span className="text-muted-foreground"> · {screen.stateLabel}</span> : null}
                         </span>

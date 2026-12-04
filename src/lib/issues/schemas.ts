@@ -108,6 +108,11 @@ export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
 
 export const versionBodySchema = z.object({ version: versionSchema });
 
+/** Bulk accept / reject of a screen's suggestions (team). `undo` = the numbers the toast puts back. */
+export const bulkSuggestionsBodySchema = z
+  .object({ undo: z.array(z.number().int().positive()).max(1000).optional() })
+  .optional();
+
 export const replyBodySchema = z.object({ body: replyTextSchema });
 
 export const restoreBodySchema = z.object({ restore: z.literal(true) });

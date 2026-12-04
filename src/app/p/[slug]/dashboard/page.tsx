@@ -12,7 +12,11 @@ import { OutputsCard } from "@/components/dashboard/outputs-card";
 import { RoundCard } from "@/components/dashboard/round-card";
 import { StatTiles } from "@/components/dashboard/stat-tiles";
 import { SuggestedGroups } from "@/components/dashboard/suggested-groups";
-import { ProjectImporting } from "@/components/project/project-importing";
+import { LinkPending } from "@/components/app/link-pending";
+import { PendingContent, PendingRegion } from "@/components/dashboard/pending-region";
+import { ShortcutsHotkey } from "@/components/step/shortcuts-dialog";
+import { ProjectEmpty, ProjectImporting } from "@/components/project/project-importing";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQuery } from "@/lib/dashboard/filters";
 import { decideEntry } from "@/lib/step/entry";
@@ -20,6 +24,7 @@ import { stepPath } from "@/lib/step/types";
 import { getTeam } from "@/server/auth/team";
 import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
+import { projectRevision } from "@/server/revision";
 import { computeStats, loadStatsRows } from "@/server/stats";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -32,7 +37,16 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
 
   const filters = parseDashboardFilters(await searchParams);
-  const [rows, issues, isTeam] = await Promise.all([loadStatsRows(project), listIssues(project, toApiQuery(filters)), getTeam()]);
+  const [rows, issues, team, revision] = await Promise.all([
+    loadStatsRows(project),
+    listIssues(project, toApiQuery(filters)),
+    getTeam(),
+    projectRevision(project),
+  ]);
+  if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
+  // Archived = read-only (B08): no write controls for anyone; views and exports still work.
+  const archived = project.status === "archived";
+  const isTeam = team && !archived;
   const stats = computeStats({
     round: project.currentRound,
     categories: rows.categories,
@@ -60,18 +74,59 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     return s ? { screenName: s.screenName, stateLabel: s.stateLabel } : undefined;
   });
 
+  const onlySuggested =
+    filters.status === "suggested" &&
+    !filters.severity &&
+    !filters.category &&
+    !filters.round &&
+    !filters.source &&
+    filters.hasJira === null &&
+    !filters.group &&
+    !filters.q;
+  const emptyText = hasActiveFilters(filters) ? (
+    onlySuggested ? (
+      "No suggestions waiting. Use “Paste Claude suggestions” under Outputs to add some."
+    ) : (
+      "No issues match these filters. Clear a filter to see more."
+    )
+  ) : (
+    <>
+      No open issues yet.{" "}
+      {continueHref ? (
+        <Link href={continueHref} className="font-medium text-indigo-700 underline-offset-2 hover:underline">
+          Open a screen
+        </Link>
+      ) : (
+        "Open a screen"
+      )}{" "}
+      and click on the design to add one.
+    </>
+  );
+
   return (
     <PageShell>
-      <AutoRefresh />
+      <AutoRefresh slug={slug} revision={revision} />
+      <ShortcutsHotkey />
       <div className="mb-6 flex flex-wrap items-baseline gap-3">
-        <h1 className="text-xl font-semibold">{project.name}</h1>
+        <h1 className="min-w-0 truncate text-xl font-semibold" title={project.name}>
+          {project.name}
+        </h1>
+        {archived ? <Badge variant="secondary">Archived</Badge> : null}
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
         {firstPassDone && continueHref ? (
           <Button asChild variant="outline" size="sm" className="ml-auto">
-            <Link href={continueHref}>Open the screens</Link>
+            <Link href={continueHref}>
+              <LinkPending /> Open the screens
+            </Link>
           </Button>
         ) : null}
       </div>
+      {archived ? (
+        <p role="note" className="mb-6 rounded-lg border bg-neutral-100 px-4 py-2 text-sm text-neutral-700">
+          This project is archived, so it is read-only: you can look around and download exports. Ask your team to restore it to
+          make changes.
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-6">
         {firstPassDone ? null : (
@@ -95,7 +150,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
           <div inert={!firstPassDone} aria-hidden={!firstPassDone || undefined} className={firstPassDone ? "flex flex-col gap-6" : "pointer-events-none flex flex-col gap-6 opacity-45 select-none"}>
             <StatTiles slug={slug} counts={stats.counts} round={project.currentRound} />
             <div className="grid gap-4 lg:grid-cols-2">
-              <RoundCard slug={slug} recheck={stats.recheck} openCount={stats.counts.open} isTeam={isTeam && firstPassDone} />
+              <RoundCard slug={slug} recheck={stats.recheck} openCount={stats.counts.open} isTeam={isTeam && firstPassDone} readOnly={archived} />
               <SeverityCard slug={slug} bySeverity={stats.bySeverity} />
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
@@ -104,25 +159,18 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             </div>
             <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
               <h2 className="font-medium">Issues</h2>
-              <IssueFilters filters={filters} categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))} round={project.currentRound} />
-              {filters.status === "suggested" && shown.length > 0 ? (
-                <SuggestedGroups slug={slug} issues={shown} info={info} isTeam={isTeam} screenOrder={rows.screens.map((s) => s.key)} />
-              ) : (
-                <IssueTable
-                  slug={slug}
-                  issues={shown}
-                  info={info}
-                  empty={
-                    hasActiveFilters(filters)
-                      ? filters.status === "suggested" && !filters.severity && !filters.category && !filters.round && !filters.source && filters.hasJira === null && !filters.group && !filters.q
-                        ? "No suggestions waiting. Use “Paste Claude suggestions” under Outputs to add some."
-                        : "No issues match these filters."
-                      : "No open issues yet. Click a screen to add one."
-                  }
-                />
-              )}
+              <PendingRegion className="flex flex-col gap-3">
+                <IssueFilters filters={filters} categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))} round={project.currentRound} />
+                <PendingContent>
+                  {filters.status === "suggested" && shown.length > 0 ? (
+                    <SuggestedGroups slug={slug} issues={shown} info={info} isTeam={isTeam} screenOrder={rows.screens.map((s) => s.key)} />
+                  ) : (
+                    <IssueTable slug={slug} issues={shown} info={info} empty={emptyText} />
+                  )}
+                </PendingContent>
+              </PendingRegion>
             </section>
-            <OutputsCard slug={slug} filters={filters} isTeam={isTeam} />
+            <OutputsCard slug={slug} filters={filters} isTeam={isTeam} readOnly={archived} />
           </div>
         </div>
 

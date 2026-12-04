@@ -16,9 +16,15 @@ project (the part after `/p/`).
 | **Link** | Nothing but the project slug. | Every `GET` below. |
 | **Browser** | `Origin` header equal to the host (browsers do this for you) and, for anything that creates or changes issues, the `snag_name` cookie (the reviewer's display name). | What the web app does as a link holder. Not meant for scripts. |
 | **Passcode** | Header `x-snag-passcode: <TEAM_PASSCODE>`. No `Origin` needed. | The **write API** for scripts. Also accepted wherever *Team* is required. |
-| **Team** | The `snag_team` cookie (unlocked in the browser) **or** the passcode header. | Project admin, rounds, Jira keys, bulk accept. |
+| **Team** | The `snag_team` cookie (unlocked in the browser) **or** the passcode header. | Project admin, rounds, Jira keys, bulk accept/reject, delete screens. |
 
-Five wrong passcodes from one IP within 10 minutes lock that IP out for the rest of the window (`429`).
+Five wrong passcodes from one IP within 10 minutes lock that IP out for the rest of the window (`429`). Parallel
+guesses are serialised per IP, so racing requests can't get past the limit.
+
+**Archived projects are read-only.** Every `GET` keeps working (pages, map, exports, brief), but every write
+(issues, replies, build shots, reviewed, suggestions, re-check, rounds, Jira keys, screen delete) answers `409` with
+"This project is archived — ask your team to restore it." Restore it with `PATCH /api/projects/<id>`
+`{ "version", "archived": false }` (team).
 Never put the passcode in a URL or commit it; keep it in an environment variable.
 
 ### Errors
@@ -35,8 +41,8 @@ Every error is JSON, with a status that matches the code:
 | 401 | `unauthorized` | Team action without the cookie or with a wrong passcode. |
 | 403 | `forbidden` | Browser write without a matching `Origin`. |
 | 404 | `not_found` | Unknown slug, screen, issue or tile; or the thing was deleted. |
-| 409 | `conflict` | Stale `version`, a status change SPEC §5 doesn't allow, or the project is still importing. Issue conflicts carry the current row in `error.latest`. |
-| 413 | `payload_too_large` | Body too big. |
+| 409 | `conflict` | Stale `version`, a status change SPEC §5 doesn't allow, the project is still importing, or it is archived (read-only). Issue conflicts carry the current row in `error.latest`. |
+| 413 | `payload_too_large` | Body too big: 64 KB for most JSON bodies, 1 MB for `POST …/suggestions` and `POST /api/projects`, 2.5 MB for an import screen batch. The real byte count is checked, not only `Content-Length`. |
 | 422 | `unprocessable` | Valid JSON that can't be applied (missing name, nothing to add, wrong project). |
 | 429 | `rate_limited` | Too many wrong passcodes. |
 | 500 | `internal` / `not_configured` | Server problem, or missing environment variables. |
@@ -115,8 +121,9 @@ each). It never contains instructions for the reader. Takes the same filters (de
 ### `GET /api/p/<slug>/issues/<number>/crop.png`
 The issue's area of its target image — the box, or 600 × 600 **design** pixels around a pin — plus 40 image-px
 padding (boxes under 200 px are widened for context), with the pin/box drawn in the severity colour
-(P1 red, P2 amber, P3 blue). Output is at most 1600 px on a side. Header `Cache-Control: public, max-age=300`.
-`404` when the issue or its build shot is gone.
+(P1 red, P2 amber, P3 blue). Output is at most 1600 px on a side. Headers `Cache-Control: public, no-cache` and an
+`ETag` that changes with the issue's `version`, so a moved or edited issue never shows an old crop and an unchanged
+one costs only a `304`. `404` when the issue or its build shot is gone.
 
 ### `GET /api/p/<slug>/s/<screenKey>/compare.png?tile=N`
 Design (left) and **current** build shot (right) side by side, 600 px each (1200 px wide), sliced into tiles of at
@@ -171,8 +178,13 @@ the suggestions can be added (`error.skipped` lists why); `401`/`403`/`429` as a
 Auth: Browser. Body `{ "version": 1 }`. Accept moves `suggested → open`; reject soft-deletes the suggestion.
 `409` if it was already decided (the response carries the current row).
 
-### `POST /api/p/<slug>/s/<screenKey>/accept-suggestions`
-Auth: **Team**. Accepts every suggested issue on the screen at once. Response `{ "accepted": [31, 32] }` (issue numbers).
+### `POST /api/p/<slug>/s/<screenKey>/accept-suggestions` · `POST …/reject-suggestions`
+Auth: **Team**. Accepts (→ `open`) or rejects (soft delete) every suggested issue on the screen at once. No body (or
+`{}`). Response `{ "accepted": [31, 32] }` / `{ "rejected": [31, 32] }` (issue numbers).
+
+**Undo** (the 8 s toast): the same route with `{ "undo": [31, 32] }` puts those issues back to `suggested`. Only
+issues that are still exactly as the bulk action left them are touched (accepted ones still open, rejected ones still
+deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 
 ---
 
@@ -225,6 +237,11 @@ come back in `missing` and are skipped.
 
 These exist for the UI. They are stable enough to script against but are not part of the "outputs" contract.
 
+**Polling and ETags.** The `GET`s the app polls every 10 s (`screens`, `map`, `recheck`, `revision`, the issue list and
+one issue) send a weak `ETag` built from a cheap project fingerprint (newest change and live counts of issues,
+screens, replies, build shots and events) plus `Cache-Control: private, no-cache`. Send it back as `If-None-Match` and
+you get an empty `304` while nothing in the project changed. Browsers do this by themselves.
+
 | Method and path | Auth | Purpose |
 |---|---|---|
 | `GET /api/health` | Link (team gets DB and Blob checks) | Health. |
@@ -232,6 +249,9 @@ These exist for the UI. They are stable enough to script against but are not par
 | `GET /api/p/<slug>/screens` | Link | Light screen list with current build shots (the step view polls it). |
 | `GET /api/p/<slug>/map` | Link | Compact data for the Map modal. |
 | `GET /api/p/<slug>/recheck` | Link | Re-check progress and the screens still waiting. |
+| `GET /api/p/<slug>/revision` | Link | `{ "revision": "…" }` — the project fingerprint; the dashboard re-renders only when it changes. |
+| `DELETE /api/p/<slug>/s/<key>` | Team | Soft-delete a screen: it and its issues drop out of steps, map, counts and exports. `{ "key", "issueCount", "firstPassCompletedAt" }` (deleting the last unreviewed screen completes the first pass). |
+| `POST /api/p/<slug>/s/<key>/restore` | Team | Undo a screen delete. `404` if the screen isn't deleted. |
 | `GET` · `POST /api/p/<slug>/s/<key>/build-shots` | Link · Browser | Build shot history; record an uploaded build shot. |
 | `POST /api/p/<slug>/s/<key>/reviewed` | Browser | `{ "reviewed": true }`. Idempotent. |
 | `POST /api/p/<slug>/first-pass` | Team | Finish the first pass now. |

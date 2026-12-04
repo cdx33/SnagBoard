@@ -24,6 +24,7 @@ import { stepPath, type StepBuildShot, type StepData, type StepScreen } from "@/
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
 import type { IssueDto } from "@/lib/issues/types";
 import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
+import { DeleteScreenDialog } from "./delete-screen-dialog";
 import { FirstPassDialog } from "./first-pass-dialog";
 import { MapDialog, preloadMap } from "./map-dialog";
 import { RecheckFooter, RecheckPanel } from "./recheck-panel";
@@ -52,11 +53,14 @@ export function StepView({
   initial,
   initialIssues,
   resumed,
+  isTeam = false,
 }: {
   initial: StepData;
   /** Issues of the server-rendered screen and the `?issue=` to open. */
   initialIssues: { screenKey: string; issues: IssueDto[]; open: number | null };
   resumed: boolean;
+  /** Team cookie present: shows team-only actions (delete screen). */
+  isTeam?: boolean;
 }) {
   const { project, categories } = initial;
   const slug = project.slug;
@@ -84,6 +88,7 @@ export function StepView({
   const [mapOpen, setMapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
@@ -92,7 +97,8 @@ export function StepView({
   const coordsRef = useRef<CanvasCoords | null>(null);
 
   // ---------- re-check mode (SPEC §8): `?recheck=1` ----------
-  const recheckMode = useSearchParams().get("recheck") === "1" && !narrow;
+  const archived = project.status === "archived";
+  const recheckMode = useSearchParams().get("recheck") === "1" && !narrow && !archived;
   const recheckOn = useRef(recheckMode);
   useEffect(() => {
     recheckOn.current = recheckMode;
@@ -207,7 +213,8 @@ export function StepView({
     [mutate],
   );
   const { uploading, start, gate } = useBuildShotUpload({ slug, projectId: project.id, onUploaded });
-  const readOnly = narrow;
+  // Archived projects are read-only for everyone (B08); small screens are read-only too (SPEC §11).
+  const readOnly = narrow || archived;
 
   useEffect(() => {
     if (readOnly || !screen) return;
@@ -329,7 +336,13 @@ export function StepView({
   );
 
   if (!screen) {
-    return <ScreenNotFound projectName={project.name} firstHref={screens[0] ? stepPath(slug, screens[0].key) : null} />;
+    return (
+      <ScreenNotFound
+        projectName={project.name}
+        firstHref={screens[0] ? stepPath(slug, screens[0].key) : null}
+        dashboardHref={`/p/${slug}/dashboard`}
+      />
+    );
   }
 
   const aspectWarning = shownShot ? hasAspectWarning({ width: screen.frameW, height: screen.frameH }, shownShot) : false;
@@ -345,7 +358,7 @@ export function StepView({
   );
 
   return (
-    <div className={narrow ? "flex min-h-dvh flex-col" : "flex h-dvh flex-col overflow-hidden"}>
+    <div className={narrow ? "flex min-h-dvh flex-col" : "flex h-dvh flex-col overflow-hidden"} data-screen-key={screen?.key}>
       <StepTopBar
         project={project}
         categoryName={categoryName}
@@ -359,6 +372,7 @@ export function StepView({
         onMap={() => setMapOpen(true)}
         onShortcuts={() => setShortcutsOpen(true)}
         onPasteSuggestions={() => setSuggestOpen(true)}
+        onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         readOnly={readOnly}
         recheck={
           recheckMode
@@ -372,7 +386,11 @@ export function StepView({
             : undefined
         }
       />
-      {narrow ? (
+      {archived ? (
+        <p role="note" className="border-b bg-neutral-100 px-4 py-2 text-sm text-neutral-700">
+          This project is archived, so it is read-only. Ask your team to restore it to add issues or build shots.
+        </p>
+      ) : narrow ? (
         <p role="note" className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900">
           Read-only on small screens — use a wider window to upload or comment.
         </p>
@@ -409,7 +427,7 @@ export function StepView({
               />
             ) : null
           }
-          buildEmpty={<BuildDropZone onChoose={() => fileInput.current?.click()} readOnly={readOnly} />}
+          buildEmpty={<BuildDropZone onChoose={() => fileInput.current?.click()} readOnly={archived ? "archived" : narrow ? "narrow" : false} />}
           buildBusy={uploading === screen.key ? <UploadingNotice /> : null}
           onDropFile={readOnly ? undefined : (file) => start(file, screen)}
           narrow={
@@ -468,6 +486,12 @@ export function StepView({
                 void setReviewed(screen, true);
                 goRelative(1);
               }}
+              unreviewedLeft={screens.filter((s) => s.reviewedAt === null && s.key !== screen.key).length}
+              onNextUnreviewed={() => {
+                const first = screens.find((s) => s.reviewedAt === null && s.key !== screen.key);
+                if (first) go(first.key);
+              }}
+              onDashboard={() => router.push(`/p/${slug}/dashboard`)}
             />
             )
           }
@@ -514,6 +538,25 @@ export function StepView({
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {isTeam ? (
+        <DeleteScreenDialog
+          slug={slug}
+          screen={screen}
+          issueCount={issues.screenIssues.issues.length}
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          onDeleted={(key) => {
+            const at = screens.findIndex((s) => s.key === key);
+            const target = screens[at + 1] ?? screens[at - 1];
+            void mutate((list) => (list ?? latest.current).filter((x) => x.key !== key), { revalidate: false });
+            if (target) goNow(target.key);
+            else router.refresh(); // no screens left → "This project has no screens"
+          }}
+          onRestored={(key) => {
+            void mutate().then(() => goNow(key));
+          }}
+        />
+      ) : null}
       <PasteSuggestionsDialog
         open={suggestOpen}
         onOpenChange={setSuggestOpen}

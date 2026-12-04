@@ -60,7 +60,9 @@ export function RecheckPanel({
                   <span className="flex items-center gap-2 text-sm">
                     <span className="font-semibold tabular-nums">#{issue.number}</span>
                     <SeverityChip severity={issue.severity} />
-                    <span className="min-w-0 truncate font-medium">{issue.elementName}</span>
+                    <span className="min-w-0 truncate font-medium" title={issue.elementName}>
+                      {issue.elementName}
+                    </span>
                   </span>
                   <span className="text-muted-foreground line-clamp-2 text-sm">{firstLine(issue.body, 140)}</span>
                 </button>
@@ -70,7 +72,7 @@ export function RecheckPanel({
                     aria-pressed={confirmed}
                     aria-label={`Still there: #${issue.number}`}
                     onClick={() => onStillThere(issue)}
-                    className="h-10 border-amber-400 text-amber-900 hover:bg-amber-50 aria-pressed:bg-amber-500 aria-pressed:text-white aria-pressed:hover:bg-amber-600"
+                    className="h-10 border-neutral-400 text-neutral-900 hover:bg-neutral-50 aria-pressed:bg-neutral-800 aria-pressed:text-white aria-pressed:hover:bg-neutral-900"
                   >
                     {confirmed ? <CheckIcon aria-hidden /> : null} Still there
                   </Button>
@@ -78,7 +80,7 @@ export function RecheckPanel({
                     variant="outline"
                     aria-label={`Fixed: #${issue.number}`}
                     onClick={() => onFixed(issue)}
-                    className="h-10 border-emerald-500 text-emerald-800 hover:bg-emerald-50"
+                    className="h-10 border-green-500 text-green-800 hover:bg-green-50"
                   >
                     Fixed
                   </Button>

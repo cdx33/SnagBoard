@@ -19,7 +19,7 @@ export function StatTiles({ slug, counts, round }: { slug: string; counts: StatC
     { id: "persisting", label: "Persisting", value: counts.persisting, hint: "Still there after re-check", filter: { status: "open", group: "persisting" } },
     { id: "not-rechecked", label: "Not re-checked yet", value: counts.notRechecked, hint: "From earlier rounds", filter: { status: "open", group: "not_rechecked" } },
     { id: "new", label: "New this round", value: counts.newThisRound, hint: `Found in round ${round}`, filter: { status: "all", group: "new" } },
-    { id: "resolved", label: "Resolved", value: counts.resolved, hint: round > 1 ? `${counts.resolvedThisRound} this round` : undefined, filter: { status: "resolved" }, tone: "text-emerald-700" },
+    { id: "resolved", label: "Resolved", value: counts.resolved, hint: round > 1 ? `${counts.resolvedThisRound} this round` : undefined, filter: { status: "resolved" }, tone: "text-green-700" },
     { id: "wont-fix", label: "Won't fix", value: counts.wontFix, filter: { status: "wont_fix" } },
     { id: "suggested", label: "Suggested", value: counts.suggested, hint: "Waiting for a decision", filter: { status: "suggested" }, tone: "text-purple-700" },
   ];

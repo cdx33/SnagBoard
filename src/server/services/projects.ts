@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { projectBlobPrefix } from "@/lib/import/schemas";
 import { deleteBlobPrefix } from "../blob";
@@ -45,14 +46,15 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   return rows.map((p) => ({ ...p, screenCount: screensBy.get(p.id) ?? 0, openIssueCount: issuesBy.get(p.id) ?? 0 }));
 }
 
-export async function getProjectBySlug(slug: string) {
+/** Cached per request, so `generateMetadata` and the page share one query. */
+export const getProjectBySlug = cache(async (slug: string) => {
   const [row] = await getDb()
     .select()
     .from(projects)
     .where(and(eq(projects.slug, slug), isNull(projects.deletedAt)))
     .limit(1);
   return row ?? null;
-}
+});
 
 export async function getProjectById(id: string) {
   const [row] = await getDb()

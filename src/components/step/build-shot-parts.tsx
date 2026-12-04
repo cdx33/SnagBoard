@@ -11,13 +11,13 @@ import { formatDateTime } from "@/lib/format";
 import { ASPECT_WARNING } from "@/lib/step/aspect";
 import type { StepBuildShot } from "@/lib/step/types";
 
-/** Build pane when there is no build shot: drop, choose or paste (SPEC §6.1). */
-export function BuildDropZone({ onChoose, readOnly }: { onChoose: () => void; readOnly: boolean }) {
+/** Build pane when there is no build shot: drop, choose or paste (SPEC §6.1). `readOnly` says why you can't. */
+export function BuildDropZone({ onChoose, readOnly }: { onChoose: () => void; readOnly: false | "narrow" | "archived" }) {
   if (readOnly) {
     return (
       <div className="text-muted-foreground flex h-full min-h-60 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-400 bg-white/60 p-6 text-center text-sm">
         <ImagePlusIcon className="size-6" />
-        No build shot yet. Use a wider window to add one.
+        {readOnly === "archived" ? "No build shot. This project is archived." : "No build shot yet. Use a wider window to add one."}
       </div>
     );
   }

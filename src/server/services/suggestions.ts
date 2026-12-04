@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUGGESTIONS_FORMAT, parseSuggestions, type Suggestion } from "@shared/suggestions-schema";
 import { geometryProblem } from "@/lib/issues/schemas";
 import type { IssueDto } from "@/lib/issues/types";
@@ -152,32 +152,89 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
   return listIssuesByIds(created.map((c) => c.id));
 }
 
-/** "Accept all on this screen" (team): every suggested issue of the screen → open, one event each. */
-export async function acceptSuggestionsOnScreen(project: Project, screenKey: string, by: string | null): Promise<number[]> {
-  const db = getDb();
-  const [screen] = await db
+async function requireScreenId(project: Project, screenKey: string): Promise<string> {
+  const [screen] = await getDb()
     .select({ id: screens.id })
     .from(screens)
     .where(and(eq(screens.projectId, project.id), eq(screens.key, screenKey), isNull(screens.deletedAt)))
     .limit(1);
   if (!screen) throw new ApiError("not_found", "Screen not found.");
+  return screen.id;
+}
+
+export type BulkDecision = "accept" | "reject";
+
+/**
+ * "Accept all" / "Reject all" on one screen (team, SPEC §2): every suggested issue of the screen
+ * becomes open, or is soft-deleted (= rejected, SPEC §5). One event per issue. Returns the numbers.
+ */
+export async function decideSuggestionsOnScreen(
+  project: Project,
+  screenKey: string,
+  decision: BulkDecision,
+  by: string | null,
+): Promise<number[]> {
+  const db = getDb();
+  const screenId = await requireScreenId(project, screenKey);
+  const where = and(eq(issues.projectId, project.id), eq(issues.screenId, screenId), eq(issues.status, "suggested"), isNull(issues.deletedAt));
   const rows = await db
     .update(issues)
-    .set({ status: "open", version: sql`${issues.version} + 1` })
-    .where(and(eq(issues.projectId, project.id), eq(issues.screenId, screen.id), eq(issues.status, "suggested"), isNull(issues.deletedAt)))
+    .set(decision === "accept" ? { status: "open", version: sql`${issues.version} + 1` } : { deletedAt: new Date(), version: sql`${issues.version} + 1` })
+    .where(where)
     .returning({ id: issues.id, number: issues.number });
   if (rows.length > 0) {
     await db.insert(events).values(
       rows.map((r) => ({
         projectId: project.id,
         issueId: r.id,
-        screenId: screen.id,
-        type: "status_changed" as const,
+        screenId,
+        type: decision === "accept" ? ("status_changed" as const) : ("issue_deleted" as const),
         by,
-        data: { from: "suggested", to: "open", bulk: true },
+        data: decision === "accept" ? { from: "suggested", to: "open", bulk: true } : { rejected: true, bulk: true },
       })),
     );
   }
   return rows.map((r) => r.number).sort((a, b) => a - b);
 }
 
+/**
+ * Undo of a bulk decision (the 8 s toast): only issues that are still exactly as the bulk action left
+ * them go back to `suggested` (accepted ones still open; rejected ones still deleted and suggested).
+ */
+export async function undoSuggestionsOnScreen(
+  project: Project,
+  screenKey: string,
+  decision: BulkDecision,
+  numbers: number[],
+  by: string | null,
+): Promise<number[]> {
+  if (numbers.length === 0) return [];
+  const db = getDb();
+  const screenId = await requireScreenId(project, screenKey);
+  const base = and(eq(issues.projectId, project.id), eq(issues.screenId, screenId), eq(issues.source, "claude"), inArray(issues.number, numbers));
+  const rows =
+    decision === "accept"
+      ? await db
+          .update(issues)
+          .set({ status: "suggested", version: sql`${issues.version} + 1` })
+          .where(and(base, eq(issues.status, "open"), isNull(issues.deletedAt)))
+          .returning({ id: issues.id, number: issues.number })
+      : await db
+          .update(issues)
+          .set({ deletedAt: null, version: sql`${issues.version} + 1` })
+          .where(and(base, eq(issues.status, "suggested"), isNotNull(issues.deletedAt)))
+          .returning({ id: issues.id, number: issues.number });
+  if (rows.length > 0) {
+    await db.insert(events).values(
+      rows.map((r) => ({
+        projectId: project.id,
+        issueId: r.id,
+        screenId,
+        type: decision === "accept" ? ("status_changed" as const) : ("issue_restored" as const),
+        by,
+        data: decision === "accept" ? { from: "open", to: "suggested", undo: true } : { undo: true },
+      })),
+    );
+  }
+  return rows.map((r) => r.number).sort((a, b) => a - b);
+}

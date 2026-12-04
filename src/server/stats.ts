@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { SEVERITIES, type IssueStatus, type Severity } from "@shared/constants";
 import { firstLine, isNewThisRound, isNotRechecked, isPersisting } from "@/lib/issues/rules";
 import type { CategoryStat, MapPayload, MapScreen, ProjectStats, RecheckSummary, TopScreen } from "@/lib/stats-types";
@@ -231,7 +231,8 @@ export async function loadStatsRows(project: Project) {
         body: issues.body,
       })
       .from(issues)
-      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt)))
+      .innerJoin(screens, eq(screens.id, issues.screenId))
+      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)))
       .orderBy(asc(issues.number)),
     db
       .selectDistinct({ screenId: buildShots.screenId })
@@ -277,9 +278,17 @@ export async function getProjectMap(project: Project): Promise<MapPayload> {
 
 /** Number of issues found (not deleted, not suggested): the "N issues found" of the first-pass dialog. */
 export async function countFoundIssues(projectId: string): Promise<number> {
-  const rows = await getDb()
-    .select({ id: issues.id })
+  const [row] = await getDb()
+    .select({ n: count() })
     .from(issues)
-    .where(and(eq(issues.projectId, projectId), isNull(issues.deletedAt), inArray(issues.status, ["open", "resolved", "wont_fix"])));
-  return rows.length;
+    .innerJoin(screens, eq(screens.id, issues.screenId))
+    .where(
+      and(
+        eq(issues.projectId, projectId),
+        isNull(issues.deletedAt),
+        isNull(screens.deletedAt),
+        inArray(issues.status, ["open", "resolved", "wont_fix"]),
+      ),
+    );
+  return row?.n ?? 0;
 }

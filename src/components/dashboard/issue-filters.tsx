@@ -3,6 +3,7 @@
 import { SearchIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ChangeEvent } from "react";
+import { useReportPending } from "./pending-region";
 import { ISSUE_SOURCES, SEVERITIES } from "@shared/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,8 @@ export function IssueFilters({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
+  useReportPending(pending);
   const [q, setQ] = useState(filters.q);
   const latest = useRef(filters);
   useEffect(() => {

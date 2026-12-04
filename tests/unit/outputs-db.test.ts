@@ -9,7 +9,7 @@ import { buildShots, categories, events, issues, projects, screens, type Project
 import { loadExportData } from "@/server/exports/data";
 import { parseExportFilter } from "@/server/exports/query";
 import { createIssue, listIssues, setJiraKeys, updateIssue } from "@/server/services/issues";
-import { acceptSuggestionsOnScreen, addSuggestions, planSuggestions } from "@/server/services/suggestions";
+import { decideSuggestionsOnScreen, addSuggestions, planSuggestions } from "@/server/services/suggestions";
 import { getProjectStats } from "@/server/stats";
 
 /** Real database (DATABASE_URL, the dev branch), throw-away project, hard-deleted afterwards. Skipped without it. */
@@ -137,13 +137,13 @@ describe.skipIf(!hasDb)("outputs: suggestions, Jira keys, exports (database)", (
   }, 60_000);
 
   it("accepts all suggestions on one screen (open, counted) and leaves the other screen alone", async () => {
-    const accepted = await acceptSuggestionsOnScreen(project, WITH_SHOT, "Team");
+    const accepted = await decideSuggestionsOnScreen(project, WITH_SHOT, "accept", "Team");
     expect(accepted).toHaveLength(2);
     const stats = await getProjectStats(project);
     expect(stats.counts).toMatchObject({ open: 4, suggested: 1 });
     expect((await listIssues(project, { screen: NO_SHOT, status: ["suggested"] })).map((i) => i.elementName)).toEqual(["Footer"]);
-    expect(await acceptSuggestionsOnScreen(project, WITH_SHOT, "Team")).toEqual([]);
-    await expect(acceptSuggestionsOnScreen(project, "999-9", "Team")).rejects.toMatchObject({ code: "not_found" });
+    expect(await decideSuggestionsOnScreen(project, WITH_SHOT, "accept", "Team")).toEqual([]);
+    await expect(decideSuggestionsOnScreen(project, "999-9", "accept", "Team")).rejects.toMatchObject({ code: "not_found" });
   }, 60_000);
 
   it("sets Jira keys in bulk (unknown numbers reported), clears them, and filters by hasJira", async () => {
