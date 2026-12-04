@@ -48,6 +48,10 @@ export async function walkWizard(page: Page, name: string) {
 
   await expect(page.getByRole("heading", { name: "Phone vs full length — step 1 of 2" })).toBeVisible();
   await page.getByRole("radio", { name: /Full length only/ }).click();
+  await expect(page.getByRole("radio", { name: /Full length only/ })).toContainText("Imports 1 full-length screen · leaves out 1 phone view");
+  await expect(page.getByRole("list", { name: "Detected pairs" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Identical copies" })).toContainText("Identical copies — first one kept");
+  await expect(page.locator('[data-fate="left-out"]').first()).toContainText("Left out");
   await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Phone vs full length — step 2 of 2" })).toBeVisible();

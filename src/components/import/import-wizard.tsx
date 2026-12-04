@@ -193,7 +193,8 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
 
       {step === "phoneFull" && pkg && choices ? (
         <StepPhoneFull
-          pairs={pkg.manifest.variantGroups.length}
+          manifest={pkg.manifest}
+          thumbs={pkg.thumbs}
           value={global}
           onChange={(g) => {
             setGlobal(g);

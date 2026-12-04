@@ -65,3 +65,28 @@ test("an interrupted import resumes instead of duplicating", async ({ page, requ
   expect(after.importing).toBeNull();
   expect(after.ready?.id).toBe(before.importing!.id);
 });
+
+test("phone/full step shows the pairs, updates live and opens a preview", async ({ page }) => {
+  await unlock(page);
+  await page.goto("/import");
+  await page.getByLabel("Package file", { exact: true }).setInputFiles(FIXTURE);
+  await expect(page.getByRole("heading", { name: "Check the package" })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Phone vs full length — step 1 of 2" })).toBeVisible();
+
+  const kept = page.locator('[data-fate="kept"]');
+  const leftOut = page.getByRole("list", { name: "Detected pairs" }).locator('[data-fate="left-out"]');
+  await expect(leftOut).toHaveCount(1);
+  await page.getByRole("radio", { name: /Phone view only/ }).click();
+  await expect(leftOut).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: /Phone view only/ })).toContainText("leaves out 1 full-length screen");
+  await page.getByRole("radio", { name: /^Both/ }).click();
+  await expect(leftOut).toHaveCount(0);
+  await expect(kept.first()).toContainText("Kept");
+
+  await page.getByRole("button", { name: /Preview pair/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
