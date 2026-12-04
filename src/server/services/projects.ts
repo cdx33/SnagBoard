@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
-import { projectBlobPrefix } from "@/lib/import/schemas";
-import { deleteBlobPrefix } from "../blob";
+import { projectFilePrefix } from "@/lib/import/schemas";
+import { getStorage } from "../storage";
 import { getDb } from "../db";
 import { issues, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
@@ -96,12 +96,12 @@ export async function updateProject(
   return summary(row);
 }
 
-/** Permanent delete (team, name typed to confirm): Blob files under the project prefix, then the rows (cascade). */
+/** Permanent delete (team, name typed to confirm): stored files under the project prefix, then the rows (cascade). */
 export async function deleteProject(id: string, confirmName: string): Promise<void> {
   const current = await getProjectById(id);
   if (!current) throw new ApiError("not_found", "Project not found.");
   if (confirmName.trim() !== current.name.trim()) throw new ApiError("unprocessable", "The name you typed doesn't match the project name.");
-  await deleteBlobPrefix(projectBlobPrefix(id));
+  await getStorage().deletePrefix(projectFilePrefix(id));
   await getDb().delete(projects).where(eq(projects.id, id));
 }
 

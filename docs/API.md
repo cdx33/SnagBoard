@@ -244,7 +244,7 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 
 | Method and path | Auth | Purpose |
 |---|---|---|
-| `GET /api/health` | Link (team gets DB and Blob checks) | Health. |
+| `GET /api/health` | Link (team gets DB and storage checks) | Health: `{ "ok" }`; for the team `{ "ok", "db", "storage" }` (`503` if one fails). |
 | `POST /api/auth/unlock` · `POST /api/auth/lock` | Browser | Team passcode → cookie / remove the cookie. |
 | `GET /api/p/<slug>/screens` | Link | Light screen list with current build shots (the step view polls it). |
 | `GET /api/p/<slug>/map` | Link | Compact data for the Map modal. |
@@ -256,6 +256,7 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `POST /api/p/<slug>/s/<key>/reviewed` | Browser | `{ "reviewed": true }`. Idempotent. |
 | `POST /api/p/<slug>/first-pass` | Team | Finish the first pass now. |
 | `POST /api/p/<slug>/rounds` | Team | Start a new round `{ "fromRound": 1 }` (`409` if the round already moved on). |
-| `POST /api/blob/upload` | Browser (team for imports) | Client-upload tokens for Blob. |
+| `POST /api/uploads` | Browser (team for imports) | Presigned upload URL: `{ "pathname", "contentType", "size", "clientPayload" }` → `{ "url", "headers", "publicUrl" }`. `PUT` the file to `url` with exactly those `headers`; the signature binds path, type and size (10 min). Import files are overwritable, build shots are not. |
+| `GET` · `PUT /api/storage/<key>` | Public · signed URL | **Local driver only** (dev and tests; `404` with R2): serves stored files and accepts presigned PUTs, like the R2 bucket. |
 | `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. |
-| `GET /api/inbox` · `DELETE /api/inbox/<packageId>` | Team | Packages waiting to import. |
+| `GET` · `POST /api/inbox` · `DELETE /api/inbox/<packageId>` | Team (cookie or `x-snag-passcode`) | Packages waiting to import (from the database). `POST` registers a zip the packager already uploaded: body = `{ packageId, name, fileName, createdAt, screens, size, figmaUrl, url }`; `url` must be this app's storage URL of `inbox/<packageId>/<fileName>` and the stored size must match (`422` otherwise). Re-publishing replaces the entry. `DELETE` removes the entry and its files. |

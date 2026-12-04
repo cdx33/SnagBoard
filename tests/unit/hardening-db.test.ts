@@ -13,7 +13,7 @@ import { addSuggestions, decideSuggestionsOnScreen, planSuggestions, undoSuggest
 import { countFoundIssues, getProjectStats } from "@/server/stats";
 
 /** B08 server rules against the real (dev) database; throw-away project, hard-deleted afterwards. */
-const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE && process.env.BLOB_READ_WRITE_TOKEN);
+const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE);
 
 describe.skipIf(!hasDb)("hardening (database)", () => {
   let project: Project;

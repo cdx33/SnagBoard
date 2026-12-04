@@ -52,7 +52,7 @@ export class PackageReader {
   }
 }
 
-/** Downloads a URL into memory with byte progress (inbox packages come straight from Blob). */
+/** Downloads a URL into memory with byte progress (inbox packages come straight from storage). */
 export async function downloadWithProgress(url: string, onProgress: (loaded: number, total: number | null) => void): Promise<ArrayBuffer> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok || !res.body) throw new Error(`Could not download the package (${res.status}). Try again.`);

@@ -378,7 +378,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
       className="absolute top-0 left-0 bg-white shadow-sm ring-1 ring-black/5 has-[>[data-crosshair]]:cursor-crosshair"
       style={{ width: displayW, height: designH }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- storage URL with explicit size */}
       <img
         src={design.url}
         alt="Design"
@@ -402,7 +402,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         className={cn("absolute top-0 left-0 has-[>[data-crosshair]]:cursor-crosshair", !inOverlay && "bg-white shadow-sm ring-1 ring-black/5")}
         style={{ width: displayW, height: buildH }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- Blob URL with explicit size */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- storage URL with explicit size */}
         <img
           src={build.url}
           alt="Build shot"

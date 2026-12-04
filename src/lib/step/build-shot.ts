@@ -2,7 +2,7 @@ import { z } from "zod";
 import { LIMITS } from "@shared/constants";
 import { isProjectSlug } from "@shared/slug";
 
-/** Build shot upload contracts (SPEC §6.1, B04): browser → Blob, then metadata to our API. */
+/** Build shot upload contracts (SPEC §6.1, B04): browser → storage (presigned PUT), then metadata to our API. */
 
 export const BUILD_SHOT_TYPES = LIMITS.buildShotTypes;
 export type BuildShotType = (typeof BUILD_SHOT_TYPES)[number];
@@ -31,7 +31,7 @@ export function parseBuildShotPath(pathname: string): { projectId: string; scree
   return m ? { projectId: m[1]!, screenKey: m[2]! } : null;
 }
 
-/** `upload()` clientPayload for build shots: the slug is the access key for link holders. */
+/** Upload-URL `clientPayload` for build shots: the slug is the access key for link holders. */
 export const buildShotClientPayloadSchema = z.object({
   slug: z.string().refine(isProjectSlug, "Unknown project."),
 });

@@ -3,7 +3,7 @@
 import useSWR, { preload } from "swr";
 import { annotationsSchema, type Annotations } from "@shared/package-schema";
 
-/** Annotation files are immutable Blob JSON (SPEC §4): fetch once, cache, never revalidate. */
+/** Annotation files are immutable stored JSON (SPEC §4): fetch once, cache, never revalidate. */
 async function fetchAnnotations(url: string): Promise<Annotations> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Couldn't load the specs (${res.status}).`);

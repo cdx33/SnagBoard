@@ -1,17 +1,15 @@
 "use client";
 
-import { upload } from "@vercel/blob/client";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LIMITS } from "@shared/constants";
 import { useDisplayName } from "@/hooks/use-display-name";
 import { postJson } from "@/lib/api-client";
 import { withRetry } from "@/lib/retry";
+import { uploadToStorage } from "@/lib/storage-upload";
 import { ASPECT_WARNING, hasAspectWarning } from "@/lib/step/aspect";
 import { buildShotPath, isBuildShotType } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
-
-const MULTIPART_FROM_BYTES = 8 * 1024 * 1024;
 
 async function imageSize(file: File): Promise<{ width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
@@ -21,7 +19,7 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
 }
 
 /**
- * Build shot upload (SPEC §6.1): name gate first, browser → Blob (`projects/<id>/build/<key>-<ts>.<ext>`),
+ * Build shot upload (SPEC §6.1): name gate first, browser → storage (`projects/<id>/build/<key>-<ts>.<ext>`),
  * then metadata to our API. Warns (doesn't block) on a different aspect ratio.
  */
 export function useBuildShotUpload({
@@ -54,20 +52,19 @@ export function useBuildShotUpload({
         const size = await imageSize(file).catch(() => {
           throw new Error("That file isn't an image we can read.");
         });
-        const blob = await withRetry(
+        const url = await withRetry(
           () =>
-            upload(buildShotPath(projectId, screen.key, type), file, {
-              access: "public",
-              handleUploadUrl: "/api/blob/upload",
-              clientPayload: JSON.stringify({ slug }),
+            uploadToStorage({
+              pathname: buildShotPath(projectId, screen.key, type),
+              body: file,
               contentType: type,
-              multipart: file.size >= MULTIPART_FROM_BYTES,
+              clientPayload: { slug },
             }),
           undefined,
           2,
         );
         const { buildShot } = await postJson<{ buildShot: StepBuildShot }>(`/api/p/${slug}/s/${screen.key}/build-shots`, {
-          url: blob.url,
+          url,
           ...size,
         });
         onUploaded(screen.key, buildShot);

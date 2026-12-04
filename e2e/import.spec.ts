@@ -52,7 +52,7 @@ test("an interrupted import resumes instead of duplicating", async ({ page, requ
 
   let uploads = 0;
   page.on("request", (r) => {
-    if (r.url().includes("/api/blob/upload")) uploads++;
+    if (r.url().includes("/api/uploads")) uploads++;
   });
   await page.getByLabel("Package file", { exact: true }).setInputFiles(FIXTURE);
   await page.waitForURL(`/p/${before.importing!.slug}/s/${SAMPLE_KEYS[0]}`, { timeout: 90_000 });

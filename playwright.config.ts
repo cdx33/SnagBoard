@@ -12,8 +12,6 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "off",
-    // Cloud sessions: the browser uploads straight to Blob, so it needs the outbound proxy too.
-    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "localhost,127.0.0.1" } : undefined,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: {
@@ -22,6 +20,9 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: {
+      // e2e never touches R2: files go to a local folder served by /api/storage (SPEC §3).
+      STORAGE_DRIVER: "local",
+      STORAGE_LOCAL_URL: `${baseURL}/api/storage`,
       // Cloud sessions route outbound HTTPS through a proxy; Node's fetch needs this to use it.
       ...(process.env.HTTPS_PROXY ? { NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } : {}),
     },

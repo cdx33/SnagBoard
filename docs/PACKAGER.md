@@ -22,11 +22,21 @@ rename a category, change `order`. Build uses the edited scan file as truth.
 
 Output: `packages/<file-name-slug>-<page-slug>-<yyyymmdd-hhmm>.snagpkg.zip` plus a printed summary.
 
-**Publishing to the inbox** (default when `BLOB_READ_WRITE_TOKEN` is set; `--no-publish` to skip): after the zip
-validates, build uploads it with `@vercel/blob` `put` (multipart, public, content type `application/zip`) to
-`inbox/<packageId>/<file name>` plus a small `inbox/<packageId>/info.json` (name, createdAt, screens, size, Figma link),
-and prints `Import it: <SNAGBOARD_URL>/import?inbox=<packageId>`. This is how packages made in a cloud session reach
-the app without downloading anything.
+**Publishing to the inbox** (unless `--no-publish`): needs `SNAGBOARD_URL`, `TEAM_PASSCODE` and the storage env
+(default driver `r2`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`; missing
+ones are listed and nothing is published). After the zip validates, build
+1. checks the app: `GET <SNAGBOARD_URL>/api/inbox` with header `x-snag-passcode` — fails clearly if the app can't be
+   reached, the passcode is rejected (`401`) or passcode tries are locked out (`429`, 10 minutes), before uploading anything;
+2. uploads the zip through the app's storage adapter (`src/server/storage`, same keys and public URLs as the app) to
+   `inbox/<packageId>/<file name>` (content type `application/zip`);
+3. registers it with `POST <SNAGBOARD_URL>/api/inbox` (name, createdAt, screens, size, Figma link, public URL). The inbox
+   lives in the app's database — whichever database `SNAGBOARD_URL` uses, so a cloud session on the Neon dev branch still
+   publishes to production. If registering fails, the uploaded zip is deleted again;
+4. prints `Import it: <SNAGBOARD_URL>/import?inbox=<packageId>`.
+
+Any failure exits with code 1 and says where the zip was saved (choose it in the import wizard instead). This is how
+packages made in a cloud session reach the app without downloading anything. To publish to a local dev app instead, set
+`STORAGE_DRIVER=local` and `SNAGBOARD_URL=http://localhost:3000` (the zip goes to `./.storage`, which the dev app serves).
 `packages/` and `.packager-cache/` are git-ignored. Downloads are cached in `.packager-cache/<fileKey>/<version>/`
 (per Figma file version, so a changed file never reuses stale data) so a failed run resumes.
 

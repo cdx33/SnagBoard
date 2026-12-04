@@ -20,7 +20,7 @@ test("unlock with the team passcode shows the project list", async ({ page }) =>
   await expect(page.getByRole("link", { name: "New project" })).toBeVisible();
 
   const health = await page.request.get("/api/health");
-  expect(await health.json()).toEqual({ ok: true, db: true, blob: true });
+  expect(await health.json()).toEqual({ ok: true, db: true, storage: true });
 
   await page.getByRole("button", { name: "Lock" }).click();
   await expect(page.getByRole("heading", { name: "Ask your team for a project link" })).toBeVisible();

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { buildShotPrefix, type AddBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
-import { blobStoreHost, isOwnBlobUrl } from "../blob";
+import { getStorage } from "../storage";
 import { getDb } from "../db";
 import { buildShots, categories, events, issues, projects, screens, type Project } from "../db/schema";
 import { ApiError } from "../http";
@@ -138,7 +138,7 @@ export async function requireScreen(projectId: string, key: string) {
   return row;
 }
 
-/** For the blob token route: build shots may go to a viewable project's existing screen. */
+/** For the upload-URL route: build shots may go to a viewable project's existing screen. */
 export async function assertBuildShotTarget(slug: string, projectId: string, screenKey: string): Promise<void> {
   const project = await requireWritableProject(slug);
   if (project.id !== projectId) throw new ApiError("forbidden", "Upload path and project don't match.");
@@ -158,7 +158,7 @@ export async function listBuildShots(project: Project, key: string): Promise<Ste
 /** Records an uploaded build shot (round = current round) and logs `build_shot_added`. */
 export async function addBuildShot(project: Project, key: string, body: AddBuildShotBody, by: string | null): Promise<StepBuildShot> {
   const screen = await requireScreen(project.id, key);
-  if (!isOwnBlobUrl(body.url, `${buildShotPrefix(project.id)}${key}-`, blobStoreHost())) {
+  if (!getStorage().keyFromUrl(body.url)?.startsWith(`${buildShotPrefix(project.id)}${key}-`)) {
     throw new ApiError("unprocessable", "The file URL is not in this project's storage.");
   }
   const db = getDb();
