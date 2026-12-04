@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // Send to… reads its templates from prompts/send at runtime (SPEC §9.1).
+  outputFileTracingIncludes: {
+    "/api/p/*/send": ["./prompts/send/*.md"],
+    "/api/p/*/send/*": ["./prompts/send/*.md"],
+    "/api/p/*/sends": ["./prompts/send/*.md"],
+  },
   async headers() {
     return [
       {

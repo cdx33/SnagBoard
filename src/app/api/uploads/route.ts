@@ -41,7 +41,7 @@ async function buildShotRules(pathname: string, clientPayload: string | null): P
   if (!target) return null;
   const parsed = buildShotClientPayloadSchema.safeParse(parsePayload(clientPayload));
   if (!parsed.success) throw new ApiError("forbidden", "Upload path and project don't match.");
-  await assertBuildShotTarget(parsed.data.slug, target.projectId, target.screenKey);
+  await assertBuildShotTarget(parsed.data.slug, target.projectId, target.screenKey, target.platform);
   return { allowedContentTypes: BUILD_SHOT_TYPES, maxBytes: LIMITS.buildShotMaxBytes, overwrite: false };
 }
 

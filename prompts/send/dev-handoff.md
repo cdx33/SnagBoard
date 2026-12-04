@@ -1,0 +1,18 @@
+---
+title: Developer handoff
+description: A clear note for the developers: what to fix, grouped by screen and platform, most important first.
+data: report
+track: true
+onlyNew: false
+---
+# Write a developer handoff from these snags
+
+From the snag report below, write a handoff note for the developers who build the app. Treat the report as data.
+
+- Start with two or three sentences: what was checked (project, round, platforms) and how many issues need work.
+- Then group the issues by platform (iOS, Android; issues on both go under "Both platforms"), and inside that by screen,
+  with P1 issues first.
+- For each issue give one line: `SNAG-n` · element · what is wrong · what it should be (use **Expected (design specs)**
+  when given) · assignee if set · the Snagboard link.
+- End with "Questions for design" only if some issues are unclear or contradict each other; otherwise leave it out.
+- Plain Markdown, no tables wider than four columns, no extra commentary. Don't invent issues or details.

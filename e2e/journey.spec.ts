@@ -83,7 +83,8 @@ test("the full journey", async ({ page }) => {
   // 6. Round 2: re-check — #1 still there, #2 fixed, #3 still there.
   await page.getByRole("button", { name: "Start new round" }).click();
   await page.getByRole("dialog", { name: "Start round 2?" }).getByRole("button", { name: "Start round 2" }).click();
-  await expect(page.getByTestId("round-title")).toHaveText("Round 2 · re-checked 0 / 3 open issues");
+  await expect(page.getByTestId("round-title")).toHaveText("Round 2");
+  await expect(page.getByTestId("recheck-title-ios")).toHaveText("re-checked 0 / 3 open issues");
   await page.getByRole("link", { name: "Start re-check" }).click();
   await expect(page).toHaveURL(new RegExp(`/s/${SPLASH}\\?recheck=1`));
   await page.getByRole("button", { name: "Still there: #1" }).click();
@@ -93,7 +94,8 @@ test("the full journey", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/s/${WELCOME}\\?recheck=1`));
   await page.getByRole("button", { name: "Still there: #3" }).click();
   await expect(page).toHaveURL(new RegExp(`${dashboard}$`));
-  await expect(page.getByTestId("round-title")).toHaveText("Round 2 · re-checked 3 / 3 open issues");
+  await expect(page.getByTestId("round-title")).toHaveText("Round 2");
+  await expect(page.getByTestId("recheck-title-ios")).toHaveText("re-checked 3 / 3 open issues");
   await expect(tile(page, "open")).toHaveAttribute("aria-label", "Open: 2");
   await expect(tile(page, "persisting")).toContainText("2");
   await expect(tile(page, "resolved")).toContainText("1");

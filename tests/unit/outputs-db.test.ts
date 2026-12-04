@@ -49,6 +49,7 @@ describe.skipIf(!hasDb)("outputs: suggestions, Jira keys, exports (database)", (
         packageId: `pkg_vitest_out_${Date.now()}`,
         device: { width: 430, viewportHeight: 932 },
         status: "ready",
+        platforms: ["ios"],
       })
       .returning();
     project = p!;

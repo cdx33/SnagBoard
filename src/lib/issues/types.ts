@@ -1,4 +1,5 @@
-import type { IssueShape, IssueSource, IssueStatus, IssueTarget, Severity } from "@shared/constants";
+import type { IssueShape, IssueSource, IssueStatus, IssueTarget, Platform, Severity } from "@shared/constants";
+import type { IssuePlatformDto } from "./platforms";
 
 /** Issue as the API and the step view see it (SPEC §4). Plain JSON: dates are ISO strings. */
 export interface IssueDto {
@@ -6,8 +7,10 @@ export interface IssueDto {
   number: number;
   screenKey: string;
   target: IssueTarget;
-  /** The build shot it sits on (target = build). Null if that shot is gone. */
+  /** The build shot it was created on (target = build). Null if that shot is gone. */
   buildShotId: string | null;
+  /** Platform of that build shot (null for design issues or a gone shot). */
+  buildPlatform: Platform | null;
   shape: IssueShape;
   /** 0..1 relative to the target image; `w`/`h` null for pins. */
   x: number;
@@ -17,14 +20,17 @@ export interface IssueDto {
   elementName: string;
   body: string;
   severity: Severity;
+  /** Overall status (SPEC §5): derived from `platforms`. */
   status: IssueStatus;
+  /** One entry per platform the issue is on, in UI order (SPEC §4 `platformState`). */
+  platforms: IssuePlatformDto[];
   source: IssueSource;
   roundCreated: number;
-  lastConfirmedRound: number | null;
   jiraKey: string | null;
+  assignee: string | null;
+  lastSentAt: string | null;
+  lastSentTo: string | null;
   authorName: string;
-  resolvedAt: string | null;
-  resolvedBy: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -55,6 +61,6 @@ export function issuePath(slug: string, number: number): string {
   return `/api/p/${slug}/issues/${number}`;
 }
 
-export function issueLink(slug: string, screenKey: string, number: number): string {
-  return `/p/${slug}/s/${screenKey}?issue=${number}`;
+export function issueLink(slug: string, screenKey: string, number: number, platform?: Platform | null): string {
+  return `/p/${slug}/s/${screenKey}?issue=${number}${platform ? `&platform=${platform}` : ""}`;
 }

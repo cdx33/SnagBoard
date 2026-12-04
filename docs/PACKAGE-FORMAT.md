@@ -125,7 +125,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@1`)
+## 2. Snag report — `export.md` (format `snag-report@2`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -136,14 +136,16 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@1 -->
+<!-- snag-report@2 -->
 
 ## <Category name>
 
 ### SNAG-12 · P2 · PDP - DEFAULT › Price — wrong colour
 - **Snag ID:** SNAG-12            (stable; use as Jira label `snag-<slug>-12`)
-- **Status:** open · Round created: 1 · Last confirmed: 2
+- **Status:** open · Round created: 1            (overall: open while any platform is open)
+- **Platforms:** iOS open (last confirmed: round 2) · Android resolved
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
+- **Assignee:** Ben            (only when set)
 - **Element:** Price
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (only when a text layer matches the pin)
@@ -155,6 +157,47 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 ````
 
 Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element> — <first line of body, max 80 chars>`.
+
+Changes from `@1`: the `Last confirmed` part of **Status** moved into **Platforms** (one entry per platform the issue
+is on, with its own status and last confirmed round); new **Assignee** line; links carry `?platform=` (the filter's
+platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
+platform are listed.
+
+### 2.1 Developer tasks — `snag-tasks@1` (Send to… → fix-in-cursor)
+
+Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
+
+````markdown
+# Developer tasks — <project name>
+- Project: <app url>/p/<slug>
+- Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
+- Platforms: iOS, Android
+- Tasks: 12
+
+<!-- snag-tasks@1 -->
+
+## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
+- **Screen:** PDP - DEFAULT (state: Default) · step 41
+- **Platform:** iOS (open), Android (resolved)
+- **Element:** Price
+- **Where:** design pin at 41% / 12%
+- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
+- **Problem:**
+  > Price shows in black in the app; design uses Cherry Cocoa.
+- **Figma frame:** <figmaLink>
+- **Crop image:** <url>/api/p/<slug>/issues/12/crop.png?platform=ios
+- **Issue link:** <url>/p/<slug>/s/101-530?issue=12&platform=ios
+- **Assignee:** Ben            (only when set)
+- **Latest reply:** Still there on build 1.4.2 — Anna            (only when there is one)
+````
+
+### 2.2 Jira CSV and JSON export
+
+- `export.csv` columns: `Summary, Description, Priority, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link,
+  Snag link, Image link`. The three `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it).
+- `export.json` is `snag-export@2` (schema in `shared/export-schema.ts`): adds project `platforms`, screens'
+  `buildShots`/`reviewed` per platform, issues' `platforms[]`, `assignee`, `lastSentAt`, `lastSentTo`, and
+  `counts.byPlatform`.
 
 ---
 
@@ -181,3 +224,7 @@ Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element>
 Rules: `x, y, w, h` in 0..1 relative to the target image; `w`/`h` omitted for `shape: "pin"`. `target: "build"`
 requires the screen to have a current build shot. Max 200 suggestions per paste. The app creates them as
 `status: "suggested"`, `source: "claude"`.
+
+Optional `platform`: `"ios"`, `"android"` or `"both"`. Default: the project's only platform; on a two-platform project
+`both` for design targets. A **build** target on a two-platform project must name `ios` or `android` (that platform
+needs a current build shot).

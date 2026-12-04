@@ -7,7 +7,7 @@ import { CategoryCard, SeverityCard, TopScreensCard } from "@/components/dashboa
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { FirstPassCard } from "@/components/dashboard/first-pass-card";
 import { IssueFilters } from "@/components/dashboard/issue-filters";
-import { IssueTable } from "@/components/dashboard/issue-table";
+import { IssueTable, type IssueRowInfo } from "@/components/dashboard/issue-table";
 import { OutputsCard } from "@/components/dashboard/outputs-card";
 import { RoundCard } from "@/components/dashboard/round-card";
 import { StatTiles } from "@/components/dashboard/stat-tiles";
@@ -25,7 +25,8 @@ import { getTeam } from "@/server/auth/team";
 import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
 import { projectRevision } from "@/server/revision";
-import { computeStats, loadStatsRows } from "@/server/stats";
+import { listAssignees } from "@/server/services/issues";
+import { loadStatsRows, statsFromRows, statsPlatforms } from "@/server/stats";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -37,42 +38,35 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
 
   const filters = parseDashboardFilters(await searchParams);
-  const [rows, issues, team, revision] = await Promise.all([
+  const [rows, issues, team, revision, assignees] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
     getTeam(),
     projectRevision(project),
+    listAssignees(project.id),
   ]);
   if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
   const archived = project.status === "archived";
   const isTeam = team && !archived;
-  const stats = computeStats({
-    round: project.currentRound,
-    categories: rows.categories,
-    screens: rows.screens,
-    issues: rows.issues,
-    resolvedThisRoundIds: rows.resolvedThisRoundIds,
-  });
+  const platforms = statsPlatforms(project);
+  // A platform filter narrows every number on the page (SPEC §8); the first-pass card always shows all platforms.
+  const stats = statsFromRows(project, rows, filters.platform);
+  const allStats = filters.platform ? statsFromRows(project, rows) : stats;
 
   const firstPassDone = project.firstPassCompletedAt !== null;
   const target = decideEntry({
     lastKey: null,
-    screens: rows.screens.map((s) => ({ key: s.key, reviewed: s.reviewed })),
+    screens: rows.screens.map((s) => ({ key: s.key, reviewed: platforms.every((p) => s.reviewed[p]) })),
     firstPassComplete: false,
   });
   const continueHref = target.kind === "screen" ? stepPath(slug, target.key) : null;
 
-  const screenByKey = new Map(rows.screens.map((s) => [s.key, s]));
   const categoryById = new Map(rows.categories.map((c) => [c.id, c.name]));
-  const info = (i: { screenKey: string }) => {
-    const s = screenByKey.get(i.screenKey);
-    return s ? { screenName: s.displayName, stateLabel: s.stateLabel, categoryName: categoryById.get(s.categoryId) ?? "" } : undefined;
-  };
-  const shown = applyDashboardFilters(issues, filters, project.currentRound, (i) => {
-    const s = info(i);
-    return s ? { screenName: s.screenName, stateLabel: s.stateLabel } : undefined;
-  });
+  const info: Record<string, IssueRowInfo> = Object.fromEntries(
+    rows.screens.map((s) => [s.key, { screenName: s.displayName, stateLabel: s.stateLabel, categoryName: categoryById.get(s.categoryId) ?? "" }]),
+  );
+  const shown = applyDashboardFilters(issues, filters, project.currentRound, platforms, (i) => info[i.screenKey]);
 
   const onlySuggested =
     filters.status === "suggested" &&
@@ -81,6 +75,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     !filters.round &&
     !filters.source &&
     filters.hasJira === null &&
+    !filters.platform &&
+    !filters.assignee &&
     !filters.group &&
     !filters.q;
   const emptyText = hasActiveFilters(filters) ? (
@@ -132,8 +128,10 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         {firstPassDone ? null : (
           <FirstPassCard
             slug={slug}
-            reviewed={stats.screens.reviewed}
-            total={stats.screens.total}
+            reviewed={allStats.screens.reviewed}
+            platforms={platforms}
+            total={allStats.screens.total}
+            complete={allStats.screens.complete}
             done={false}
             continueHref={continueHref}
             isTeam={isTeam}
@@ -148,9 +146,24 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             </p>
           )}
           <div inert={!firstPassDone} aria-hidden={!firstPassDone || undefined} className={firstPassDone ? "flex flex-col gap-6" : "pointer-events-none flex flex-col gap-6 opacity-45 select-none"}>
-            <StatTiles slug={slug} counts={stats.counts} round={project.currentRound} />
+            <StatTiles
+              slug={slug}
+              counts={stats.counts}
+              byPlatform={stats.byPlatform}
+              platforms={stats.platforms}
+              round={project.currentRound}
+              base={filters.platform ? { platform: filters.platform } : {}}
+            />
             <div className="grid gap-4 lg:grid-cols-2">
-              <RoundCard slug={slug} recheck={stats.recheck} openCount={stats.counts.open} isTeam={isTeam && firstPassDone} readOnly={archived} />
+              <RoundCard
+                slug={slug}
+                round={project.currentRound}
+                platforms={stats.platforms}
+                recheck={stats.recheck}
+                openCount={allStats.counts.open}
+                isTeam={isTeam && firstPassDone}
+                readOnly={archived}
+              />
               <SeverityCard slug={slug} bySeverity={stats.bySeverity} />
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
@@ -160,25 +173,48 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
               <h2 className="font-medium">Issues</h2>
               <PendingRegion className="flex flex-col gap-3">
-                <IssueFilters filters={filters} categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))} round={project.currentRound} />
+                <IssueFilters
+                  filters={filters}
+                  categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))}
+                  round={project.currentRound}
+                  platforms={platforms}
+                  assignees={assignees}
+                />
                 <PendingContent>
                   {filters.status === "suggested" && shown.length > 0 ? (
-                    <SuggestedGroups slug={slug} issues={shown} info={info} isTeam={isTeam} screenOrder={rows.screens.map((s) => s.key)} />
+                    <SuggestedGroups slug={slug} issues={shown} info={info} isTeam={isTeam} platforms={platforms} screenOrder={rows.screens.map((s) => s.key)} />
                   ) : (
-                    <IssueTable slug={slug} issues={shown} info={info} empty={emptyText} />
+                    <IssueTable
+                      slug={slug}
+                      issues={shown}
+                      info={info}
+                      empty={emptyText}
+                      platforms={platforms}
+                      platform={filters.platform}
+                      selectable={firstPassDone}
+                      readOnly={archived}
+                    />
                   )}
                 </PendingContent>
               </PendingRegion>
             </section>
-            <OutputsCard slug={slug} filters={filters} isTeam={isTeam} readOnly={archived} />
+            <OutputsCard
+              slug={slug}
+              filters={filters}
+              isTeam={isTeam}
+              readOnly={archived}
+              project={{ id: project.id, version: project.version, platforms }}
+            />
           </div>
         </div>
 
         {firstPassDone ? (
           <FirstPassCard
             slug={slug}
-            reviewed={stats.screens.reviewed}
-            total={stats.screens.total}
+            reviewed={allStats.screens.reviewed}
+            platforms={platforms}
+            total={allStats.screens.total}
+            complete={allStats.screens.complete}
             done
             continueHref={continueHref}
             isTeam={false}

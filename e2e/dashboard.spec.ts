@@ -136,7 +136,8 @@ test("round 2: re-check one issue as Still there and one as Fixed, tiles update"
   const confirm = page.getByRole("dialog", { name: "Start round 2?" });
   await expect(confirm).toContainText("Upload new build shots");
   await confirm.getByRole("button", { name: "Start round 2" }).click();
-  await expect(page.getByTestId("round-title")).toHaveText("Round 2 · re-checked 0 / 3 open issues");
+  await expect(page.getByTestId("round-title")).toHaveText("Round 2");
+  await expect(page.getByTestId("recheck-title-ios")).toHaveText("re-checked 0 / 3 open issues");
   await expect(tile(page, "not-rechecked")).toContainText("3");
   await expect(tile(page, "new")).toContainText("0");
 
@@ -159,7 +160,8 @@ test("round 2: re-check one issue as Still there and one as Fixed, tiles update"
 
   // All done → back on the dashboard with updated numbers.
   await expect(page).toHaveURL(new RegExp(`${dashboardUrl()}$`));
-  await expect(page.getByTestId("round-title")).toHaveText("Round 2 · re-checked 3 / 3 open issues");
+  await expect(page.getByTestId("round-title")).toHaveText("Round 2");
+  await expect(page.getByTestId("recheck-title-ios")).toHaveText("re-checked 3 / 3 open issues");
   await expect(tile(page, "open")).toContainText("2");
   await expect(tile(page, "persisting")).toContainText("2");
   await expect(tile(page, "not-rechecked")).toContainText("0");
@@ -176,7 +178,8 @@ test("exit re-check goes back to the dashboard", async ({ page }) => {
   await page.goto(dashboardUrl());
   await page.getByRole("button", { name: "Start new round" }).click();
   await page.getByRole("dialog", { name: "Start round 3?" }).getByRole("button", { name: "Start round 3" }).click();
-  await expect(page.getByTestId("round-title")).toHaveText("Round 3 · re-checked 0 / 2 open issues");
+  await expect(page.getByTestId("round-title")).toHaveText("Round 3");
+  await expect(page.getByTestId("recheck-title-ios")).toHaveText("re-checked 0 / 2 open issues");
   await page.getByRole("link", { name: "Start re-check" }).click();
   await expect(page.getByTestId("recheck-progress")).toHaveText("Re-check: 0 / 2");
   await page.getByRole("button", { name: "Exit re-check" }).click();

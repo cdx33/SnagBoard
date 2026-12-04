@@ -4,7 +4,6 @@ import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkI
 import Link from "next/link";
 import { LinkPending } from "@/components/app/link-pending";
 import type { ReactElement } from "react";
-import { toast } from "sonner";
 import { NameChip } from "@/components/app/name-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +16,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { APP_NAME } from "@/lib/app-name";
+import { copyText } from "@/lib/clipboard";
+import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { figmaFrameUrl, type StepProject, type StepScreen } from "@/lib/step/types";
 
 function Hint({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
@@ -31,13 +32,8 @@ function Hint({ label, keys, children }: { label: string; keys?: string; childre
   );
 }
 
-async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast.success("Link copied");
-  } catch {
-    toast.error("Couldn't copy. Copy the address from the browser bar instead.");
-  }
+function copyLink() {
+  void copyText(window.location.href, "Link copied", "Couldn't copy. Copy the address from the browser bar instead.");
 }
 
 /** Step top bar (SPEC §6.1). */
@@ -57,7 +53,10 @@ export function StepTopBar({
   onDeleteScreen,
   readOnly,
   recheck,
+  platform,
 }: {
+  /** The platform shown: Reviewed and R act on it (SPEC §6.1). */
+  platform: Platform;
   project: StepProject;
   categoryName: string;
   screen: StepScreen;
@@ -76,7 +75,9 @@ export function StepTopBar({
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
 }) {
-  const reviewed = screen.reviewedAt !== null;
+  const reviewed = screen.reviewed[platform] !== null;
+  const multi = project.platforms.length > 1;
+  const others = project.platforms.filter((p) => p !== platform);
   return (
     <header className="z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-white px-3">
       <Link href="/" className="hidden font-semibold tracking-tight xl:block">
@@ -137,10 +138,24 @@ export function StepTopBar({
               onClick={onToggleReviewed}
               className="aria-pressed:border-green-600 aria-pressed:bg-green-600 aria-pressed:text-white aria-pressed:hover:bg-green-700"
             >
-              {reviewed ? <CheckIcon aria-hidden /> : <CircleIcon aria-hidden />} Reviewed
+              {reviewed ? <CheckIcon aria-hidden /> : <CircleIcon aria-hidden />} {multi ? `Reviewed on ${PLATFORM_LABEL[platform]}` : "Reviewed"}
             </Button>
           </Hint>
         )}
+        {multi && !recheck
+          ? others.map((p) => (
+              <span
+                key={p}
+                className="text-muted-foreground hidden items-center gap-0.5 px-1 text-xs whitespace-nowrap md:flex"
+                data-testid={`reviewed-${p}`}
+                title={screen.reviewed[p] ? `Reviewed on ${PLATFORM_LABEL[p]}` : `Not reviewed on ${PLATFORM_LABEL[p]} yet`}
+              >
+                {screen.reviewed[p] ? <CheckIcon className="size-3 text-green-700" aria-hidden /> : <CircleIcon className="size-3" aria-hidden />}
+                {PLATFORM_LABEL[p]}
+                <span className="sr-only">{screen.reviewed[p] ? " reviewed" : " not reviewed"}</span>
+              </span>
+            ))
+          : null}
         <Hint label="Map of all screens" keys="M">
           <Button variant="ghost" size="sm" onClick={onMap}>
             <LayoutGridIcon /> <span className="hidden lg:inline">Map</span>
@@ -155,7 +170,7 @@ export function StepTopBar({
           </Link>
         </Button>
         <Hint label="Copy a link to this screen">
-          <Button variant="ghost" size="sm" onClick={() => void copyLink()}>
+          <Button variant="ghost" size="sm" onClick={copyLink}>
             <LinkIcon /> <span className="hidden lg:inline">Share</span>
           </Button>
         </Hint>

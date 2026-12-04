@@ -15,6 +15,8 @@ const common = {
   elementName: z.string().trim().min(LIMITS.elementName.min).max(LIMITS.elementName.max),
   body: z.string().trim().min(LIMITS.issueBody.min).max(LIMITS.issueBody.max),
   severity: z.enum(SEVERITIES).default("P2"),
+  /** B09: which platform(s). Default: the project's only platform, else `both` for design targets. */
+  platform: z.enum(["ios", "android", "both"]).optional(),
 };
 
 export const suggestionSchema = z.discriminatedUnion("shape", [

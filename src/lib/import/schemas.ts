@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VARIANT_KINDS } from "@shared/constants";
+import { DEFAULT_PLATFORMS, PLATFORMS, VARIANT_KINDS } from "@shared/constants";
 import { figmaNodeIdSchema, screenKeySchema } from "@shared/package-schema";
 
 /**
@@ -15,6 +15,13 @@ export const projectNameSchema = z
   .trim()
   .min(1, "Enter a project name.")
   .max(PROJECT_NAME_MAX, `Keep the name under ${PROJECT_NAME_MAX} characters.`);
+
+/** SPEC §5 platforms setting: one or both, each once. */
+export const platformsSchema = z
+  .array(z.enum(PLATFORMS))
+  .min(1, "Choose at least one platform.")
+  .refine((l) => new Set(l).size === l.length, "Each platform once.")
+  .transform((l) => PLATFORMS.filter((p) => l.includes(p)));
 
 export const planScreenSchema = z.object({
   key: screenKeySchema,
@@ -50,6 +57,7 @@ export const createProjectBodySchema = z
     device: z.object({ width: z.number().positive(), viewportHeight: z.number().positive() }),
     categories: z.array(planCategorySchema).min(1),
     screens: z.array(planScreenSchema).min(1, "Choose at least one screen to import."),
+    platforms: platformsSchema.default([...DEFAULT_PLATFORMS]),
   })
   .superRefine((body, ctx) => {
     const categoryKeys = new Set(body.categories.map((c) => c.key));
@@ -162,7 +170,8 @@ export const updateProjectBodySchema = z
     version: z.number().int().positive(),
     name: projectNameSchema.optional(),
     archived: z.boolean().optional(),
+    platforms: platformsSchema.optional(),
   })
-  .refine((b) => b.name !== undefined || b.archived !== undefined, "Nothing to change.");
+  .refine((b) => b.name !== undefined || b.archived !== undefined || b.platforms !== undefined, "Nothing to change.");
 
 export const deleteProjectBodySchema = z.object({ confirmName: z.string() });

@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export const STEP_SHORTCUTS: readonly { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "Previous / next screen (in re-check: only screens still to re-check)" },
-  { keys: ["R"], label: "Mark reviewed / not reviewed" },
+  { keys: ["R"], label: "Mark reviewed / not reviewed (on the shown platform)" },
+  { keys: ["P"], label: "Switch platform (iOS / Android)" },
   { keys: ["M"], label: "Open the map (type to search, Enter jumps to the first match)" },
   { keys: ["C"], label: "Comment tool (click = pin, drag = box)" },
   { keys: ["H"], label: "Hand tool (drag to pan)" },

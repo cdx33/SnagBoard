@@ -1,5 +1,5 @@
-import { ISSUE_SOURCES, SEVERITIES, type IssueSource, type Severity } from "@shared/constants";
-import { isNewThisRound, isNotRechecked, isPersisting } from "@/lib/issues/rules";
+import { ISSUE_SOURCES, LIMITS, PLATFORMS, SEVERITIES, type IssueSource, type Platform, type Severity } from "@shared/constants";
+import { isNewThisRound, isNotRechecked, isPersisting, roundView, type RoundFields } from "@/lib/issues/rules";
 import type { ListIssuesQuery } from "@/lib/issues/schemas";
 import type { IssueDto } from "@/lib/issues/types";
 
@@ -29,6 +29,10 @@ export interface DashboardFilters {
   round: number | null;
   source: IssueSource | null;
   hasJira: boolean | null;
+  /** With `status`, that platform's status is matched (SPEC §9). */
+  platform: Platform | null;
+  /** Assignee name (the "Mine" button fills in your own). */
+  assignee: string | null;
   group: DashboardGroup | null;
   q: string;
 }
@@ -40,6 +44,8 @@ export const DEFAULT_FILTERS: DashboardFilters = {
   round: null,
   source: null,
   hasJira: null,
+  platform: null,
+  assignee: null,
   group: null,
   q: "",
 };
@@ -60,6 +66,8 @@ export function parseDashboardFilters(params: Params): DashboardFilters {
     round: Number.isInteger(round) && round > 0 && round < 10_000 ? round : null,
     source: oneOf(ISSUE_SOURCES, first(params.source)),
     hasJira: jira === "true" ? true : jira === "false" ? false : null,
+    platform: oneOf(PLATFORMS, first(params.platform)),
+    assignee: first(params.assignee)?.trim().slice(0, LIMITS.assignee.max) || null,
     group: oneOf(DASHBOARD_GROUPS, first(params.group)),
     q: (first(params.q) ?? "").trim().slice(0, 100),
   };
@@ -74,6 +82,8 @@ export function filtersToSearch(f: DashboardFilters): string {
   if (f.round) p.set("round", String(f.round));
   if (f.source) p.set("source", f.source);
   if (f.hasJira !== null) p.set("hasJira", String(f.hasJira));
+  if (f.platform) p.set("platform", f.platform);
+  if (f.assignee) p.set("assignee", f.assignee);
   if (f.group) p.set("group", f.group);
   if (f.q) p.set("q", f.q);
   const s = p.toString();
@@ -97,6 +107,8 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
     round: f.round ?? undefined,
     source: f.source ?? undefined,
     hasJira: f.hasJira ?? undefined,
+    platform: f.platform ?? undefined,
+    assignee: f.assignee ?? undefined,
   };
 }
 
@@ -105,21 +117,36 @@ export interface IssueRowContext {
   stateLabel: string | null;
 }
 
-/** `group` and the search box, on top of what the API already filtered. */
+const GROUP_TEST: Record<DashboardGroup, (v: RoundFields, round: number) => boolean> = {
+  persisting: isPersisting,
+  not_rechecked: isNotRechecked,
+  new: isNewThisRound,
+};
+
+/**
+ * `group` and the search box, on top of what the API already filtered. A group matches when it holds on the
+ * filter's platform, or on any enabled platform (SPEC §5: counted once).
+ */
 export function applyDashboardFilters(
   list: readonly IssueDto[],
   f: DashboardFilters,
   round: number,
+  platforms: readonly Platform[],
   context: (issue: IssueDto) => IssueRowContext | undefined,
 ): IssueDto[] {
   const q = f.q.toLowerCase().replace(/^#/, "");
+  const scope = f.platform ? [f.platform] : platforms;
   return list.filter((i) => {
-    if (f.group === "persisting" && !isPersisting(i, round)) return false;
-    if (f.group === "not_rechecked" && !isNotRechecked(i, round)) return false;
-    if (f.group === "new" && !isNewThisRound(i, round)) return false;
+    if (f.group) {
+      const test = GROUP_TEST[f.group];
+      if (!scope.some((p) => {
+        const v = roundView(i, p);
+        return v !== null && test(v, round);
+      })) return false;
+    }
     if (!q) return true;
     const c = context(i);
-    const hay = [String(i.number), i.elementName, i.body, i.jiraKey ?? "", i.authorName, c?.screenName ?? "", c?.stateLabel ?? ""];
+    const hay = [String(i.number), i.elementName, i.body, i.jiraKey ?? "", i.authorName, i.assignee ?? "", c?.screenName ?? "", c?.stateLabel ?? ""];
     return hay.some((h) => h.toLowerCase().includes(q));
   });
 }

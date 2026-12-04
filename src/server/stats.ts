@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { SEVERITIES, type IssueStatus, type Severity } from "@shared/constants";
-import { firstLine, isNewThisRound, isNotRechecked, isPersisting } from "@/lib/issues/rules";
-import type { CategoryStat, MapPayload, MapScreen, ProjectStats, RecheckSummary, TopScreen } from "@/lib/stats-types";
+import { PLATFORMS, SEVERITIES, type IssueStatus, type Platform, type Severity } from "@shared/constants";
+import { platformKeys } from "@/lib/issues/platforms";
+import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFields } from "@/lib/issues/rules";
+import type { CategoryStat, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
 import { getDb } from "./db";
 import { buildShots, categories, events, issues, screens, type Project } from "./db/schema";
 
@@ -23,7 +24,14 @@ export interface StatsScreen {
   displayName: string;
   stateLabel: string | null;
   categoryId: string;
-  reviewed: boolean;
+  reviewed: Record<Platform, boolean>;
+}
+
+/** One platform of an issue (status + last confirmed round there). */
+export interface StatsIssuePlatform {
+  platform: Platform;
+  status: IssueStatus;
+  lastConfirmedRound: number | null;
 }
 
 /** Non-deleted issue (any status). */
@@ -32,73 +40,98 @@ export interface StatsIssue {
   number: number;
   screenId: string;
   status: IssueStatus;
+  platforms: readonly StatsIssuePlatform[];
   severity: Severity;
   roundCreated: number;
-  lastConfirmedRound: number | null;
   elementName: string;
   body: string;
 }
 
 export interface StatsInput {
   round: number;
+  /** Platforms the numbers cover (enabled ones, or the filter's one). */
+  platforms: readonly Platform[];
   /** In project order. */
   categories: readonly StatsCategory[];
   /** Non-deleted screens in project order. */
   screens: readonly StatsScreen[];
   issues: readonly StatsIssue[];
-  /** Ids of issues with a `resolved` status event in the current round. */
-  resolvedThisRoundIds: readonly string[];
+  /** `<issueId>:<platform>` of platforms with a `resolved` status event in the current round. */
+  resolvedThisRound: readonly string[];
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { P1: 0, P2: 1, P3: 2 };
 const TOP_SCREENS = 8;
 
-export function computeStats(input: StatsInput): ProjectStats {
+/** The round view of an issue on one platform (null when it isn't on it). */
+export function viewOf(i: StatsIssue, p: Platform): RoundFields | null {
+  const e = i.platforms.find((x) => x.platform === p);
+  if (!e) return null;
+  return { status: i.status === "suggested" ? "suggested" : e.status, roundCreated: i.roundCreated, lastConfirmedRound: e.lastConfirmedRound };
+}
+
+/** True when `test` holds for the issue on any of `platforms`. */
+function onAny(i: StatsIssue, platforms: readonly Platform[], test: (v: RoundFields, p: Platform) => boolean): boolean {
+  return platforms.some((p) => {
+    const v = viewOf(i, p);
+    return v !== null && test(v, p);
+  });
+}
+
+function countsFor(input: StatsInput, platforms: readonly Platform[], resolvedNow: ReadonlySet<string>): StatCounts {
   const { round } = input;
-  const live = input.issues.filter((i) => i.status !== "suggested");
-  const resolvedThisRound = new Set(input.resolvedThisRoundIds);
+  const n = (test: (v: RoundFields, p: Platform, i: StatsIssue) => boolean) =>
+    input.issues.filter((i) => onAny(i, platforms, (v, p) => test(v, p, i))).length;
+  return {
+    open: n((v) => v.status === "open"),
+    persisting: n((v) => isPersisting(v, round)),
+    notRechecked: n((v) => isNotRechecked(v, round)),
+    newThisRound: n((v) => isNewThisRound(v, round)),
+    resolved: n((v) => v.status === "resolved"),
+    resolvedThisRound: n((v, p, i) => v.status === "resolved" && resolvedNow.has(`${i.id}:${p}`)),
+    wontFix: n((v) => v.status === "wont_fix"),
+    suggested: n((v) => v.status === "suggested"),
+  };
+}
+
+function recheckFor(input: StatsInput, p: Platform, resolvedNow: ReadonlySet<string>): RecheckSummary {
+  const { round } = input;
   const screenIndex = new Map(input.screens.map((s, i) => [s.id, i]));
-  const categoryOf = new Map(input.screens.map((s) => [s.id, s.categoryId]));
-
-  const open = live.filter((i) => i.status === "open");
-  const resolved = live.filter((i) => i.status === "resolved");
-
-  const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, open.filter((i) => i.severity === s).length])) as Record<Severity, number>;
-
-  // ---- re-check (SPEC §5): earlier-round issues that are open, or were fixed in this round ----
-  const carried = open.filter((i) => i.roundCreated < round);
-  const fixedNow = resolved.filter((i) => i.roundCreated < round && resolvedThisRound.has(i.id));
+  const views = input.issues.flatMap((i) => {
+    const v = viewOf(i, p);
+    return v ? [{ i, v }] : [];
+  });
+  const carried = views.filter(({ v }) => v.status === "open" && v.roundCreated < round);
+  const fixedNow = views.filter(({ i, v }) => v.status === "resolved" && v.roundCreated < round && resolvedNow.has(`${i.id}:${p}`));
   const pendingCount = new Map<string, number>();
-  for (const i of carried) {
-    if (isNotRechecked(i, round)) pendingCount.set(i.screenId, (pendingCount.get(i.screenId) ?? 0) + 1);
+  for (const { i, v } of carried) {
+    if (isNotRechecked(v, round)) pendingCount.set(i.screenId, (pendingCount.get(i.screenId) ?? 0) + 1);
   }
   const pending: RecheckSummary["pending"] = [...pendingCount]
     .filter(([screenId]) => screenIndex.has(screenId))
     .sort((a, b) => screenIndex.get(a[0])! - screenIndex.get(b[0])!)
     .map(([screenId, count]) => ({ key: input.screens[screenIndex.get(screenId)!]!.key, count }));
-  const persisting = carried.filter((i) => isPersisting(i, round)).length;
-  const recheck: RecheckSummary = {
-    round,
-    total: carried.length + fixedNow.length,
-    done: persisting + fixedNow.length,
-    pending,
-  };
+  const persisting = carried.filter(({ v }) => isPersisting(v, round)).length;
+  return { round, platform: p, total: carried.length + fixedNow.length, done: persisting + fixedNow.length, pending };
+}
 
-  // ---- by category ----
+export function computeStats(input: StatsInput): ProjectStats {
+  const { round, platforms } = input;
+  const resolvedNow = new Set(input.resolvedThisRound);
+  const categoryOf = new Map(input.screens.map((s) => [s.id, s.categoryId]));
+  const has = (status: IssueStatus) => (i: StatsIssue) => onAny(i, platforms, (v) => v.status === status);
+  const live = input.issues.filter((i) => i.status !== "suggested" && i.platforms.some((x) => platforms.includes(x.platform)));
+  const open = live.filter(has("open"));
+
+  const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, open.filter((i) => i.severity === s).length])) as Record<Severity, number>;
+
   const byCategory: CategoryStat[] = input.categories
     .filter((c) => input.screens.some((s) => s.categoryId === c.id))
     .map((c) => {
       const mine = live.filter((i) => categoryOf.get(i.screenId) === c.id);
-      return {
-        key: c.key,
-        name: c.name,
-        open: mine.filter((i) => i.status === "open").length,
-        resolved: mine.filter((i) => i.status === "resolved").length,
-        total: mine.length,
-      };
+      return { key: c.key, name: c.name, open: mine.filter(has("open")).length, resolved: mine.filter(has("resolved")).length, total: mine.length };
     });
 
-  // ---- top screens ----
   const openByScreen = new Map<string, number>();
   for (const i of open) openByScreen.set(i.screenId, (openByScreen.get(i.screenId) ?? 0) + 1);
   const topScreens: TopScreen[] = input.screens
@@ -107,19 +140,21 @@ export function computeStats(input: StatsInput): ProjectStats {
     .sort((a, b) => b.open - a.open) // stable: ties keep project order
     .slice(0, TOP_SCREENS);
 
+  const byPlatform: ProjectStats["byPlatform"] = {};
+  const recheck: ProjectStats["recheck"] = {};
+  const reviewed: ProjectStats["screens"]["reviewed"] = {};
+  for (const p of platforms) {
+    byPlatform[p] = countsFor(input, [p], resolvedNow);
+    recheck[p] = recheckFor(input, p, resolvedNow);
+    reviewed[p] = input.screens.filter((s) => s.reviewed[p]).length;
+  }
+
   return {
     round,
-    screens: { total: input.screens.length, reviewed: input.screens.filter((s) => s.reviewed).length },
-    counts: {
-      open: open.length,
-      persisting,
-      notRechecked: open.filter((i) => isNotRechecked(i, round)).length,
-      newThisRound: input.issues.filter((i) => isNewThisRound(i, round)).length,
-      resolved: resolved.length,
-      resolvedThisRound: resolved.filter((i) => resolvedThisRound.has(i.id)).length,
-      wontFix: live.filter((i) => i.status === "wont_fix").length,
-      suggested: input.issues.filter((i) => i.status === "suggested").length,
-    },
+    platforms: [...platforms],
+    screens: { total: input.screens.length, reviewed, complete: input.screens.filter((s) => platforms.every((p) => s.reviewed[p])).length },
+    counts: countsFor(input, platforms, resolvedNow),
+    byPlatform,
     bySeverity,
     byCategory,
     topScreens,
@@ -131,23 +166,29 @@ export function computeStats(input: StatsInput): ProjectStats {
 
 export interface MapInput {
   categories: readonly StatsCategory[];
-  screens: readonly (StatsScreen & { thumbUrl: string; thumbW: number; thumbH: number; hasBuildShot: boolean })[];
+  screens: readonly (StatsScreen & { thumbUrl: string; thumbW: number; thumbH: number; shots: Record<Platform, boolean> })[];
   issues: readonly StatsIssue[];
+  /** The platform shown in the step: open counts and lines are for it. */
+  platform: Platform;
 }
 
 const LINE_BODY_MAX = 70;
 const MAP_LINES = 3;
 
-/** One compact row per screen: counts, up to 3 open issue lines, search terms. Suggestions only count in `suggested`. */
-export function computeMap(input: MapInput): MapPayload {
+/**
+ * One compact row per screen: counts and up to 3 open issue lines on the shown platform, reviewed / build shot per
+ * platform, search terms. Suggestions only count in `suggested`.
+ */
+export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "screens"> {
+  const p = input.platform;
   const byScreen = new Map<string, StatsIssue[]>();
   for (const i of input.issues) byScreen.set(i.screenId, [...(byScreen.get(i.screenId) ?? []), i]);
   const catKey = new Map(input.categories.map((c) => [c.id, c.key]));
 
   const rows: MapScreen[] = input.screens.map((s) => {
-    const mine = byScreen.get(s.id) ?? [];
+    const mine = (byScreen.get(s.id) ?? []).filter((i) => viewOf(i, p) !== null);
     const open = mine
-      .filter((i) => i.status === "open")
+      .filter((i) => viewOf(i, p)!.status === "open")
       .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.number - b.number);
     const els = [...new Set(mine.filter((i) => i.status !== "suggested").map((i) => i.elementName))];
     return {
@@ -159,7 +200,7 @@ export function computeMap(input: MapInput): MapPayload {
       tw: s.thumbW,
       th: s.thumbH,
       reviewed: s.reviewed,
-      shot: s.hasBuildShot,
+      shot: s.shots,
       open: open.length,
       sev: open[0]?.severity ?? null,
       suggested: mine.filter((i) => i.status === "suggested").length,
@@ -210,7 +251,8 @@ export async function loadStatsRows(project: Project) {
         displayName: screens.displayName,
         stateLabel: screens.stateLabel,
         categoryId: screens.categoryId,
-        reviewedAt: screens.reviewedAt,
+        reviewedIosAt: screens.reviewedIosAt,
+        reviewedAndroidAt: screens.reviewedAndroidAt,
         thumbUrl: screens.thumbUrl,
         thumbW: screens.thumbW,
         thumbH: screens.thumbH,
@@ -224,9 +266,9 @@ export async function loadStatsRows(project: Project) {
         number: issues.number,
         screenId: issues.screenId,
         status: issues.status,
+        platformState: issues.platformState,
         severity: issues.severity,
         roundCreated: issues.roundCreated,
-        lastConfirmedRound: issues.lastConfirmedRound,
         elementName: issues.elementName,
         body: issues.body,
       })
@@ -235,12 +277,12 @@ export async function loadStatsRows(project: Project) {
       .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)))
       .orderBy(asc(issues.number)),
     db
-      .selectDistinct({ screenId: buildShots.screenId })
+      .selectDistinct({ screenId: buildShots.screenId, platform: buildShots.platform })
       .from(buildShots)
       .innerJoin(screens, eq(screens.id, buildShots.screenId))
       .where(and(eq(screens.projectId, project.id), isNull(buildShots.deletedAt))),
     db
-      .selectDistinct({ issueId: events.issueId })
+      .selectDistinct({ issueId: events.issueId, platform: sql<string>`coalesce(${events.data}->>'platform', 'ios')` })
       .from(events)
       .where(
         and(
@@ -254,26 +296,50 @@ export async function loadStatsRows(project: Project) {
 
   // Only issues that are still live (and resolved) matter; `computeStats` intersects.
   const liveIds = new Set(issueRows.map((i) => i.id));
-  const resolvedThisRoundIds = resolvedEvents.map((e) => e.issueId).filter((id): id is string => id !== null && liveIds.has(id));
-  const withShot = new Set(shotRows.map((r) => r.screenId));
-  const statsScreens = screenRows.map((s) => ({ ...s, reviewed: s.reviewedAt !== null, hasBuildShot: withShot.has(s.id) }));
-  return { categories: cats, screens: statsScreens, issues: issueRows, resolvedThisRoundIds };
+  const resolvedThisRound = resolvedEvents.filter((e) => e.issueId !== null && liveIds.has(e.issueId)).map((e) => `${e.issueId}:${e.platform}`);
+  const withShot = new Set(shotRows.map((r) => `${r.screenId}:${r.platform}`));
+  const statsScreens = screenRows.map(({ reviewedIosAt, reviewedAndroidAt, ...s }) => ({
+    ...s,
+    reviewed: { ios: reviewedIosAt !== null, android: reviewedAndroidAt !== null },
+    shots: { ios: withShot.has(`${s.id}:ios`), android: withShot.has(`${s.id}:android`) },
+  }));
+  const statsIssues: StatsIssue[] = issueRows.map(({ platformState, ...i }) => ({
+    ...i,
+    platforms: platformKeys(platformState).map((p) => ({
+      platform: p,
+      status: platformState[p]!.status,
+      lastConfirmedRound: platformState[p]!.lastConfirmedRound,
+    })),
+  }));
+  return { categories: cats, screens: statsScreens, issues: statsIssues, resolvedThisRound };
 }
 
-export async function getProjectStats(project: Project): Promise<ProjectStats> {
-  const rows = await loadStatsRows(project);
+export type StatsRows = Awaited<ReturnType<typeof loadStatsRows>>;
+
+/** Enabled platforms in UI order, or just `only` when a filter picked one of them. */
+export function statsPlatforms(project: Pick<Project, "platforms">, only?: Platform | null): Platform[] {
+  const enabled = PLATFORMS.filter((p) => project.platforms.includes(p));
+  return only && enabled.includes(only) ? [only] : enabled;
+}
+
+export function statsFromRows(project: Project, rows: StatsRows, only?: Platform | null): ProjectStats {
   return computeStats({
     round: project.currentRound,
+    platforms: statsPlatforms(project, only),
     categories: rows.categories,
     screens: rows.screens,
     issues: rows.issues,
-    resolvedThisRoundIds: rows.resolvedThisRoundIds,
+    resolvedThisRound: rows.resolvedThisRound,
   });
 }
 
-export async function getProjectMap(project: Project): Promise<MapPayload> {
+export async function getProjectStats(project: Project, only?: Platform | null): Promise<ProjectStats> {
+  return statsFromRows(project, await loadStatsRows(project), only);
+}
+
+export async function getProjectMap(project: Project, platform: Platform): Promise<MapPayload> {
   const rows = await loadStatsRows(project);
-  return computeMap({ categories: rows.categories, screens: rows.screens, issues: rows.issues });
+  return { ...computeMap({ categories: rows.categories, screens: rows.screens, issues: rows.issues, platform }), platform, platforms: statsPlatforms(project) };
 }
 
 /** Number of issues found (not deleted, not suggested): the "N issues found" of the first-pass dialog. */

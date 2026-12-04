@@ -9,15 +9,27 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { getJson } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ASPECT_WARNING } from "@/lib/step/aspect";
+import type { Platform } from "@shared/constants";
 import type { StepBuildShot } from "@/lib/step/types";
 
 /** Build pane when there is no build shot: drop, choose or paste (SPEC §6.1). `readOnly` says why you can't. */
-export function BuildDropZone({ onChoose, readOnly }: { onChoose: () => void; readOnly: false | "narrow" | "archived" }) {
+export function BuildDropZone({
+  onChoose,
+  readOnly,
+  platform = null,
+}: {
+  onChoose: () => void;
+  readOnly: false | "narrow" | "archived";
+  /** "iOS" when the project checks two platforms (the shot is for that one). */
+  platform?: string | null;
+}) {
   if (readOnly) {
     return (
       <div className="text-muted-foreground flex h-full min-h-60 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-400 bg-white/60 p-6 text-center text-sm">
         <ImagePlusIcon className="size-6" />
-        {readOnly === "archived" ? "No build shot. This project is archived." : "No build shot yet. Use a wider window to add one."}
+        {readOnly === "archived"
+          ? `No ${platform ? `${platform} ` : ""}build shot. This project is archived.`
+          : `No ${platform ? `${platform} ` : ""}build shot yet. Use a wider window to add one.`}
       </div>
     );
   }
@@ -28,7 +40,7 @@ export function BuildDropZone({ onChoose, readOnly }: { onChoose: () => void; re
     >
       <ImagePlusIcon className="text-muted-foreground size-8" />
       <div className="flex flex-col gap-1">
-        <p className="font-medium">Add a build shot</p>
+        <p className="font-medium">Add {platform ? `the ${platform} build shot` : "a build shot"}</p>
         <p className="text-muted-foreground text-sm">
           Drop a screenshot of the app here, choose a file, or paste it with <kbd className="font-sans">Ctrl/⌘ V</kbd>.
         </p>
@@ -55,15 +67,17 @@ export function UploadingNotice() {
 function HistoryList({
   slug,
   screenKey,
+  platform,
   viewingId,
   onView,
 }: {
   slug: string;
   screenKey: string;
+  platform: Platform;
   viewingId: string | null;
   onView: (shot: StepBuildShot | null) => void;
 }) {
-  const { data, error, isLoading } = useSWR(`/api/p/${slug}/s/${screenKey}/build-shots`, (url: string) =>
+  const { data, error, isLoading } = useSWR(`/api/p/${slug}/s/${screenKey}/build-shots?platform=${platform}`, (url: string) =>
     getJson<{ buildShots: StepBuildShot[] }>(url).then((r) => r.buildShots),
   );
   if (isLoading) return <p className="text-muted-foreground p-2 text-sm">Loading…</p>;
@@ -103,6 +117,7 @@ function HistoryList({
 export function BuildShotHeader({
   slug,
   screenKey,
+  platform,
   viewing,
   aspectWarning,
   onBackToCurrent,
@@ -112,6 +127,7 @@ export function BuildShotHeader({
 }: {
   slug: string;
   screenKey: string;
+  platform: Platform;
   viewing: StepBuildShot | null;
   aspectWarning: boolean;
   onBackToCurrent: () => void;
@@ -156,6 +172,7 @@ export function BuildShotHeader({
             <HistoryList
               slug={slug}
               screenKey={screenKey}
+              platform={platform}
               viewingId={viewing?.id ?? null}
               onView={(shot) => {
                 onView(shot);

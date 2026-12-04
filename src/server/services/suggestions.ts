@@ -1,6 +1,8 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUGGESTIONS_FORMAT, parseSuggestions, type Suggestion } from "@shared/suggestions-schema";
+import { PLATFORM_LABEL, type Platform } from "@shared/constants";
+import { stateFor } from "@/lib/issues/platforms";
 import { geometryProblem } from "@/lib/issues/schemas";
 import type { IssueDto } from "@/lib/issues/types";
 import { getDb } from "../db";
@@ -30,12 +32,30 @@ export interface SuggestionPreviewRow {
   elementName: string | null;
   body: string | null;
   severity: Suggestion["severity"] | null;
+  platforms: Platform[] | null;
 }
 
 interface PlannedSuggestion {
   suggestion: Suggestion;
   screenId: string;
   buildShotId: string | null;
+  platforms: Platform[];
+}
+
+/** SPEC §9: the platforms a suggestion goes on, or an error message. */
+export function suggestionPlatforms(
+  enabled: readonly Platform[],
+  wanted: Suggestion["platform"],
+  target: Suggestion["target"],
+): Platform[] | string {
+  if (wanted === "both") {
+    if (target === "build") return "A build suggestion sits on one platform's build shot: use \"ios\" or \"android\".";
+    return [...enabled];
+  }
+  if (wanted) return enabled.includes(wanted) ? [wanted] : `This project doesn't check ${PLATFORM_LABEL[wanted]}.`;
+  if (enabled.length === 1) return [enabled[0]];
+  if (target === "design") return [...enabled];
+  return "Say which platform's build shot: add \"platform\": \"ios\" or \"android\".";
 }
 
 export interface SuggestionPlan {
@@ -73,16 +93,23 @@ export async function planSuggestions(project: Project, input: unknown): Promise
       elementName: s?.elementName ?? null,
       body: s?.body ?? null,
       severity: s?.severity ?? null,
+      platforms: null,
     };
     if (!s) return base;
     const screen = screenByKey.get(s.screenKey);
     if (!screen) return { ...base, error: `Screen ${s.screenKey} isn't in this project.` };
     const named = { ...base, screenName: screen.displayName };
-    if (s.target === "build" && !screen.buildShot) return { ...named, error: `${screen.displayName} has no build shot yet, so a build suggestion can't be placed.` };
+    const platforms = suggestionPlatforms(project.platforms, s.platform, s.target);
+    if (typeof platforms === "string") return { ...named, error: platforms };
+    const withPlatforms = { ...named, platforms };
+    const shot = s.target === "build" ? screen.buildShots[platforms[0]] : null;
+    if (s.target === "build" && !shot) {
+      return { ...withPlatforms, error: `${screen.displayName} has no ${PLATFORM_LABEL[platforms[0]]} build shot yet, so a build suggestion can't be placed.` };
+    }
     const problem = geometryProblem(s.shape, { x: s.x, y: s.y, w: s.shape === "box" ? s.w : null, h: s.shape === "box" ? s.h : null });
-    if (problem) return { ...named, error: problem };
-    planned.push({ suggestion: s, screenId: screen.id, buildShotId: s.target === "build" ? screen.buildShot!.id : null });
-    return { ...named, ok: true, error: null };
+    if (problem) return { ...withPlatforms, error: problem };
+    planned.push({ suggestion: s, screenId: screen.id, buildShotId: shot?.id ?? null, platforms });
+    return { ...withPlatforms, ok: true, error: null };
   });
   return { rows, planned };
 }
@@ -108,6 +135,7 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
       element_name: p.suggestion.elementName,
       body: p.suggestion.body,
       severity: p.suggestion.severity,
+      platform_state: stateFor(p.platforms, "suggested"),
     })),
   );
   const n = planned.length;
@@ -119,14 +147,14 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, source, round_created, author_name)
+       element_name, body, severity, status, platform_state, source, round_created, author_name)
     select
       ${project.id}::text, e.item->>'screen_id', (bump.base + e.ord)::int,
       (e.item->>'target')::issue_target, e.item->>'build_shot_id', (e.item->>'shape')::issue_shape,
       (e.item->>'x')::double precision, (e.item->>'y')::double precision,
       (e.item->>'w')::double precision, (e.item->>'h')::double precision,
       e.item->>'element_name', e.item->>'body', (e.item->>'severity')::severity,
-      'suggested'::issue_status, 'claude'::issue_source, ${project.currentRound}::int, ${SUGGESTION_AUTHOR}::text
+      'suggested'::issue_status, e.item->'platform_state', 'claude'::issue_source, ${project.currentRound}::int, ${SUGGESTION_AUTHOR}::text
     from bump, jsonb_array_elements(${payload}::jsonb) with ordinality as e(item, ord)
     returning id, number, screen_id`);
   if (result.rows.length !== n) throw new ApiError("internal", "Couldn't save the suggestions. Try again.");
@@ -164,6 +192,12 @@ async function requireScreenId(project: Project, screenKey: string): Promise<str
 
 export type BulkDecision = "accept" | "reject";
 
+/** Sets every platform's status in `platform_state` (bulk suggestion decisions skip `version`). */
+function allStatuses(status: "open" | "suggested") {
+  return sql<PlatformStateJson>`(select coalesce(jsonb_object_agg(x.key, x.value || jsonb_build_object('status', ${status}::text)), '{}'::jsonb) from jsonb_each(${issues.platformState}) as x)`;
+}
+type PlatformStateJson = typeof issues.$inferSelect.platformState;
+
 /**
  * "Accept all" / "Reject all" on one screen (team, SPEC §2): every suggested issue of the screen
  * becomes open, or is soft-deleted (= rejected, SPEC §5). One event per issue. Returns the numbers.
@@ -179,7 +213,11 @@ export async function decideSuggestionsOnScreen(
   const where = and(eq(issues.projectId, project.id), eq(issues.screenId, screenId), eq(issues.status, "suggested"), isNull(issues.deletedAt));
   const rows = await db
     .update(issues)
-    .set(decision === "accept" ? { status: "open", version: sql`${issues.version} + 1` } : { deletedAt: new Date(), version: sql`${issues.version} + 1` })
+    .set(
+      decision === "accept"
+        ? { status: "open", platformState: allStatuses("open"), version: sql`${issues.version} + 1` }
+        : { deletedAt: new Date(), version: sql`${issues.version} + 1` },
+    )
     .where(where)
     .returning({ id: issues.id, number: issues.number });
   if (rows.length > 0) {
@@ -216,7 +254,7 @@ export async function undoSuggestionsOnScreen(
     decision === "accept"
       ? await db
           .update(issues)
-          .set({ status: "suggested", version: sql`${issues.version} + 1` })
+          .set({ status: "suggested", platformState: allStatuses("suggested"), version: sql`${issues.version} + 1` })
           .where(and(base, eq(issues.status, "open"), isNull(issues.deletedAt)))
           .returning({ id: issues.id, number: issues.number })
       : await db

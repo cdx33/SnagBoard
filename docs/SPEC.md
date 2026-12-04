@@ -22,12 +22,14 @@ ask the user — do not guess on data, rules or permissions.
 | **Category** | A group of screens (e.g. "pdp (product display page)"). Comes from the Figma layout; can be renamed at import. |
 | **Screen** | One design frame. Shown as one **step**. Identified by its `key` (Figma node id with `:` → `-`, e.g. `101-530`). |
 | **Variant pair** | Two screens that are the same screen in two forms: **phone** (viewport height, e.g. 932) and **full** (unclipped, long). |
-| **Build shot** | A screenshot of the real app for a screen, uploaded by a reviewer. A screen can have several over time; the latest is current. |
-| **Issue** | A comment pinned to a point or box on the design or on a build shot, with an element name, description and severity. "Comment" in the UI means an issue. |
+| **Platform** | `ios` or `android` (UI: "iOS", "Android"). A project checks one or both (project setting `platforms`, default both). |
+| **Build shot** | A screenshot of the real app for a screen **on one platform**, uploaded by a reviewer. Each screen has its own history per platform; the latest per platform is current. |
+| **Issue** | A comment pinned to a point or box on the design or on a build shot, with an element name, description, severity, the platforms it affects (one or both, each with its own status) and an optional assignee. "Comment" in the UI means an issue. |
 | **Reply** | A follow-up message in an issue's thread. |
-| **First pass** | Walking through every screen once and marking each **Reviewed**. Unlocks the Dashboard. |
+| **First pass** | Walking through every screen once **on every enabled platform** and marking each **Reviewed**. Unlocks the Dashboard. |
 | **Round** | One check of one app build. Round 1 starts at import. A new round starts when a new build is ready to re-check. |
 | **Specs** | Intended fonts and colours of a screen, from the package annotations. |
+| **Send** | Handing a set of issues to a person or tool with the **Send to…** dialog: a task template (`prompts/send/*.md`) plus the issue data. |
 
 ## 2. Users and permissions
 
@@ -35,8 +37,8 @@ There are no accounts. Two levels:
 
 | Level | How | Can do |
 |---|---|---|
-| **Link holder** | Has the project URL. Enters a display name once (stored in `localStorage` + cookie `snag_name`). | View everything; create/edit/move/resolve issues; reply; upload build shots; mark screens reviewed; start re-check of issues; paste suggestions; download exports. |
-| **Team (unlocked)** | Entered `TEAM_PASSCODE` once on this browser (signed httpOnly cookie `snag_team`, 30 days). | Everything above, plus: list all projects on `/`, import packages, rename/archive/delete projects, delete screens, start a new round, finish first pass early, accept/reject Claude suggestions in bulk, paste Jira keys, use the write API with header `x-snag-passcode`. |
+| **Link holder** | Has the project URL. Enters a display name once (stored in `localStorage` + cookie `snag_name`). | View everything; create/edit/move/resolve issues; reply; upload build shots; mark screens reviewed; start re-check of issues; paste suggestions; download exports; set assignees; use Send to…. |
+| **Team (unlocked)** | Entered `TEAM_PASSCODE` once on this browser (signed httpOnly cookie `snag_team`, 30 days). | Everything above, plus: list all projects on `/`, import packages, rename/archive/delete projects, change a project's platforms, delete screens, start a new round, finish first pass early, accept/reject Claude suggestions in bulk, paste Jira keys, use the write API with header `x-snag-passcode`. |
 
 Rules:
 - Names are trust-based (not verified). Show them, never use them for permission.
@@ -64,13 +66,13 @@ Validate env at startup with zod and show a clear error page listing what is mis
 
 All ids are text. Timestamps `timestamptz` default now. Every mutable row has `updatedAt` and `version int` (optimistic concurrency).
 
-- **projects**: `id` (uuid), `slug` (unique, 12), `name`, `figmaFileKey`, `figmaFileName`, `figmaRootNodeId`, `figmaUrl`, `packageVersion`, `device` (jsonb `{width, viewportHeight}`), `status` (`importing` | `ready` | `archived`), `currentRound` (int, default 1), `firstPassCompletedAt` (nullable), `createdBy`, timestamps, `version`, `deletedAt`.
+- **projects**: `id` (uuid), `slug` (unique, 12), `name`, `figmaFileKey`, `figmaFileName`, `figmaRootNodeId`, `figmaUrl`, `packageVersion`, `device` (jsonb `{width, viewportHeight}`), `status` (`importing` | `ready` | `archived`), `currentRound` (int, default 1), `platforms` (`platform[]`, ≥ 1, default `{ios,android}`), `firstPassCompletedAt` (nullable), `createdBy`, timestamps, `version`, `deletedAt`.
 - **categories**: `id`, `projectId`, `key`, `name`, `position`.
-- **screens**: `id`, `projectId`, `categoryId`, `key` (unique per project), `figmaNodeId`, `figmaName`, `displayName`, `stateLabel` (nullable), `position` (global order), `frameW`, `frameH`, `imageUrl`, `imageW`, `imageH`, `imageScale`, `thumbUrl`, `thumbW`, `thumbH`, `annotationsUrl`, `variantGroupKey` (nullable), `variantKind` (`phone` | `full` | null), `reviewedAt`, `reviewedBy` (nullable), timestamps, `version`, `deletedAt`.
-- **build_shots**: `id`, `screenId`, `round`, `url`, `width`, `height`, `uploadedBy`, `createdAt`, `deletedAt`. Current build shot = latest non-deleted.
-- **issues**: `id`, `projectId`, `screenId`, `number` (sequential per project, shown as `#12`, never reused), `target` (`design` | `build`), `buildShotId` (when target=build), `shape` (`pin` | `box`), `x`, `y`, `w`, `h` (floats 0..1, relative to the target image; `w`,`h` null for pins), `elementName`, `body`, `severity` (`P1` | `P2` | `P3`, default `P2`), `status` (`suggested` | `open` | `resolved` | `wont_fix`), `source` (`human` | `claude`), `roundCreated`, `lastConfirmedRound` (nullable), `jiraKey` (nullable), `authorName`, `resolvedAt`, `resolvedBy`, timestamps, `version`, `deletedAt`.
+- **screens**: `id`, `projectId`, `categoryId`, `key` (unique per project), `figmaNodeId`, `figmaName`, `displayName`, `stateLabel` (nullable), `position` (global order), `frameW`, `frameH`, `imageUrl`, `imageW`, `imageH`, `imageScale`, `thumbUrl`, `thumbW`, `thumbH`, `annotationsUrl`, `variantGroupKey` (nullable), `variantKind` (`phone` | `full` | null), per platform `reviewedIosAt`/`reviewedIosBy` and `reviewedAndroidAt`/`reviewedAndroidBy` (nullable), timestamps, `version`, `deletedAt`.
+- **build_shots**: `id`, `screenId`, `platform`, `round`, `url`, `width`, `height`, `uploadedBy`, `createdAt`, `deletedAt`. Current build shot = latest non-deleted **per (screen, platform)**.
+- **issues**: `id`, `projectId`, `screenId`, `number` (sequential per project, shown as `#12`, never reused), `target` (`design` | `build`), `buildShotId` (when target=build), `shape` (`pin` | `box`), `x`, `y`, `w`, `h` (floats 0..1, relative to the target image; `w`,`h` null for pins), `elementName`, `body`, `severity` (`P1` | `P2` | `P3`, default `P2`), `status` (`suggested` | `open` | `resolved` | `wont_fix`; overall, derived — see §5), `platformState` (jsonb, one entry per platform the issue is on: `{status, resolvedAt, resolvedBy, lastConfirmedRound, place?}`; `place` = `{buildShotId, x, y, w, h}` when the pin was moved on that platform's build shot), `source` (`human` | `claude`), `roundCreated`, `jiraKey` (nullable), `assignee` (nullable, 2–40 chars, free text), `lastSentAt`, `lastSentTo` (nullable, template id), `authorName`, timestamps, `version`, `deletedAt`. `x, y, w, h, buildShotId` are the position where the issue was created (on the design, or on the creating platform's build shot).
 - **replies**: `id`, `issueId`, `authorName`, `body`, `createdAt`, `deletedAt`.
-- **events** (audit + undo + dashboard): `id`, `projectId`, `issueId` (nullable), `screenId` (nullable), `type` (`issue_created` | `issue_edited` | `issue_moved` | `status_changed` | `issue_deleted` | `issue_restored` | `reply_added` | `screen_reviewed` | `screen_unreviewed` | `build_shot_added` | `round_started` | `first_pass_completed` | `suggestions_imported` | `jira_keys_set`), `by`, `data` (jsonb, e.g. `{from, to}`), `createdAt`.
+- **events** (audit + undo + dashboard): `id`, `projectId`, `issueId` (nullable), `screenId` (nullable), `type` (`issue_created` | `issue_edited` | `issue_moved` | `status_changed` | `issue_deleted` | `issue_restored` | `reply_added` | `screen_reviewed` | `screen_unreviewed` | `build_shot_added` | `round_started` | `first_pass_completed` | `suggestions_imported` | `jira_keys_set` | `issues_sent`), `by`, `data` (jsonb, e.g. `{from, to}`; platform-specific events carry `data.platform`), `createdAt`.
 - **auth_attempts**: `ip`, `createdAt`, `ok` (bool).
 - **inbox_packages** (packages waiting to import, SPEC §10): `packageId` (pk), `name`, `fileName`, `createdAt` (package build time), `screens`, `size`, `figmaUrl`, `url` (public zip URL), `publishedAt`.
 
@@ -82,10 +84,12 @@ Annotations are **not** stored in the DB: they are JSON files in storage (`annot
 
 - New human issue → `open`. New issue from Claude (pasted or via API with `source: "claude"`) → `suggested`.
 - `suggested` issues are shown dashed and purple, are **excluded from all counts and exports** except the "Suggested" counter, and must be **Accepted** (→ `open`) or **Rejected** (→ soft-deleted) by a person.
+- **Per platform**: each platform of an issue has its own status (`suggested` | `open` | `resolved` | `wont_fix`) and the transitions below apply per platform. **Overall status** = `suggested` if suggested, else `open` if any platform is open, else `resolved` if any is resolved, else `wont_fix`. Accept/Reject act on the whole issue.
+- A new issue is on the platform that was shown when it was created. **Also on <other platform>** adds that platform with status `open`; **Remove from <platform>** is allowed while another platform remains (Undo toast).
 - Allowed transitions: `suggested→open`, `open→resolved`, `open→wont_fix`, `resolved→open` (reopen), `wont_fix→open`. Anything else is rejected by the API with 409.
 - **Round**: `project.currentRound` starts at 1. "Start new round" (team only, confirm dialog) increments it and logs `round_started`.
-- **Re-check** (any link holder) in the current round: for each open issue with `roundCreated < currentRound`, the reviewer picks **Still there** (sets `lastConfirmedRound = currentRound`) or **Fixed** (→ `resolved`).
-- Dashboard numbers (all exclude soft-deleted and `suggested`):
+- **Re-check** (any link holder) in the current round, per platform: for each issue open on that platform with `roundCreated < currentRound`, the reviewer picks **Still there** (sets that platform's `lastConfirmedRound = currentRound`) or **Fixed** (that platform → `resolved`). There is one round counter for both platforms.
+- Dashboard numbers (all exclude soft-deleted and `suggested`). Each number exists per platform (using that platform's status and `lastConfirmedRound`); the project-wide number counts an issue once if it matches on any enabled platform:
   - **Open** = status `open`.
   - **Persisting** = open AND `roundCreated < currentRound` AND `lastConfirmedRound = currentRound`.
   - **Not re-checked yet** = open AND `roundCreated < currentRound` AND (`lastConfirmedRound` is null or `< currentRound`).
@@ -93,7 +97,8 @@ Annotations are **not** stored in the DB: they are JSON files in storage (`annot
   - **Resolved** = status `resolved` (total, and "this round" = `resolved` event in this round).
   - **Won't fix** = status `wont_fix`.
   - **Suggested** = status `suggested`.
-- **First pass**: complete when every non-deleted screen has `reviewedAt`, OR a team user clicks "Finish first pass now". Sets `firstPassCompletedAt` once (never unset automatically).
+- **First pass**: complete when every non-deleted screen is reviewed on every enabled platform, OR a team user clicks "Finish first pass now". Sets `firstPassCompletedAt` once (never unset automatically).
+- **Platforms setting** (team): at least one. Turning one off hides its toggle, progress and splits; its build shots, reviews and issue states are kept and return when it is turned on again. It can complete the first pass, never undo it.
 
 ## 6. Screens and navigation
 
@@ -101,14 +106,14 @@ Routes:
 - `/` — team: project list + "New project". Others: short page "Ask your team for a project link" + unlock form.
 - `/import` — import wizard (team only).
 - `/p/[slug]` — project entry (decides where to open, see below).
-- `/p/[slug]/s/[screenKey]` — a step. Query `?issue=12` opens and centres that issue.
+- `/p/[slug]/s/[screenKey]` — a step. Query `?issue=12` opens and centres that issue; `?platform=android` picks the platform.
 - `/p/[slug]/dashboard` — dashboard.
 - `/p/[slug]/brief.md` — read-only Markdown brief for AI (see §9).
 
 **Where a project opens** (`/p/[slug]`):
 1. If `localStorage["snag:last:<slug>"]` has a screen key that still exists → open it, with a small toast "Resumed where you left off · Go to start".
 2. Else if the first pass is complete → Dashboard.
-3. Else → first screen (by position) without `reviewedAt`, or the first screen.
+3. Else → first screen (by position) not reviewed on every enabled platform, or the first screen.
 
 The URL always reflects the current screen and open issue, so a copied link shows the other person exactly that. Pages render on the server with real data — never a blank screen or a spinner-only first paint. Unknown slug / deleted project → clear "Project not found" page.
 
@@ -128,8 +133,9 @@ The URL always reflects the current screen and open issue, so a copied link show
 - **Build drop zone** (when no build shot): drag & drop, click to choose, or paste (Cmd/Ctrl+V anywhere on the step). Accept PNG/JPG/WebP up to 15 MB. Warn (don't block) if the shot's aspect ratio differs from the design's by more than 15 % ("Looks like a different screen size or a cropped screenshot"). "Replace build shot" keeps the old one in history; issues on the old shot show "On an older build shot" with a link to view it.
 - **Specs legend** (left margin): fonts (family, weight/style, size/line height, letter spacing, name if known, use count) and colours (swatch, hex, name if known, use count). Click a row → highlight matching elements on the design. Copy buttons on hex values.
 - **Specs overlay** toggle (`S`): thin outlines on text elements of the design; hover shows `Gotham Medium · 14/14 · ls 1 · #3D3935 (Charcoal)`.
-- **Side panel**, tab **Issues**: this screen's issues, newest first, filter by status; each row: `#number`, severity chip, element name, first line, author, status. Click → focuses the pin. Tab **Specs**: same content as the legend, larger.
-- **Reviewed**: button in top bar + `R`. "Mark reviewed & next" is the primary action at the end of a step. Reviewed screens show a check in the map.
+- **Side panel**, tab **Issues**: this screen's issues on the shown platform (incl. issues on both), with counts per platform, newest first, filter by status; each row: `#number`, severity chip, element name, first line, author, status. Click → focuses the pin. Tab **Specs**: same content as the legend, larger.
+- **Platform toggle**: segmented `[iOS | Android]` in the Build pane header (also over the overlay and in the narrow layout), key `P`, remembered per project (`snag:prefs:<slug>`); `?platform=` wins. Hidden when the project has one platform. The build image, history, drop zone, Reviewed, issues on the canvas, side-panel counts and re-check follow it. The URL keeps `?platform=` so a copied link shows the same platform.
+- **Reviewed**: per screen per platform. Button in top bar ("Reviewed on iOS") + `R` mark the shown platform; the button also shows the other platform's state. "Mark reviewed & next" is the primary action at the end of a step; it and "next unreviewed" use the shown platform. Reviewed screens show a check per platform in the map.
 - Prefetch the next screen's image.
 
 ### 6.2 Issues (comments) — interaction rules
@@ -147,7 +153,9 @@ Tools in a small floating toolbar: **Comment** (`C`, default) and **Hand** (`H`)
 - **Move**: drag a pin or box (4 px threshold before a drag starts, so clicks don't move things). Boxes resize from corner handles. Positions save on drop (`issue_moved` event) with an Undo toast.
 - **Thread** (click a pin): element, body, severity, status, author, time, replies, reply box. Actions: Edit (author name match is *not* required — trust-based), change severity, Resolve / Won't fix / Reopen, Delete (soft, Undo toast), Copy link (`/p/slug/s/key?issue=12`).
 - **Concurrency**: every write sends `version`. On mismatch the API returns 409 with the latest row; the UI shows "Someone else changed this — updated to the latest" and keeps the user's unsaved text in the box.
-- Show/hide filters on canvas: All · Open only · Mine. Resolved pins hidden by default in Open-only.
+- **Platforms**: the canvas shows issues on the shown platform (incl. issues on both). Pins of an issue on both platforms sit at the same relative position on each platform's build shot and can be dragged per platform (the drag only moves it on the shown platform). Design pins are shared.
+- Thread also shows: platform chips with each status ("iOS · Open", "Android · Resolved"); Resolve / Won't fix / Reopen act on the shown platform; "Also on Android" / "Remove from Android"; **Assignee** (free text, suggestions = names used in the project); "Send to…"; the last send ("Sent to create-jira · 2 h ago").
+- Show/hide filters on canvas: All · Open only · Mine. **Mine** = assigned to me, or created by me when unassigned. Resolved pins hidden by default in Open-only.
 
 ## 7. Map (modal)
 
@@ -157,33 +165,44 @@ Open with the **Map** button or `M`; close with Esc or click outside. Purpose: s
 - Each card: thumbnail, display name, state label, badges: open issues count (coloured by highest open severity), ✓ reviewed, camera icon if a build shot exists, "suggested" count if any. Under the thumbnail: up to 3 lines `#12 Price — wrong colour`, then "+4 more".
 - Current screen highlighted. Click card → go to the screen (closes the map). Click an issue line → go to the screen with that issue open.
 - Top of the map: search box (focus on open; type to filter by name/state/element; Enter jumps to the first match), filters: All · Not reviewed · With open issues · With build shot · Missing build shot. Thumbnail size slider (S/M/L), remembered in localStorage.
+- Follows the shown platform: ✓ reviewed and camera badges per platform (both shown); filters Not reviewed / With build shot / Missing build shot / With open issues use the shown platform.
 - Must stay fast with 150 screens (lazy-load thumbnails).
 
 ## 8. Dashboard
 
-- Before the first pass is complete: shows a progress card "First pass: 34 / 98 screens reviewed" with a button "Continue reviewing" and (team only) "Finish first pass now". Other sections are visible but greyed with the text "Unlocks after the first pass".
+- Before the first pass is complete: shows a progress card with one bar per enabled platform ("iOS 34 / 98 · Android 12 / 98") with a button "Continue reviewing" and (team only) "Finish first pass now". Other sections are visible but greyed with the text "Unlocks after the first pass".
 - After: the project opens on the dashboard (unless resuming). Contents:
-  1. Number tiles: Open · Persisting · Not re-checked yet · New this round · Resolved · Won't fix · Suggested (each tile links to a filtered issue list).
-  2. Round card: "Round 2 · re-checked 23 / 40 open issues" + **Start re-check** (enters re-check mode) + (team) **Start new round**.
+  1. Number tiles: Open · Persisting · Not re-checked yet · New this round · Resolved · Won't fix · Suggested (each tile links to a filtered issue list). Each shows the project number and its iOS / Android split (each part links to the list filtered by that platform).
+  2. Round card: "Round 2" with one re-check line + **Start re-check** per platform ("iOS · re-checked 23 / 40 open issues"; enters re-check mode on that platform) + (team) **Start new round**.
   3. By severity (P1/P2/P3 open) and By category table (open / resolved / total).
   4. "Screens with most open issues" (top 8, click to jump).
-  5. Issue list with filters (status, severity, category, round, source, has Jira key) and search; rows link to the issue.
-  6. Outputs: buttons for each export (§9) + "Paste Claude suggestions" + (team) "Paste Jira keys".
-- **Re-check mode**: walks only screens that have open issues from earlier rounds; the side panel shows each such issue with big **Still there** / **Fixed** buttons; progress shown in the top bar; exit any time.
+  5. Issue list with filters (platform, status, severity, category, round, source, has Jira key, assignee / Mine) and search; rows show platform chips + assignee, link to the issue, and can be selected (checkboxes) for Send to….
+  6. Outputs: **Send to…**, buttons for each export (§9) + "Paste Claude suggestions" + (team) "Paste Jira keys" + (team) **Platforms**.
+- **Re-check mode** (per platform): walks only screens that have issues open on that platform from earlier rounds; the side panel shows each such issue with big **Still there** / **Fixed** buttons; progress shown in the top bar; exit any time.
 
 ## 9. Outputs (no AI needed; designed to be used by AI too)
 
-All exports default to `status=open` and accept filters `status, severity, category, round, source, hasJira`. Each is a plain GET that works from a browser link.
+All exports default to `status=open` and accept filters `platform, status, severity, category, round, source, hasJira, assignee, numbers` (with `platform`, `status` matches that platform's status). Every issue lists its platforms with their status. Each is a plain GET that works from a browser link.
 
-- `GET /api/p/[slug]/export.md` — Markdown snag report for humans and for Cursor/Claude to create Jira tickets. Format in `PACKAGE-FORMAT.md` → "Snag report format". Stable ordering: category order, screen position, issue number.
-- `GET /api/p/[slug]/export.csv` — Jira CSV import (columns: Summary, Description, Priority, Labels, Snag ID, Screen, Figma link, Snag link, Image link). Priority mapping P1→High, P2→Medium, P3→Low. UTF-8 with BOM.
-- `GET /api/p/[slug]/export.json` — full machine-readable dump (schema version `snag-export@1`): project, categories, screens (with image/thumb/annotations URLs, current build shot), issues with replies, counts.
-- `GET /api/p/[slug]/issues/[number]/crop.png` — image of the issue area: target image cropped to the box (or 600×600 design px around a pin) with the pin/box drawn, plus 40 px padding. Used as Jira attachment link.
-- `GET /api/p/[slug]/s/[screenKey]/compare.png?tile=N` — design and current build shot side by side at 600 px width each, sliced into tiles of max 1600 px height (tile 1..n; response header `X-Tile-Count`). For AI visual review.
-- `GET /p/[slug]/brief.md` — short Markdown brief: project facts, counts, how to read the data, list of screens with their URLs (step, image, compare tiles, annotations) and open issues. Data only — no instructions to AI inside.
-- **Paste Claude suggestions** dialog: accepts the JSON format in `PACKAGE-FORMAT.md` → "Suggestions format". Validates, shows a preview table (screen, element, severity, text, position), then creates them as `suggested` issues. Unknown screen keys are listed as errors and skipped, never guessed.
+- `GET /api/p/[slug]/export.md` — Markdown snag report for humans and for Cursor/Claude to create Jira tickets. Format `snag-report@2` in `PACKAGE-FORMAT.md` → "Snag report format" (adds Platforms and Assignee lines). Stable ordering: category order, screen position, issue number.
+- `GET /api/p/[slug]/export.csv` — Jira CSV import (columns: Summary, Description, Priority, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link, Snag link, Image link; the three Labels columns hold `snag-<slug>-<n>`, `ios`, `android` — empty when the issue is not on it — which Jira imports as labels). Priority mapping P1→High, P2→Medium, P3→Low. UTF-8 with BOM.
+- `GET /api/p/[slug]/export.json` — full machine-readable dump (schema version `snag-export@2`): project (incl. `platforms`), categories, screens (with image/thumb/annotations URLs, current build shot and reviewed per platform), issues with replies, `platforms[]` (status, resolved, last confirmed), `assignee`, `lastSentAt`, `lastSentTo`, counts (incl. per platform).
+- `GET /api/p/[slug]/issues/[number]/crop.png` — image of the issue area: target image cropped to the box (or 600×600 design px around a pin) with the pin/box drawn, plus 40 px padding. Used as Jira attachment link. `?platform=` picks that platform's position and build shot.
+- `GET /api/p/[slug]/s/[screenKey]/compare.png?tile=N` — design and current build shot side by side at 600 px width each, sliced into tiles of max 1600 px height (tile 1..n; response header `X-Tile-Count`; `?platform=` picks that platform's current shot). For AI visual review.
+- `GET /p/[slug]/brief.md` — short Markdown brief: project facts, counts, how to read the data, list of screens with their URLs (step, image, build shots and compare tiles per platform, annotations) and open issues. Data only — no instructions to AI inside.
+- **Paste Claude suggestions** dialog: accepts the JSON format in `PACKAGE-FORMAT.md` → "Suggestions format". Validates, shows a preview table (screen, element, severity, text, position), then creates them as `suggested` issues. Unknown screen keys are listed as errors and skipped, never guessed. Optional `platform` (`ios` | `android` | `both`): default = the project's only platform, else `both` for design targets; a build target on a two-platform project must name one.
 - **Paste Jira keys** dialog (team): lines like `#12 ABC-123` or JSON `{"12":"ABC-123"}`. Preview, then sets `jiraKey`. Issues with a Jira key show it as a chip linking to `JIRA_BASE_URL/browse/KEY` if `NEXT_PUBLIC_JIRA_BASE_URL` is set.
 - **Write API** (for Claude Code / scripts, header `x-snag-passcode`): `POST /api/p/[slug]/suggestions` (same JSON as the paste dialog), `PATCH /api/p/[slug]/issues/[number]` (`jiraKey`, `status`, `severity`; `version` required except when the body only sets `jiraKey`). Documented in `docs/API.md` (written during build).
+
+### 9.1 Send to…
+
+One dialog, opened from the dashboard (scope = current filters), the issue-list selection, or one issue's thread.
+- **Template** = a file in `prompts/send/*.md` (front matter: title, description, data, track, onlyNew; body = instructions): `create-jira`, `fix-in-cursor`, `dev-handoff`, `duplicates`, `standup-summary`, `client-summary`.
+- **Only new or changed since last send** (default on for create-jira): skips an issue whose `lastSentTo` is this template and that has no edit, move, status change or reply since `lastSentAt`.
+- **Output**: **Copy** (template + data as one text), **Copy link** (the filtered export URL; `numbers=` when the scope is a selection or only-new is on), **Download** (md = the same text as Copy; csv / json = the data only).
+- Handoff templates (create-jira, fix-in-cursor, dev-handoff) record `lastSentAt` + `lastSentTo` on the sent issues and log `issues_sent`; summaries (duplicates, standup-summary, client-summary) record nothing. Recording a send is not an edit (no `version` bump). Suggested issues are never sent.
+- `fix-in-cursor` data = one developer task per issue: screen, platform, element, description, expected specs from the annotations, Figma frame link, crop image URL, issue link.
+- Instructions live only in templates; exports and brief stay data-only.
 
 ## 10. Import (wizard, team only)
 
@@ -192,7 +211,7 @@ All exports default to `status=open` and accept filters `status, severity, categ
    database, never from listing the bucket), listed newest first with name, date, size, screen count; `/import?inbox=<packageId>`
    preselects one) or drop/choose a `.snagpkg.zip` file. Inbox zips are downloaded by the browser from their public storage URL.
    After a successful import the inbox entry and its zip are deleted; the list also has a Delete button per package. Parsed in the browser (JSZip). Validate `manifest.json` with the shared zod schema; check every referenced file exists and image sizes match the manifest. Errors are shown as a readable list; nothing is uploaded until the package is valid.
-2. **Summary**: project name (prefilled `<figmaFileName> — <rootNodeName>`), Figma link, counts per category, package warnings.
+2. **Summary**: project name (prefilled `<figmaFileName> — <rootNodeName>`), platforms (iOS + Android, both on), Figma link, counts per category, package warnings.
 3. **Phone vs full length — step 1 of 2** (only if `variantGroups` is not empty): "We found N screens that exist twice: as a phone view and as a full-length view." Choice: **Full length only (recommended — no double work)** · **Phone view only** · **Both**.
 4. **Phone vs full length — step 2 of 2**: grid of the pairs (both thumbnails side by side, similarity %, names). Each pair has a segmented control `Full | Phone | Both | Not the same screen` preset from step 1. "Not the same screen" keeps both as separate normal screens. Also lists **identical duplicates** (`duplicateGroups`) with "keep first" preselected.
 5. **Screens**: categories as collapsible lists with checkboxes per screen (all on), category rename, category reorder (up/down). Counter "Importing 84 screens".

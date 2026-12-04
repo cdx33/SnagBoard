@@ -78,6 +78,7 @@ export async function createImportProject(body: CreateProjectBody, createdBy: st
           packageId: body.packageId,
           importPlan: plan,
           device: body.device,
+          platforms: body.platforms,
           status: "importing",
           createdBy,
         }),

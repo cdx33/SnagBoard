@@ -17,11 +17,13 @@ import {
   ISSUE_SOURCES,
   ISSUE_STATUSES,
   ISSUE_TARGETS,
+  PLATFORMS,
   PROJECT_STATUSES,
   SEVERITIES,
   VARIANT_KINDS,
 } from "@shared/constants";
 import type { ImportPlan } from "@/lib/import/schemas";
+import type { PlatformState } from "@/lib/issues/platforms";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -33,6 +35,7 @@ export const severityEnum = pgEnum("severity", SEVERITIES);
 export const issueStatusEnum = pgEnum("issue_status", ISSUE_STATUSES);
 export const issueSourceEnum = pgEnum("issue_source", ISSUE_SOURCES);
 export const eventTypeEnum = pgEnum("event_type", EVENT_TYPES);
+export const platformEnum = pgEnum("platform", PLATFORMS);
 
 const id = () => text().primaryKey().default(sql`gen_random_uuid()::text`);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -64,6 +67,11 @@ export const projects = pgTable(
     device: jsonb().$type<Device>().notNull(),
     status: projectStatusEnum().notNull().default("importing"),
     currentRound: integer().notNull().default(1),
+    /** SPEC §4/§5: platforms this project checks (≥ 1). B09. */
+    platforms: platformEnum()
+      .array()
+      .notNull()
+      .default(sql`'{ios,android}'::platform[]`),
     /** Not in SPEC §4: last issue number handed out. Bumped in the same statement that inserts an issue (B05). */
     lastIssueNumber: integer().notNull().default(0),
     firstPassCompletedAt: timestamp({ withTimezone: true }),
@@ -122,8 +130,14 @@ export const screens = pgTable(
     annotationsUrl: text(),
     variantGroupKey: text(),
     variantKind: variantKindEnum(),
+    /** @deprecated B09: replaced by `reviewedIosAt`/`reviewedAndroidAt` (backfilled). Not read or written; dropped later. */
     reviewedAt: timestamp({ withTimezone: true }),
+    /** @deprecated B09: see `reviewedAt`. */
     reviewedBy: text(),
+    reviewedIosAt: timestamp({ withTimezone: true }),
+    reviewedIosBy: text(),
+    reviewedAndroidAt: timestamp({ withTimezone: true }),
+    reviewedAndroidBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     version: version(),
@@ -142,6 +156,8 @@ export const buildShots = pgTable(
     screenId: text()
       .notNull()
       .references(() => screens.id, { onDelete: "cascade" }),
+    /** Default only so that rows written by a pre-B09 deployment during the migration window land on iOS. */
+    platform: platformEnum().notNull().default("ios"),
     round: integer().notNull(),
     url: text().notNull(),
     width: integer().notNull(),
@@ -150,7 +166,10 @@ export const buildShots = pgTable(
     createdAt: createdAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("build_shots_screen_idx").on(t.screenId, t.createdAt)],
+  (t) => [
+    index("build_shots_screen_idx").on(t.screenId, t.createdAt),
+    index("build_shots_screen_platform_idx").on(t.screenId, t.platform, t.createdAt),
+  ],
 );
 
 export const issues = pgTable(
@@ -174,13 +193,22 @@ export const issues = pgTable(
     elementName: text().notNull(),
     body: text().notNull(),
     severity: severityEnum().notNull().default("P2"),
+    /** Overall status, derived from `platformState` (SPEC §5). */
     status: issueStatusEnum().notNull(),
+    /** Per-platform status, resolve, re-check and place (SPEC §4). One key per platform the issue is on. */
+    platformState: jsonb().$type<PlatformState>().notNull(),
     source: issueSourceEnum().notNull().default("human"),
     roundCreated: integer().notNull(),
+    /** @deprecated B09: moved into `platformState.<p>.lastConfirmedRound`. Not read or written; dropped later. */
     lastConfirmedRound: integer(),
     jiraKey: text(),
+    assignee: text(),
+    lastSentAt: timestamp({ withTimezone: true }),
+    lastSentTo: text(),
     authorName: text().notNull(),
+    /** @deprecated B09: moved into `platformState`. Not read or written; dropped later. */
     resolvedAt: timestamp({ withTimezone: true }),
+    /** @deprecated B09: see `resolvedAt`. */
     resolvedBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

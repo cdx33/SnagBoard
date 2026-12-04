@@ -1,4 +1,5 @@
-import { SEVERITIES, type IssueStatus } from "@shared/constants";
+import { PLATFORM_LABEL, SEVERITIES, type IssueStatus, type Platform } from "@shared/constants";
+import { statusOn } from "@/lib/issues/platforms";
 import { firstLine } from "@/lib/issues/rules";
 import type { ExportDataset, ExportFilter, ExportIssue, ExportScreen } from "./types";
 
@@ -9,10 +10,33 @@ export const jiraLabel = (slug: string, n: number) => `snag-${slug}-${n}`;
 
 export const projectUrl = (d: Pick<ExportDataset, "appUrl" | "project">) => `${d.appUrl}/p/${d.project.slug}`;
 export const stepUrl = (d: Pick<ExportDataset, "appUrl" | "project">, screenKey: string) => `${projectUrl(d)}/s/${screenKey}`;
-export const issueUrl = (d: Pick<ExportDataset, "appUrl" | "project">, screenKey: string, n: number) => `${stepUrl(d, screenKey)}?issue=${n}`;
-export const cropUrl = (d: Pick<ExportDataset, "appUrl" | "project">, n: number) => `${d.appUrl}/api/p/${d.project.slug}/issues/${n}/crop.png`;
-export const compareUrl = (d: Pick<ExportDataset, "appUrl" | "project">, screenKey: string, tile: number) =>
-  `${d.appUrl}/api/p/${d.project.slug}/s/${screenKey}/compare.png?tile=${tile}`;
+type Base = Pick<ExportDataset, "appUrl" | "project">;
+/** `platform` is added only when the project checks more than one. */
+const withPlatform = (d: Base, p: Platform | null | undefined, sep: "?" | "&") =>
+  p && d.project.platforms.length > 1 ? `${sep}platform=${p}` : "";
+export const issueUrl = (d: Base, screenKey: string, n: number, p?: Platform | null) =>
+  `${stepUrl(d, screenKey)}?issue=${n}${withPlatform(d, p, "&")}`;
+export const cropUrl = (d: Base, n: number, p?: Platform | null) => `${d.appUrl}/api/p/${d.project.slug}/issues/${n}/crop.png${withPlatform(d, p, "?")}`;
+export const compareUrl = (d: Base, screenKey: string, tile: number, p?: Platform | null) =>
+  `${d.appUrl}/api/p/${d.project.slug}/s/${screenKey}/compare.png?tile=${tile}${withPlatform(d, p, "&")}`;
+
+/** The platform an issue's links point at: the filter's platform if the issue is on it, else its first one. */
+export function linkPlatform(d: Pick<ExportDataset, "filter">, i: Pick<ExportIssue, "platforms">): Platform | null {
+  if (d.filter.platform && i.platforms.some((p) => p.platform === d.filter.platform)) return d.filter.platform;
+  return i.platforms[0]?.platform ?? null;
+}
+
+/** "iOS open · Android resolved" (+ ", last confirmed in round 2" per platform when set). */
+export function platformsText(i: Pick<ExportIssue, "platforms">): string {
+  return i.platforms
+    .map((p) => `${PLATFORM_LABEL[p.platform]} ${STATUS_WORD[p.status]}${p.lastConfirmedRound ? ` (last confirmed: round ${p.lastConfirmedRound})` : ""}`)
+    .join(" · ");
+}
+
+/** The issue's status as the filter sees it: that platform's status when a platform filter is set. */
+export function filteredStatus(d: Pick<ExportDataset, "filter">, i: Pick<ExportIssue, "status" | "platforms">): IssueStatus {
+  return (d.filter.platform ? statusOn(i, d.filter.platform) : null) ?? i.status;
+}
 
 /** `2026-12-03 14:20 UTC` */
 export function utcStamp(d: Date): string {
@@ -34,7 +58,7 @@ export function issueTitle(screen: Pick<ExportScreen, "displayName"> | undefined
   return `${screen?.displayName ?? "Unknown screen"} › ${i.elementName} — ${firstLine(i.body, 80)}`;
 }
 
-const STATUS_WORD: Record<IssueStatus, string> = { suggested: "suggested", open: "open", resolved: "resolved", wont_fix: "won't fix" };
+export const STATUS_WORD: Record<IssueStatus, string> = { suggested: "suggested", open: "open", resolved: "resolved", wont_fix: "won't fix" };
 const STATUS_ORDER: IssueStatus[] = ["open", "resolved", "wont_fix", "suggested"];
 
 /** "31 open (P1 4 · P2 19 · P3 8)"; several statuses: "31 open · 5 resolved (P1 …)". */
@@ -55,6 +79,9 @@ export function filterText(f: ExportFilter): string {
   if (f.round) parts.push(`round=${f.round}`);
   if (f.source) parts.push(`source=${f.source}`);
   if (f.hasJira !== null) parts.push(`hasJira=${f.hasJira}`);
+  if (f.platform) parts.push(`platform=${f.platform}`);
+  if (f.assignee) parts.push(`assignee=${f.assignee}`);
+  if (f.numbers?.length) parts.push(`numbers=${f.numbers.join(",")}`);
   return parts.join(" · ");
 }
 

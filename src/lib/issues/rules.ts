@@ -1,23 +1,12 @@
-import { canTransition, type IssueStatus } from "@shared/constants";
+import type { IssueStatus, Platform } from "@shared/constants";
 import type { Annotations } from "@shared/package-schema";
 import type { Point } from "@/lib/step/coords";
+import { entryOn, placeOn } from "./platforms";
 import type { IssueDto, IssueGeometry } from "./types";
 
 /** Pure issue rules (SPEC §5, §6.2), shared by the API and the step view. */
 
 // ---------- statuses ----------
-
-export interface StatusPatch {
-  status: IssueStatus;
-  /** true → set resolvedAt/resolvedBy; false → clear them. */
-  resolved: boolean;
-}
-
-/** The fields a status change sets, or null when SPEC §5 doesn't allow it (→ 409). */
-export function statusChange(from: IssueStatus, to: IssueStatus): StatusPatch | null {
-  if (!canTransition(from, to)) return null;
-  return { status: to, resolved: to === "resolved" };
-}
 
 export const STATUS_LABEL: Record<IssueStatus, string> = {
   suggested: "Suggested",
@@ -43,21 +32,42 @@ export function isActive(issue: Pick<IssueDto, "status">): boolean {
   return issue.status === "open" || issue.status === "suggested";
 }
 
-export function matchesFilter(issue: Pick<IssueDto, "status" | "authorName">, filter: CanvasFilter | ListFilter, me: string | null): boolean {
+/** SPEC §6.2 "Mine": assigned to me, or created by me when nobody is assigned. */
+export function isMine(issue: Pick<IssueDto, "authorName" | "assignee">, me: string | null): boolean {
+  if (me === null) return false;
+  const who = issue.assignee ?? issue.authorName;
+  return who.toLowerCase() === me.toLowerCase();
+}
+
+export function matchesFilter(
+  issue: Pick<IssueDto, "status" | "authorName" | "assignee">,
+  filter: CanvasFilter | ListFilter,
+  me: string | null,
+): boolean {
   if (filter === "all") return true;
   if (filter === "open") return isActive(issue);
-  return me !== null && issue.authorName.toLowerCase() === me.toLowerCase();
+  return isMine(issue, me);
 }
 
-/** A build issue whose shot isn't the one shown: drawn only on that older shot. */
-export function isOnOlderShot(issue: Pick<IssueDto, "target" | "buildShotId">, currentShotId: string | null): boolean {
-  return issue.target === "build" && issue.buildShotId !== currentShotId;
+type PlaceIssue = Pick<IssueDto, "target" | "buildShotId" | "buildPlatform" | "platforms" | "x" | "y" | "w" | "h">;
+
+/** A build issue that, on platform `p`, sits on a shot other than the current one: drawn only on that older shot. */
+export function isOnOlderShot(issue: PlaceIssue, p: Platform, currentShotId: string | null): boolean {
+  if (issue.target !== "build") return false;
+  const place = placeOn(issue, p, currentShotId);
+  return place.buildShotId !== currentShotId;
 }
 
-/** Whether the issue belongs on the given image (design, or exactly the build shot being shown). */
-export function belongsTo(issue: Pick<IssueDto, "target" | "buildShotId">, target: "design" | "build", shownShotId: string | null): boolean {
-  if (issue.target !== target) return false;
-  return target === "design" || (shownShotId !== null && issue.buildShotId === shownShotId);
+/** Whether the issue belongs on the given image of platform `p` (design, or exactly the build shot being shown). */
+export function belongsTo(
+  issue: PlaceIssue,
+  target: "design" | "build",
+  p: Platform,
+  shownShotId: string | null,
+  currentShotId: string | null,
+): boolean {
+  if (issue.target !== target || !entryOn(issue, p)) return false;
+  return target === "design" || (shownShotId !== null && placeOn(issue, p, currentShotId).buildShotId === shownShotId);
 }
 
 export function firstLine(text: string, max = 90): string {
@@ -178,7 +188,19 @@ export function filterSuggestions(list: readonly ElementSuggestion[], query: str
 
 // ---------- round groups (SPEC §5) ----------
 
-type RoundFields = Pick<IssueDto, "status" | "roundCreated" | "lastConfirmedRound">;
+/** One platform's view of an issue for the round rules (status + last confirmed round of that platform). */
+export interface RoundFields {
+  status: IssueStatus;
+  roundCreated: number;
+  lastConfirmedRound: number | null;
+}
+
+/** The round view of an issue on platform `p`, or null when it isn't on it. */
+export function roundView(issue: Pick<IssueDto, "status" | "roundCreated" | "platforms">, p: Platform): RoundFields | null {
+  const e = entryOn(issue, p);
+  if (!e) return null;
+  return { status: issue.status === "suggested" ? "suggested" : e.status, roundCreated: issue.roundCreated, lastConfirmedRound: e.lastConfirmedRound };
+}
 
 /** Open, from an earlier round, and confirmed "Still there" in the current round. */
 export function isPersisting(i: RoundFields, round: number): boolean {

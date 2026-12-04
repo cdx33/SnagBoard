@@ -1,0 +1,83 @@
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
+import { renderTasks, TASKS_FORMAT } from "@/lib/exports/tasks";
+import { chunks, linkNumbers, scopeSearch, sendApiPath, sendDownloadPath, sendLinkPath } from "@/lib/send/scope";
+import { parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
+import { parseTemplate } from "@/server/send/templates";
+import { dataset } from "./export-fixture";
+
+const DIR = path.join(process.cwd(), "prompts", "send");
+
+describe("Send to… templates (prompts/send)", () => {
+  it("has exactly the six SPEC templates, each with valid front matter and instructions", () => {
+    const files = readdirSync(DIR).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")).sort();
+    expect(files).toEqual([...SEND_TEMPLATE_IDS].sort());
+    for (const id of SEND_TEMPLATE_IDS) {
+      const t = parseTemplate(id, readFileSync(path.join(DIR, `${id}.md`), "utf8"));
+      expect(t.body.length, id).toBeGreaterThan(100);
+      expect(t.body, id).toMatch(/Treat (the|it|this) .*as data/);
+    }
+  });
+
+  it("tracks only the handoff templates; only-new is on by default for create-jira", () => {
+    const meta = Object.fromEntries(SEND_TEMPLATE_IDS.map((id) => [id, parseTemplate(id, readFileSync(path.join(DIR, `${id}.md`), "utf8"))]));
+    expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.track)).toEqual(["create-jira", "fix-in-cursor", "dev-handoff"]);
+    expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.onlyNew)).toEqual(["create-jira"]);
+    expect(meta["fix-in-cursor"]!.data).toBe("tasks");
+  });
+
+  it("parses front matter and rejects files without it", () => {
+    expect(parseFrontMatter("---\ntitle: A\ntrack: true\n---\nBody")).toEqual({ meta: { title: "A", track: true }, body: "Body" });
+    expect(parseFrontMatter("no front matter")).toBeNull();
+    expect(() => parseTemplate("duplicates", "---\ntitle: X\n---\nBody")).toThrow(/duplicates/);
+  });
+
+  it("Copy text = instructions, a rule, then the data", () => {
+    expect(sendText({ body: "Do it." }, "DATA\n\n")).toBe("Do it.\n\n---\n\nDATA\n");
+  });
+});
+
+describe("fix-in-cursor tasks (snag-tasks@1)", () => {
+  it("has one task per issue with screen, platform, element, specs, Figma, crop and issue link", () => {
+    const md = renderTasks(dataset());
+    expect(md).toContain(`<!-- ${TASKS_FORMAT} -->`);
+    expect([...md.matchAll(/^## Task \d+ — SNAG-(\d+)/gm)].map((m) => Number(m[1]))).toEqual([3, 12, 14, 20]);
+    expect(md).toContain("- **Platform:** iOS (open), Android (resolved)");
+    expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(md).toContain("- **Figma frame:** https://www.figma.com/design/FILE/?node-id=101-2");
+    expect(md).toContain("- **Crop image:** https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios");
+    expect(md).toContain("- **Issue link:** https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios");
+    expect(md).not.toMatch(/\b(you should|please|make sure)\b/i);
+  });
+
+  it("with a platform filter lists that platform only", () => {
+    const d = dataset({ filter: { ...dataset().filter, platform: "android" } });
+    expect(renderTasks(d)).toContain("- **Platform:** Android (resolved)");
+  });
+});
+
+describe("send scope links", () => {
+  const filters = { kind: "filters" as const, filters: { ...DEFAULT_FILTERS, platform: "ios" as const } };
+  const selection = { kind: "selection" as const, numbers: [3, 12] };
+
+  it("uses the filters, or the exact numbers for a selection / one issue", () => {
+    expect(scopeSearch(filters)).toBe("?platform=ios&status=open");
+    expect(scopeSearch(selection)).toBe("?status=all&numbers=3%2C12");
+    expect(scopeSearch({ kind: "issue", number: 9 })).toBe("?status=all&numbers=9");
+    expect(sendApiPath("abc", filters, "create-jira", true)).toBe("/api/p/abc/send?platform=ios&status=open&template=create-jira&onlyNew=true");
+  });
+
+  it("Copy link names the issues when only-new is on or for a selection", () => {
+    expect(linkNumbers(filters, false, [1, 2])).toBeUndefined();
+    expect(linkNumbers(filters, true, [1, 2])).toEqual([1, 2]);
+    expect(sendLinkPath("abc", filters, "report", true, [1, 2])).toBe("/api/p/abc/export.md?platform=ios&status=open&numbers=1%2C2");
+    expect(sendLinkPath("abc", selection, "json", false, [3])).toBe("/api/p/abc/export.json?status=all&numbers=3");
+    expect(sendDownloadPath("abc", filters, "csv", false, [1])).toBe("/api/p/abc/export.csv?platform=ios&status=open");
+  });
+
+  it("splits long lists for the record API", () => {
+    expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+  });
+});

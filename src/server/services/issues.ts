@@ -1,23 +1,35 @@
 import "server-only";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import type { EventType } from "@shared/constants";
-import { STATUS_LABEL, statusChange } from "@/lib/issues/rules";
+import { PLATFORM_LABEL, type EventType, type Platform } from "@shared/constants";
+import {
+  addPlatform,
+  deriveStateStatus,
+  platformKeys,
+  removePlatform,
+  setPlatformStatus,
+  stateFor,
+  toPlatformDtos,
+  type PlatformState,
+} from "@/lib/issues/platforms";
+import { STATUS_LABEL } from "@/lib/issues/rules";
 import { geometryProblem, type CreateIssueBody, type ListIssuesQuery, type PatchIssueBody } from "@/lib/issues/schemas";
 import type { IssueDto, IssueGeometry, IssueWithReplies, ReplyDto } from "@/lib/issues/types";
 import { getDb } from "../db";
 import { buildShots, categories, events, issues, projects, replies, screens, type Issue, type Project, type Reply } from "../db/schema";
 import { ApiError } from "../http";
+import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
 
 /** Issues, replies and their events (SPEC §4, §5, §6.2 — B05). */
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-type IssueRow = Issue & { screenKey: string; replyCount: number };
+type IssueRow = Issue & { screenKey: string; replyCount: number; buildPlatform: Platform | null };
 
 const issueSelection = {
   ...getTableColumns(issues),
   screenKey: screens.key,
+  buildPlatform: sql<Platform | null>`(select ${buildShots.platform} from ${buildShots} where ${buildShots.id} = ${issues.buildShotId})`,
   replyCount: sql<number>`(select count(*)::int from ${replies} where ${replies.issueId} = ${issues.id} and ${replies.deletedAt} is null)`.mapWith(
     Number,
   ),
@@ -30,6 +42,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     screenKey: r.screenKey,
     target: r.target,
     buildShotId: r.buildShotId,
+    buildPlatform: r.buildPlatform,
     shape: r.shape,
     x: r.x,
     y: r.y,
@@ -39,13 +52,14 @@ export function toIssueDto(r: IssueRow): IssueDto {
     body: r.body,
     severity: r.severity,
     status: r.status,
+    platforms: toPlatformDtos(r.platformState),
     source: r.source,
     roundCreated: r.roundCreated,
-    lastConfirmedRound: r.lastConfirmedRound,
     jiraKey: r.jiraKey,
+    assignee: r.assignee,
+    lastSentAt: iso(r.lastSentAt),
+    lastSentTo: r.lastSentTo,
     authorName: r.authorName,
-    resolvedAt: iso(r.resolvedAt),
-    resolvedBy: r.resolvedBy,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
     version: r.version,
@@ -100,7 +114,16 @@ async function logEvents(
 export async function listIssues(project: Project, q: ListIssuesQuery): Promise<IssueDto[]> {
   const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)];
   if (q.screen) where.push(eq(screens.key, q.screen));
-  if (q.status && q.status !== "all") where.push(inArray(issues.status, q.status));
+  if (q.platform) where.push(sql`(${issues.platformState} -> ${q.platform}) is not null`);
+  if (q.status && q.status !== "all") {
+    where.push(
+      q.platform
+        ? sql`(${issues.platformState} -> ${q.platform} ->> 'status') in (${sql.join(q.status.map((s) => sql`${s}`), sql`, `)})`
+        : inArray(issues.status, q.status),
+    );
+  }
+  if (q.assignee) where.push(sql`lower(${issues.assignee}) = lower(${q.assignee})`);
+  if (q.numbers) where.push(inArray(issues.number, q.numbers));
   if (q.severity) where.push(inArray(issues.severity, q.severity));
   if (q.round) where.push(eq(issues.roundCreated, q.round));
   if (q.source) where.push(eq(issues.source, q.source));
@@ -118,6 +141,18 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   }
   const rows = await selectIssues(and(...where)).orderBy(asc(issues.number));
   return rows.map(toIssueDto);
+}
+
+/** Assignee names used on the project's live issues (suggestions for the Assignee fields), A–Z. */
+export async function listAssignees(projectId: string): Promise<string[]> {
+  const rows = await getDb()
+    .selectDistinct({ name: issues.assignee })
+    .from(issues)
+    .where(and(eq(issues.projectId, projectId), isNull(issues.deletedAt), isNotNull(issues.assignee)));
+  return rows
+    .map((r) => r.name)
+    .filter((n): n is string => n !== null)
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /** Issues by id (live ones only), in number order. */
@@ -148,15 +183,23 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const author = requireName(by);
   const screen = await requireScreen(project.id, input.screenKey);
   let buildShotId: string | null = null;
+  let platform: Platform;
   if (input.target === "build") {
     const [shot] = await getDb()
-      .select({ id: buildShots.id })
+      .select({ id: buildShots.id, platform: buildShots.platform })
       .from(buildShots)
       .where(and(eq(buildShots.id, input.buildShotId ?? ""), eq(buildShots.screenId, screen.id), isNull(buildShots.deletedAt)))
       .limit(1);
     if (!shot) throw new ApiError("unprocessable", "That build shot isn't on this screen any more. Reload and try again.");
     buildShotId = shot.id;
+    if (input.platform && input.platform !== shot.platform) {
+      throw new ApiError("unprocessable", `That build shot is ${PLATFORM_LABEL[shot.platform]}, not ${PLATFORM_LABEL[input.platform]}.`);
+    }
+    platform = requirePlatform(project, shot.platform);
+  } else {
+    platform = requirePlatform(project, input.platform);
   }
+  const state = JSON.stringify(stateFor([platform], "open"));
   const w = input.shape === "box" ? (input.w ?? null) : null;
   const h = input.shape === "box" ? (input.h ?? null) : null;
 
@@ -168,18 +211,18 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, source, round_created, author_name)
+       element_name, body, severity, status, platform_state, source, round_created, author_name)
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
-       ${input.elementName}, ${input.body}, ${input.severity}, 'open', 'human', ${project.currentRound}, ${author})
+       ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author})
     returning id`);
   const id = result.rows[0]?.id;
   if (!id) throw new ApiError("internal", "Couldn't save the issue. Try again.");
 
   const [row] = await selectIssues(eq(issues.id, id)).limit(1);
   if (!row) throw new ApiError("internal", "Couldn't save the issue. Try again.");
-  await logEvents(project, row, [{ type: "issue_created", data: { number: row.number, target: row.target, shape: row.shape } }], author);
+  await logEvents(project, row, [{ type: "issue_created", data: { number: row.number, target: row.target, shape: row.shape, platform } }], author);
   return toIssueDto(row);
 }
 
@@ -187,6 +230,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
 
 const geometryOf = (r: Pick<Issue, "x" | "y" | "w" | "h">): IssueGeometry => ({ x: r.x, y: r.y, w: r.w, h: r.h });
 const sameNum = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
+const sameGeometry = (a: IssueGeometry, b: IssueGeometry) => sameNum(a.x, b.x) && sameNum(a.y, b.y) && sameNum(a.w, b.w) && sameNum(a.h, b.h);
 
 /**
  * Edit / move / status change / restore with optimistic concurrency (SPEC §6.2): `version` must match,
@@ -215,26 +259,74 @@ export async function updateIssue(project: Project, number: number, change: Patc
     log.push({ type: "issue_edited", data: { from, to } });
   }
 
+  let state: PlatformState = current.platformState;
+
+  if (change.assignee !== undefined && change.assignee !== current.assignee) {
+    set.assignee = change.assignee;
+    log.push({ type: "issue_edited", data: { from: { assignee: current.assignee }, to: { assignee: change.assignee } } });
+  }
+
+  if (change.alsoOn && !state[change.alsoOn]) {
+    requirePlatform(project, change.alsoOn);
+    const from = platformKeys(state);
+    state = addPlatform(state, change.alsoOn);
+    log.push({ type: "issue_edited", data: { from: { platforms: from }, to: { platforms: platformKeys(state) } } });
+  }
+  if (change.removeFrom && state[change.removeFrom]) {
+    const next = removePlatform(state, change.removeFrom);
+    if (!next) throw new ApiError("unprocessable", "An issue stays on at least one platform.");
+    const from = platformKeys(state);
+    state = next;
+    log.push({ type: "issue_edited", data: { from: { platforms: from }, to: { platforms: platformKeys(state) } } });
+  }
+
   if (change.geometry) {
     const g = change.geometry;
     const problem = geometryProblem(current.shape, g);
     if (problem) throw new ApiError("bad_request", problem);
-    const old = geometryOf(current);
-    if (!sameNum(g.x, old.x) || !sameNum(g.y, old.y) || !sameNum(g.w, old.w) || !sameNum(g.h, old.h)) {
-      Object.assign(set, g);
-      log.push({ type: "issue_moved", data: { from: old, to: g } });
+    const p = change.platform;
+    // A build issue dragged on its other platform keeps its own place there (SPEC §6.2).
+    if (p && current.target === "build" && current.buildPlatform !== null && p !== current.buildPlatform) {
+      const entry = state[p];
+      if (!entry) throw new ApiError("unprocessable", `This issue isn't on ${PLATFORM_LABEL[p]}.`);
+      const shotId = change.buildShotId ?? entry.place?.buildShotId;
+      if (!shotId) throw new ApiError("bad_request", "buildShotId: say which build shot the pin is on.");
+      const [shot] = await getDb()
+        .select({ id: buildShots.id })
+        .from(buildShots)
+        .where(and(eq(buildShots.id, shotId), eq(buildShots.screenId, current.screenId), eq(buildShots.platform, p), isNull(buildShots.deletedAt)))
+        .limit(1);
+      if (!shot) throw new ApiError("unprocessable", "That build shot isn't on this screen any more. Reload and try again.");
+      const old = entry.place ? geometryOf(entry.place) : geometryOf(current);
+      if (entry.place?.buildShotId !== shot.id || !sameGeometry(g, old)) {
+        state = { ...state, [p]: { ...entry, place: { buildShotId: shot.id, ...g } } };
+        log.push({ type: "issue_moved", data: { platform: p, from: old, to: g } });
+      }
+    } else {
+      const old = geometryOf(current);
+      if (!sameGeometry(g, old)) {
+        Object.assign(set, g);
+        log.push({ type: "issue_moved", data: { from: old, to: g } });
+      }
     }
   }
 
-  if (change.status && change.status !== current.status) {
-    const patch = statusChange(current.status, change.status);
-    if (!patch) {
-      throw conflict(current, `This issue can't go from ${STATUS_LABEL[current.status]} to ${STATUS_LABEL[change.status]}.`);
+  if (change.status) {
+    if (change.platform && !state[change.platform]) {
+      throw conflict(current, `This issue isn't on ${PLATFORM_LABEL[change.platform]} — updated to the latest.`);
     }
-    set.status = patch.status;
-    set.resolvedAt = patch.resolved ? new Date() : null;
-    set.resolvedBy = patch.resolved ? by : null;
-    log.push({ type: "status_changed", data: { from: current.status, to: patch.status } });
+    const result = setPlatformStatus(state, change.platform ?? null, change.status, by ?? "api", new Date().toISOString());
+    if (!result.ok) {
+      const from = change.platform ? state[change.platform]!.status : deriveStateStatus(state);
+      throw conflict(current, `This issue can't go from ${STATUS_LABEL[from]} to ${STATUS_LABEL[change.status]}.`);
+    }
+    state = result.state;
+    for (const c of result.changed) log.push({ type: "status_changed", data: { platform: c.platform, from: c.from, to: c.to } });
+  }
+
+  if (state !== current.platformState) {
+    set.platformState = state;
+    set.status = deriveStateStatus(state);
   }
 
   if (change.restore && current.deletedAt) {
@@ -258,7 +350,7 @@ export async function updateIssue(project: Project, number: number, change: Patc
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(project, row, log, by);
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
 }
 
 /**
@@ -309,7 +401,7 @@ export async function deleteIssue(
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(project, row, [{ type: "issue_deleted", data }], by);
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
 }
 
 async function requireSuggested(project: Project, number: number, version: number): Promise<IssueRow> {
@@ -334,30 +426,51 @@ export async function rejectIssue(project: Project, number: number, version: num
 // ---------- re-check (SPEC §5) ----------
 
 /**
- * Re-check "Still there": sets `lastConfirmedRound = currentRound` on an open issue from an earlier
- * round. ("Fixed" is the normal open → resolved change.) Logged as `issue_edited` with a `recheck`
- * marker, since SPEC §4 has no event type of its own for it.
+ * Re-check "Still there" on one platform (SPEC §5): sets that platform's `lastConfirmedRound = currentRound`
+ * on an issue open there from an earlier round. ("Fixed" is the normal open → resolved change on that platform.)
+ * Logged as `issue_edited` with a `recheck` marker, since SPEC §4 has no event type of its own for it.
  */
-export async function confirmStillThere(project: Project, number: number, version: number, by: string | null): Promise<IssueDto> {
+export async function confirmStillThere(
+  project: Project,
+  number: number,
+  version: number,
+  wanted: Platform | undefined,
+  by: string | null,
+): Promise<IssueDto> {
   const current = await requireLiveIssue(project.id, number);
   if (current.version !== version) throw conflict(current);
-  if (current.status !== "open" || current.roundCreated >= project.currentRound) {
+  const keys = platformKeys(current.platformState);
+  const platform = wanted ?? (keys.length === 1 ? keys[0] : requirePlatform(project, undefined));
+  const entry = current.platformState[platform];
+  if (!entry || entry.status !== "open" || current.roundCreated >= project.currentRound) {
     throw conflict(current, "This issue isn't waiting for a re-check — updated to the latest.");
   }
-  if (current.lastConfirmedRound === project.currentRound) return toIssueDto(current);
+  if (entry.lastConfirmedRound === project.currentRound) return toIssueDto(current);
+  const state: PlatformState = { ...current.platformState, [platform]: { ...entry, lastConfirmedRound: project.currentRound } };
   const [row] = await getDb()
     .update(issues)
-    .set({ lastConfirmedRound: project.currentRound, version: sql`${issues.version} + 1` })
-    .where(and(eq(issues.id, current.id), eq(issues.version, version), eq(issues.status, "open"), isNull(issues.deletedAt)))
+    .set({ platformState: state, version: sql`${issues.version} + 1` })
+    .where(and(eq(issues.id, current.id), eq(issues.version, version), isNull(issues.deletedAt)))
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(
     project,
     row,
-    [{ type: "issue_edited", data: { recheck: "still_there", round: project.currentRound, from: { lastConfirmedRound: current.lastConfirmedRound }, to: { lastConfirmedRound: project.currentRound } } }],
+    [
+      {
+        type: "issue_edited",
+        data: {
+          recheck: "still_there",
+          platform,
+          round: project.currentRound,
+          from: { lastConfirmedRound: entry.lastConfirmedRound },
+          to: { lastConfirmedRound: project.currentRound },
+        },
+      },
+    ],
     by,
   );
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
 }
 
 // ---------- replies ----------

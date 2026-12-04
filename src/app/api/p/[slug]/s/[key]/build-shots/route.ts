@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parsePlatform } from "@/lib/issues/platforms";
 import { addBuildShotBodySchema } from "@/lib/step/build-shot";
 import { getDisplayName } from "@/server/auth/name";
 import { assertSameOrigin } from "@/server/auth/request";
@@ -8,11 +9,12 @@ import { addBuildShot, listBuildShots, requireViewableProject, requireWritablePr
 
 type Ctx = RouteContext<"/api/p/[slug]/s/[key]/build-shots">;
 
-/** All build shots of a screen, newest first (the first one is current). */
-export const GET = handle(async (_req: Request, { params }: Ctx) => {
+/** Build shots of a screen, newest first; `?platform=ios` = that platform's history (the first one is current). */
+export const GET = handle(async (req: Request, { params }: Ctx) => {
   const { slug, key } = await params;
   const project = await requireViewableProject(slugParam(slug));
-  return NextResponse.json({ buildShots: await listBuildShots(project, screenKeyParam(key)) });
+  const platform = parsePlatform(new URL(req.url).searchParams.get("platform"));
+  return NextResponse.json({ buildShots: await listBuildShots(project, screenKeyParam(key), platform) });
 });
 
 /** Records a build shot the browser uploaded to storage (link holders allowed). */

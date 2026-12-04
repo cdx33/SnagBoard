@@ -1,5 +1,6 @@
 import { BulkSuggestionButtons } from "@/components/dashboard/bulk-suggestions";
 import { IssueTable, type IssueRowInfo } from "@/components/dashboard/issue-table";
+import type { Platform } from "@shared/constants";
 import type { IssueDto } from "@/lib/issues/types";
 import { plural } from "@/lib/format";
 
@@ -12,12 +13,15 @@ export function SuggestedGroups({
   issues,
   info,
   isTeam,
+  platforms,
   screenOrder,
 }: {
   slug: string;
   issues: IssueDto[];
-  info: (i: IssueDto) => IssueRowInfo | undefined;
+  /** Screen details by screen key. */
+  info: Record<string, IssueRowInfo>;
   isTeam: boolean;
+  platforms: readonly Platform[];
   /** Screen keys in project order. */
   screenOrder: string[];
 }) {
@@ -27,7 +31,7 @@ export function SuggestedGroups({
   return (
     <div className="flex flex-col gap-4" data-testid="suggested-groups">
       {groups.map(([key, list]) => {
-        const where = info(list[0]!);
+        const where = info[key];
         return (
           <section key={key} aria-label={where?.screenName ?? key} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -42,7 +46,7 @@ export function SuggestedGroups({
                 </span>
               ) : null}
             </div>
-            <IssueTable slug={slug} issues={list} info={info} empty="" />
+            <IssueTable slug={slug} issues={list} info={info} empty="" platforms={platforms} />
           </section>
         );
       })}

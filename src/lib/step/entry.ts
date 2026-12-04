@@ -2,11 +2,12 @@
  * Where a project opens (SPEC §6 "Where a project opens"). Pure, so every branch is unit-tested.
  * 1. a remembered screen that still exists → it (resumed)
  * 2. first pass complete → dashboard
- * 3. first screen without `reviewedAt`, else the first screen
+ * 3. first screen not reviewed on every enabled platform, else the first screen
  */
 
 export interface EntryScreen {
   key: string;
+  /** Reviewed on every enabled platform. */
   reviewed: boolean;
 }
 

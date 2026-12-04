@@ -1,9 +1,11 @@
-import type { ExportDataset, ExportIssue, ExportScreen } from "@/lib/exports/types";
+import type { Platform } from "@shared/constants";
+import type { IssuePlatformDto } from "@/lib/issues/platforms";
+import type { ExportDataset, ExportIssue, ExportScreen, ExportShot } from "@/lib/exports/types";
 
 /** A fixed dataset for the export snapshot tests: 2 categories, 3 screens, 4 issues. */
 export const APP = "https://snag.example.com";
 
-const screen = (key: string, step: number, categoryKey: string, name: string, state: string | null, h: number, shot: ExportScreen["buildShot"]): ExportScreen => ({
+const screen = (key: string, step: number, categoryKey: string, name: string, state: string | null, h: number, shot: ExportShot | null): ExportScreen => ({
   key,
   displayName: name,
   stateLabel: state,
@@ -19,11 +21,11 @@ const screen = (key: string, step: number, categoryKey: string, name: string, st
   thumbUrl: `https://blob.example.com/projects/p1/thumbs/${key}.webp`,
   annotationsUrl: `https://blob.example.com/projects/p1/annotations/${key}.json`,
   variantKind: null,
-  reviewed: step < 3,
-  buildShot: shot,
+  reviewed: { ios: step < 3, android: step < 2 },
+  buildShots: { ios: shot, android: null },
 });
 
-const shot = { id: "shot-1", url: "https://blob.example.com/projects/p1/build/101-2-1.png", width: 1290, height: 2796, round: 2, uploadedBy: "Anna", createdAt: "2026-12-02T10:00:00.000Z" };
+const shot: ExportShot = { id: "shot-1", platform: "ios", url: "https://blob.example.com/projects/p1/build/101-2-ios-1.png", width: 1290, height: 2796, round: 2, uploadedBy: "Anna", createdAt: "2026-12-02T10:00:00.000Z" };
 
 export const screens: ExportScreen[] = [
   screen("101-1", 1, "c1", "SPLASH", null, 932, null),
@@ -31,11 +33,21 @@ export const screens: ExportScreen[] = [
   screen("101-3", 3, "c2", "CART", null, 4228, null),
 ];
 
+const on = (platform: Platform, status: IssuePlatformDto["status"], lastConfirmedRound: number | null, resolved?: { at: string; by: string }): IssuePlatformDto => ({
+  platform,
+  status,
+  resolvedAt: resolved?.at ?? null,
+  resolvedBy: resolved?.by ?? null,
+  lastConfirmedRound,
+  place: null,
+});
+
 const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   number: n,
   screenKey: "101-2",
   target: "design",
   buildShotId: null,
+  buildPlatform: null,
   shape: "pin",
   x: 0.41,
   y: 0.12,
@@ -47,11 +59,12 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   status: "open",
   source: "human",
   roundCreated: 1,
-  lastConfirmedRound: 2,
+  platforms: [on("ios", "open", 2)],
   jiraKey: null,
+  assignee: null,
+  lastSentAt: null,
+  lastSentTo: null,
   authorName: "Anna",
-  resolvedAt: null,
-  resolvedBy: null,
   createdAt: "2026-12-01T09:00:00.000Z",
   updatedAt: "2026-12-01T09:00:00.000Z",
   replies: [],
@@ -60,8 +73,10 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
 });
 
 export const issues: ExportIssue[] = [
-  issue(3, { screenKey: "101-1", elementName: "Logo", body: "Logo is 20 px too low", severity: "P3", shape: "box", x: 0.3, y: 0.4, w: 0.4, h: 0.1, roundCreated: 2, lastConfirmedRound: null }),
+  issue(3, { screenKey: "101-1", elementName: "Logo", body: "Logo is 20 px too low", severity: "P3", shape: "box", x: 0.3, y: 0.4, w: 0.4, h: 0.1, roundCreated: 2, platforms: [on("ios", "open", null)] }),
   issue(12, {
+    platforms: [on("ios", "open", 2), on("android", "resolved", null, { at: "2026-12-02T12:00:00.000Z", by: "Ben" })],
+    assignee: "Ben",
     expected: "Gotham Medium 14/14 · #542338 (Cherry Cocoa)",
     replies: [
       { authorName: "Ben", body: "Checked on build 1.4.1", createdAt: "2026-12-02T11:00:00.000Z" },
@@ -71,6 +86,7 @@ export const issues: ExportIssue[] = [
   issue(14, {
     target: "build",
     buildShotId: "shot-1",
+    buildPlatform: "ios",
     shape: "box",
     x: 0.05,
     y: 0.14,
@@ -82,21 +98,22 @@ export const issues: ExportIssue[] = [
     jiraKey: "ABC-123",
     source: "claude",
     roundCreated: 2,
-    lastConfirmedRound: 2,
+    platforms: [on("ios", "open", 2)],
   }),
-  issue(20, { screenKey: "101-3", elementName: "Checkout button", body: "Button label is missing", severity: "P1", roundCreated: 2, lastConfirmedRound: null }),
+  issue(20, { screenKey: "101-3", elementName: "Checkout button", body: "Button label is missing", severity: "P1", roundCreated: 2, platforms: [on("ios", "open", null), on("android", "open", null)] }),
 ];
 
 export function dataset(over: Partial<ExportDataset> = {}): ExportDataset {
   return {
     exportedAt: new Date("2026-12-03T14:20:00.000Z"),
     appUrl: APP,
-    filter: { status: ["open"], severity: null, category: null, round: null, source: null, hasJira: null },
+    filter: { status: ["open"], severity: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, numbers: null },
     project: {
       slug: "abc234defghj",
       name: "Sample app — App Design",
       status: "ready",
       currentRound: 2,
+      platforms: ["ios", "android"],
       firstPassCompletedAt: "2026-12-01T12:00:00.000Z",
       figmaUrl: "https://www.figma.com/design/FILE/?node-id=100-1",
       figmaFileKey: "FILE",
@@ -113,6 +130,10 @@ export function dataset(over: Partial<ExportDataset> = {}): ExportDataset {
       wontFix: 0,
       suggested: 2,
       bySeverity: { P1: 2, P2: 1, P3: 1 },
+      byPlatform: {
+        ios: { open: 4, persisting: 2, notRechecked: 1, newThisRound: 3, resolved: 5, resolvedThisRound: 1, wontFix: 0, suggested: 2 },
+        android: { open: 1, persisting: 0, notRechecked: 1, newThisRound: 1, resolved: 1, resolvedThisRound: 1, wontFix: 0, suggested: 0 },
+      },
     },
     categories: [
       { key: "c1", name: "onboarding" },

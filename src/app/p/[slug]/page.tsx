@@ -23,7 +23,7 @@ export default async function ProjectEntryPage({ params }: PageProps<"/p/[slug]"
 
   const decision = decideEntry({
     lastKey: (await cookies()).get(LAST_SCREEN_COOKIE)?.value,
-    screens: await listEntryScreens(project.id),
+    screens: await listEntryScreens(project),
     firstPassComplete: project.firstPassCompletedAt !== null,
   });
   if (decision.kind === "dashboard") redirect(`/p/${slug}/dashboard`);

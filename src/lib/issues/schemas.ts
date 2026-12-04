@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, LIMITS, SEVERITIES, type IssueShape } from "@shared/constants";
+import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
 import { screenKeySchema } from "@shared/package-schema";
 import { jiraKeySchema } from "@/lib/jira";
 
@@ -26,6 +26,16 @@ export const replyTextSchema = z
   .trim()
   .min(LIMITS.replyBody.min, "Write a reply first")
   .max(LIMITS.replyBody.max, `Keep it under ${LIMITS.replyBody.max} characters`);
+
+export const platformSchema = z.enum(PLATFORMS);
+
+/** Free-text assignee (SPEC §4); empty clears it. */
+export const assigneeSchema = z
+  .string()
+  .trim()
+  .max(LIMITS.assignee.max, `Assignee: use at most ${LIMITS.assignee.max} characters`)
+  .transform((v) => (v === "" ? null : v))
+  .pipe(z.string().min(LIMITS.assignee.min, `Assignee: use at least ${LIMITS.assignee.min} characters`).nullable());
 
 export const geometrySchema = z.object({
   x: unit,
@@ -56,6 +66,8 @@ export const createIssueBodySchema = z
     elementName: elementNameSchema,
     body: issueBodySchema,
     severity: z.enum(SEVERITIES).default("P2"),
+    /** The platform shown when it was created. Required when the project checks two platforms. */
+    platform: platformSchema.optional(),
   })
   .superRefine((v, ctx) => {
     const problem = geometryProblem(v.shape, { x: v.x, y: v.y, w: v.w ?? null, h: v.h ?? null });
@@ -75,7 +87,15 @@ export const patchIssueBodySchema = z
     body: issueBodySchema.optional(),
     severity: z.enum(SEVERITIES).optional(),
     geometry: geometrySchema.optional(),
+    /** With `geometry` on a build issue's other platform: the build shot the pin was dragged on. */
+    buildShotId: z.string().min(1).max(64).optional(),
     status: z.enum(ISSUE_STATUSES).optional(),
+    /** Scope of `status` / `geometry` (SPEC §5). Without it, `status` applies to every platform where allowed. */
+    platform: platformSchema.optional(),
+    /** "Also on <platform>" / "Remove from <platform>". */
+    alsoOn: platformSchema.optional(),
+    removeFrom: platformSchema.optional(),
+    assignee: assigneeSchema.optional(),
     restore: z.literal(true).optional(),
     /** Team only. `null` clears the key. */
     jiraKey: jiraKeySchema.nullable().optional(),
@@ -88,6 +108,9 @@ export const patchIssueBodySchema = z
       v.severity !== undefined ||
       v.geometry !== undefined ||
       v.status !== undefined ||
+      v.alsoOn !== undefined ||
+      v.removeFrom !== undefined ||
+      v.assignee !== undefined ||
       v.restore !== undefined ||
       v.jiraKey !== undefined,
     "Nothing to change.",
@@ -101,12 +124,18 @@ export const patchIssueBodySchema = z
         v.severity === undefined &&
         v.geometry === undefined &&
         v.status === undefined &&
+        v.alsoOn === undefined &&
+        v.removeFrom === undefined &&
+        v.assignee === undefined &&
         v.restore === undefined),
     { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
 
 export const versionBodySchema = z.object({ version: versionSchema });
+
+/** Re-check "Still there" on one platform (optional when the project checks one). */
+export const stillThereBodySchema = z.object({ version: versionSchema, platform: platformSchema.optional() });
 
 /** Bulk accept / reject of a screen's suggestions (team). `undo` = the numbers the toast puts back. */
 export const bulkSuggestionsBodySchema = z
@@ -136,6 +165,16 @@ export const listIssuesQuerySchema = z.object({
   round: z.coerce.number().int().positive().optional(),
   source: z.enum(ISSUE_SOURCES).optional(),
   hasJira: boolParam.optional(),
+  /** With `status`, the status on this platform is matched (SPEC §9). */
+  platform: platformSchema.optional(),
+  /** Case-insensitive exact name. */
+  assignee: z.string().trim().min(1).max(LIMITS.assignee.max).optional(),
+  /** Comma list of issue numbers (a selection, or a Send's "only new"). */
+  numbers: z
+    .string()
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean).map(Number))
+    .pipe(z.array(z.number().int().positive()).min(1).max(LIMITS.numbersPerRequest))
+    .optional(),
 });
 export type ListIssuesQuery = z.infer<typeof listIssuesQuerySchema>;
 

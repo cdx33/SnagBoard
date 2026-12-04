@@ -1,11 +1,11 @@
 "use client";
 
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, PencilIcon, RotateCcwIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
-import { POLL_INTERVAL_MS, SEVERITIES, UNDO_TOAST_MS } from "@shared/constants";
+import { LIMITS, PLATFORM_LABEL, POLL_INTERVAL_MS, SEVERITIES, UNDO_TOAST_MS, type Platform } from "@shared/constants";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,8 @@ import { Label } from "@/components/ui/label";
 import { PopoverContent } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { getJson, postJson, requestJson } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
+import { formatAgo, formatDateTime } from "@/lib/format";
+import { entryOn, isOnPlatform } from "@/lib/issues/platforms";
 import { STATUS_LABEL } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
@@ -40,8 +41,9 @@ export function SeverityChip({ severity }: { severity: IssueDto["severity"] }) {
 }
 
 /**
- * An issue's thread (SPEC §6.2): details, inline edit, severity, Resolve / Won't fix / Reopen,
- * Accept / Reject for suggestions, Delete (Undo), Copy link, replies with a reply box.
+ * An issue's thread (SPEC §6.2): details, inline edit, severity, platform chips, Resolve / Won't fix / Reopen on the
+ * shown platform, Also on / Remove from, assignee, Accept / Reject for suggestions, Delete (Undo), Copy link,
+ * Send to…, last send, replies with a reply box. `issue` is the issue as seen on `platform`.
  */
 export function ThreadPopover({
   slug,
@@ -53,6 +55,10 @@ export function ThreadPopover({
   onCopyLink,
   autoFocus = false,
   onDirtyChange,
+  platform,
+  platforms,
+  assignees,
+  onSend,
 }: {
   slug: string;
   issue: IssueDto;
@@ -66,8 +72,34 @@ export function ThreadPopover({
   autoFocus?: boolean;
   /** Unsaved edit or reply text (so closing or leaving asks first, SPEC §6.2). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The platform shown: status actions apply to it. */
+  platform: Platform;
+  /** The project's platforms. */
+  platforms: readonly Platform[];
+  /** Assignee names used in the project (suggestions). */
+  assignees: readonly string[];
+  onSend: (issue: IssueDto) => void;
 }) {
-  const ids = { element: useId(), body: useId(), reply: useId() };
+  const ids = { element: useId(), body: useId(), reply: useId(), assignee: useId(), list: useId() };
+  const [assignee, setAssignee] = useState(issue.assignee ?? "");
+  const [seenAssignee, setSeenAssignee] = useState(issue.assignee);
+  if (seenAssignee !== issue.assignee) {
+    setSeenAssignee(issue.assignee);
+    setAssignee(issue.assignee ?? "");
+  }
+  const saveAssignee = () => {
+    const next = assignee.trim() || null;
+    if (next === issue.assignee) return;
+    if (next !== null && (next.length < LIMITS.assignee.min || next.length > LIMITS.assignee.max)) {
+      toast.error(`An assignee name is ${LIMITS.assignee.min}–${LIMITS.assignee.max} characters.`);
+      setAssignee(issue.assignee ?? "");
+      return;
+    }
+    quiet(actions.setAssignee(issue, next));
+  };
+  const multi = platforms.length > 1;
+  const here = entryOn(issue, platform);
+  const others = platforms.filter((p) => p !== platform);
   const [editing, setEditing] = useState<{ elementName: string; body: string; error: string | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const [reply, setReply] = useState("");
@@ -122,7 +154,7 @@ export function ThreadPopover({
         .then(({ reply: saved }) => {
           setReply("");
           void thread.mutate((cur) => (cur ? { ...cur, replies: [...cur.replies, saved] } : cur), { revalidate: true });
-          refreshRow({ ...issue, replyCount: issue.replyCount + 1 });
+          actions.bumpReplies(issue.id);
         })
         .catch((err: unknown) => toast.error(err instanceof Error && err.message ? err.message : "Couldn't send the reply. Try again."))
         .finally(() => setSending(false));
@@ -182,6 +214,7 @@ export function ThreadPopover({
           <span className="text-sm font-semibold tabular-nums">#{issue.number}</span>
           <SeverityChip severity={issue.severity} />
           <StatusChip status={issue.status} />
+          {multi ? <span className="text-muted-foreground text-xs">on {PLATFORM_LABEL[platform]}</span> : null}
           <div className="ml-auto flex items-center">
             <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={() => onCopyLink(issue)}>
               <CopyIcon />
@@ -248,10 +281,24 @@ export function ThreadPopover({
                 {issue.body}
               </p>
               <p className="text-muted-foreground text-xs">{meta.join(" · ")}</p>
-              {issue.status === "resolved" && issue.resolvedBy ? (
+              {multi ? (
+                <ul aria-label="Platforms" className="flex flex-wrap gap-1.5 pt-1" data-testid="platform-chips">
+                  {issue.platforms.map((p) => (
+                    <li key={p.platform} className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs" data-platform={p.platform}>
+                      {PLATFORM_LABEL[p.platform]} · <StatusChip status={issue.status === "suggested" ? "suggested" : p.status} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {here?.status === "resolved" && here.resolvedBy ? (
                 <p className="text-xs text-green-700">
-                  Resolved by {issue.resolvedBy}
-                  {issue.resolvedAt ? ` · ${formatDateTime(issue.resolvedAt)}` : ""}
+                  Resolved{multi ? ` on ${PLATFORM_LABEL[platform]}` : ""} by {here.resolvedBy}
+                  {here.resolvedAt ? ` · ${formatDateTime(here.resolvedAt)}` : ""}
+                </p>
+              ) : null}
+              {issue.lastSentAt && issue.lastSentTo ? (
+                <p className="text-muted-foreground text-xs" data-testid="last-sent">
+                  Sent to {issue.lastSentTo} · {formatAgo(issue.lastSentAt)}
                 </p>
               ) : null}
             </div>
@@ -268,17 +315,21 @@ export function ThreadPopover({
               <div className="flex flex-wrap gap-2">
                 {issue.status === "open" ? (
                   <>
-                    <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" onClick={() => quiet(actions.setStatus(issue, "resolved"))}>
-                      <CheckIcon /> Resolve
+                    <Button
+                      size="sm"
+                      className="bg-green-600 text-white hover:bg-green-700"
+                      onClick={() => quiet(actions.setStatus(issue, "resolved", platform))}
+                    >
+                      <CheckIcon /> Resolve{multi ? ` on ${PLATFORM_LABEL[platform]}` : ""}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "wont_fix"))}>
+                    <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "wont_fix", platform))}>
                       Won&apos;t fix
                     </Button>
                   </>
                 ) : null}
                 {issue.status === "resolved" || issue.status === "wont_fix" ? (
-                  <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "open"))}>
-                    <RotateCcwIcon /> Reopen
+                  <Button size="sm" variant="outline" onClick={() => quiet(actions.setStatus(issue, "open", platform))}>
+                    <RotateCcwIcon /> Reopen{multi ? ` on ${PLATFORM_LABEL[platform]}` : ""}
                   </Button>
                 ) : null}
                 {issue.status === "suggested" ? (
@@ -310,6 +361,58 @@ export function ThreadPopover({
                     <Trash2Icon /> Delete
                   </Button>
                 )}
+              </div>
+            </div>
+          )}
+
+          {readOnly ? null : (
+            <div className="flex flex-col gap-2">
+              {others.length > 0 && issue.number !== 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {others.map((q) =>
+                    isOnPlatform(issue, q) ? (
+                      <Button key={q} size="xs" variant="ghost" onClick={() => quiet(actions.removeFrom(issue, q))}>
+                        <XIcon /> Remove from {PLATFORM_LABEL[q]}
+                      </Button>
+                    ) : (
+                      <Button key={q} size="xs" variant="outline" onClick={() => quiet(actions.alsoOn(issue, q))}>
+                        <PlusIcon /> Also on {PLATFORM_LABEL[q]}
+                      </Button>
+                    ),
+                  )}
+                </div>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <Label htmlFor={ids.assignee} className="text-muted-foreground shrink-0 text-xs">
+                  Assignee
+                </Label>
+                <Input
+                  id={ids.assignee}
+                  list={ids.list}
+                  placeholder="Nobody"
+                  maxLength={LIMITS.assignee.max}
+                  value={assignee}
+                  disabled={issue.number === 0}
+                  onChange={(e) => setAssignee(e.target.value)}
+                  onBlur={saveAssignee}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveAssignee();
+                    }
+                  }}
+                  className="h-7 text-sm"
+                />
+                <datalist id={ids.list}>
+                  {assignees.map((a) => (
+                    <option key={a} value={a} />
+                  ))}
+                </datalist>
+                {issue.status !== "suggested" && issue.number !== 0 ? (
+                  <Button size="xs" variant="outline" onClick={() => onSend(issue)} className="shrink-0">
+                    <Share2Icon /> Send to…
+                  </Button>
+                ) : null}
               </div>
             </div>
           )}

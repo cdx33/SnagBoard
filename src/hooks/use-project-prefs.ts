@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { z } from "zod";
-import { PREFS_STORAGE_PREFIX } from "@shared/constants";
+import { PLATFORMS, PREFS_STORAGE_PREFIX } from "@shared/constants";
 import { clampZoom } from "@/lib/step/zoom";
 
 /** Step view preferences, per project, in localStorage (B04 §7). Survive reloads; never shared. */
@@ -22,6 +22,8 @@ const prefsSchema = z.object({
   listFilter: z.enum(["open", "all", "mine"]).catch("open"),
   /** Map thumbnail size (SPEC §7: remembered). */
   mapSize: z.enum(["s", "m", "l"]).catch("m"),
+  /** The platform shown (SPEC §6.1 toggle); `?platform=` wins. Null = the project's first. */
+  platform: z.enum(PLATFORMS).nullable().catch(null),
 });
 export type StepPrefs = z.infer<typeof prefsSchema>;
 

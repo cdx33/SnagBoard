@@ -15,6 +15,7 @@ import { StepPhoneFull } from "./step-phone-full";
 import { StepProgress } from "./step-progress";
 import { StepScreens } from "./step-screens";
 import { StepSummary } from "./step-summary";
+import { DEFAULT_PLATFORMS, PLATFORMS, type Platform } from "@shared/constants";
 import { disposePackage, type LoadedPackage, type ResumeTarget } from "./types";
 import { useImportRun, type ImportJob } from "./use-import-run";
 
@@ -47,6 +48,7 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
   const [global, setGlobal] = useState<GlobalChoice>("full");
   const [choices, setChoices] = useState<ImportChoices | null>(null);
   const [lookup, setLookup] = useState<PackageLookup | null>(null);
+  const [platforms, setPlatforms] = useState<Platform[]>([...DEFAULT_PLATFORMS]);
   const lastJob = useRef<ImportJob | null>(null);
   const { state, start, cancel } = useImportRun(pkg);
 
@@ -141,6 +143,7 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
       device: m.device,
       categories: plan.categories,
       screens: plan.screens,
+      platforms: PLATFORMS.filter((p) => platforms.includes(p)),
     };
     run({ kind: "new", body });
   }
@@ -186,6 +189,8 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
           fileName={pkg.fileName}
           name={name}
           onNameChange={setName}
+          platforms={platforms}
+          onPlatformsChange={setPlatforms}
           lookup={lookup}
           onResumeExisting={(projectId) => run({ kind: "resume", projectId })}
         />

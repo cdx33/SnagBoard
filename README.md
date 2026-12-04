@@ -7,7 +7,7 @@ No AI runs inside the app.
 ```
 Figma link ──(packager, Claude Code)──► .snagpkg.zip ──(import wizard)──► project on Vercel
      review steps · pins · build shots · map · dashboard · rounds
-                         └──► export.md / .csv / .json · brief.md ──► Jira, Cursor, Claude
+                         └──► Send to… · export.md / .csv / .json · brief.md ──► Jira, Cursor, Claude
 ```
 
 - Product rules: `docs/SPEC.md` · Package and report formats: `docs/PACKAGE-FORMAT.md` · Packager rules: `docs/PACKAGER.md`
@@ -117,12 +117,19 @@ so nothing is lost.
    (Or drop a `.snagpkg.zip` on **New project**.)
 3. **Share** the project link (`/p/<slug>`). Everyone enters a name once; no accounts.
 4. **Review** each screen: paste a build screenshot (Cmd/Ctrl+V), click to pin an issue or drag a box, name the element, pick P1–P3.
-5. Press **R** (or "Mark reviewed & next") on each screen. **M** opens the map, **?** lists every shortcut.
-6. When every screen is reviewed the **dashboard** unlocks: counts, issue list with filters, exports.
+   Projects check **iOS and Android** by default: the **[iOS | Android]** toggle (or **P**) above the build picks the
+   platform; build shots, Reviewed and each issue's status are kept per platform ("Also on Android" in the thread).
+5. Press **R** (or "Mark reviewed & next") on each screen, per platform. **M** opens the map, **?** lists every shortcut.
+6. When every screen is reviewed on every platform the **dashboard** unlocks: counts per platform, issue list with
+   filters (platform, assignee / Mine), exports.
 7. **Claude review** (optional): `prompts/USE-02-review-with-claude.md` → **Paste Claude suggestions** → accept or reject them.
-8. **Jira**: download `export.csv` (or run `prompts/USE-03-jira-from-export.md`) → **Paste Jira keys** back.
-9. **New build**: **Start new round** → upload new build shots → **Start re-check** → Still there / Fixed for each issue.
-10. Done with a project: **Archive** it on the start page (read-only, exports still work; Restore any time).
+8. **Hand off** with **Send to…** (dashboard, selected rows, or one issue): pick a task — Create Jira tickets, Fix in
+   Cursor, Dev handoff, Find duplicates, Stand-up or Client summary — then **Copy** (instructions + data), **Copy link**
+   or download. Handoffs remember what was sent, so "Only new or changed" sends just the rest next time.
+   Templates live in `prompts/send/`.
+9. **Jira**: Send to… → Create Jira tickets (or download `export.csv` for Jira's CSV import) → **Paste Jira keys** back.
+10. **New build**: **Start new round** → upload new build shots → **Start re-check** → Still there / Fixed for each issue.
+11. Done with a project: **Archive** it on the start page (read-only, exports still work; Restore any time).
 
 ## 5. Develop locally
 Requires Node 24 (see `.nvmrc`; Node 22 also works).

@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
 import { buildShotPrefix, type AddBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
 import { getStorage } from "../storage";
@@ -7,6 +8,8 @@ import { getDb } from "../db";
 import { buildShots, categories, events, issues, projects, screens, type Project } from "../db/schema";
 import { ApiError } from "../http";
 import { countFoundIssues } from "../stats";
+import { requirePlatform } from "./platforms";
+import { listAssignees } from "./issues";
 import { getProjectBySlug } from "./projects";
 
 /** Step view data + writes (SPEC §6, B04). */
@@ -24,12 +27,43 @@ function toStepProject(p: Project): StepProject {
     currentRound: p.currentRound,
     firstPassCompletedAt: iso(p.firstPassCompletedAt),
     figmaFileKey: p.figmaFileKey,
+    platforms: orderedPlatforms(p.platforms),
   };
+}
+
+export function orderedPlatforms(list: readonly Platform[]): Platform[] {
+  return PLATFORMS.filter((p) => list.includes(p));
+}
+
+/** Reviewed columns per platform (SPEC §4). */
+const REVIEW = {
+  ios: { at: screens.reviewedIosAt, by: screens.reviewedIosBy },
+  android: { at: screens.reviewedAndroidAt, by: screens.reviewedAndroidBy },
+} as const;
+
+/** SQL: the screen is not reviewed on at least one of `platforms`. */
+export function notFullyReviewed(platforms: readonly Platform[]): SQL | undefined {
+  return or(...platforms.map((p) => isNull(REVIEW[p].at)));
+}
+
+type ScreenRow = typeof screens.$inferSelect;
+
+function reviewSet(p: Platform, reviewed: boolean, by: string | null): Partial<typeof screens.$inferInsert> {
+  const at = reviewed ? new Date() : null;
+  const who = reviewed ? by : null;
+  return p === "ios" ? { reviewedIosAt: at, reviewedIosBy: who } : { reviewedAndroidAt: at, reviewedAndroidBy: who };
+}
+
+function reviewOf(s: ScreenRow, p: Platform) {
+  const at = p === "ios" ? s.reviewedIosAt : s.reviewedAndroidAt;
+  const by = p === "ios" ? s.reviewedIosBy : s.reviewedAndroidBy;
+  return at ? { at: at.toISOString(), by } : null;
 }
 
 function toStepShot(b: typeof buildShots.$inferSelect): StepBuildShot {
   return {
     id: b.id,
+    platform: b.platform,
     url: b.url,
     width: b.width,
     height: b.height,
@@ -63,9 +97,10 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
       .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
       .orderBy(asc(screens.position)),
     db
-      .selectDistinctOn([buildShots.screenId], {
+      .selectDistinctOn([buildShots.screenId, buildShots.platform], {
         id: buildShots.id,
         screenId: buildShots.screenId,
+        platform: buildShots.platform,
         url: buildShots.url,
         width: buildShots.width,
         height: buildShots.height,
@@ -77,9 +112,10 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
       .from(buildShots)
       .innerJoin(screens, eq(screens.id, buildShots.screenId))
       .where(and(eq(screens.projectId, projectId), isNull(buildShots.deletedAt)))
-      .orderBy(buildShots.screenId, desc(buildShots.createdAt)),
+      .orderBy(buildShots.screenId, buildShots.platform, desc(buildShots.createdAt)),
   ]);
-  const shotBy = new Map(shots.map((s) => [s.screenId, toStepShot(s)]));
+  const shotBy = new Map(shots.map((s) => [`${s.screenId}:${s.platform}`, toStepShot(s)]));
+  const shot = (id: string, p: Platform) => shotBy.get(`${id}:${p}`) ?? null;
   return rows.map((s) => ({
     id: s.id,
     key: s.key,
@@ -98,34 +134,34 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
     thumbH: s.thumbH,
     annotationsUrl: s.annotationsUrl,
     variantKind: s.variantKind,
-    reviewedAt: iso(s.reviewedAt),
-    reviewedBy: s.reviewedBy,
-    buildShot: shotBy.get(s.id) ?? null,
+    reviewed: { ios: reviewOf(s, "ios"), android: reviewOf(s, "android") },
+    buildShots: { ios: shot(s.id, "ios"), android: shot(s.id, "android") },
   }));
 }
 
 export async function getStepData(project: Project): Promise<StepData> {
-  const [cats, list] = await Promise.all([
+  const [cats, list, assignees] = await Promise.all([
     getDb()
       .select({ id: categories.id, key: categories.key, name: categories.name })
       .from(categories)
       .where(eq(categories.projectId, project.id))
       .orderBy(asc(categories.position)),
     listStepScreens(project.id),
+    listAssignees(project.id),
   ]);
   const used = new Set(list.map((s) => s.categoryId));
   const cs: StepCategory[] = cats.filter((c) => used.has(c.id));
-  return { project: toStepProject(project), categories: cs, screens: list };
+  return { project: toStepProject(project), categories: cs, screens: list, assignees };
 }
 
-/** Light entry data for `/p/[slug]`: screen keys + reviewed flags in order. */
-export async function listEntryScreens(projectId: string): Promise<{ key: string; reviewed: boolean }[]> {
+/** Light entry data for `/p/[slug]`: screen keys + "reviewed on every enabled platform" in order. */
+export async function listEntryScreens(project: Pick<Project, "id" | "platforms">): Promise<{ key: string; reviewed: boolean }[]> {
   const rows = await getDb()
-    .select({ key: screens.key, reviewedAt: screens.reviewedAt })
+    .select({ key: screens.key, open: sql<boolean>`coalesce(${notFullyReviewed(project.platforms)}, false)` })
     .from(screens)
-    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
+    .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)))
     .orderBy(asc(screens.position));
-  return rows.map((r) => ({ key: r.key, reviewed: r.reviewedAt !== null }));
+  return rows.map((r) => ({ key: r.key, reviewed: !r.open }));
 }
 
 export async function requireScreen(projectId: string, key: string) {
@@ -138,45 +174,49 @@ export async function requireScreen(projectId: string, key: string) {
   return row;
 }
 
-/** For the upload-URL route: build shots may go to a viewable project's existing screen. */
-export async function assertBuildShotTarget(slug: string, projectId: string, screenKey: string): Promise<void> {
+/** For the upload-URL route: build shots may go to a viewable project's existing screen, on an enabled platform. */
+export async function assertBuildShotTarget(slug: string, projectId: string, screenKey: string, platform: Platform): Promise<void> {
   const project = await requireWritableProject(slug);
   if (project.id !== projectId) throw new ApiError("forbidden", "Upload path and project don't match.");
+  requirePlatform(project, platform);
   await requireScreen(project.id, screenKey);
 }
 
-export async function listBuildShots(project: Project, key: string): Promise<StepBuildShot[]> {
+/** A screen's build shots, newest first; one platform's history when `platform` is given. */
+export async function listBuildShots(project: Project, key: string, platform?: Platform | null): Promise<StepBuildShot[]> {
   const screen = await requireScreen(project.id, key);
   const rows = await getDb()
     .select()
     .from(buildShots)
-    .where(and(eq(buildShots.screenId, screen.id), isNull(buildShots.deletedAt)))
+    .where(and(eq(buildShots.screenId, screen.id), isNull(buildShots.deletedAt), platform ? eq(buildShots.platform, platform) : undefined))
     .orderBy(desc(buildShots.createdAt));
   return rows.map(toStepShot);
 }
 
-/** Records an uploaded build shot (round = current round) and logs `build_shot_added`. */
+/** Records an uploaded build shot for one platform (round = current round) and logs `build_shot_added`. */
 export async function addBuildShot(project: Project, key: string, body: AddBuildShotBody, by: string | null): Promise<StepBuildShot> {
+  const platform = requirePlatform(project, body.platform);
   const screen = await requireScreen(project.id, key);
-  if (!getStorage().keyFromUrl(body.url)?.startsWith(`${buildShotPrefix(project.id)}${key}-`)) {
-    throw new ApiError("unprocessable", "The file URL is not in this project's storage.");
+  if (!getStorage().keyFromUrl(body.url)?.startsWith(`${buildShotPrefix(project.id)}${key}-${platform}-`)) {
+    throw new ApiError("unprocessable", `The file URL is not a ${PLATFORM_LABEL[platform]} build shot in this project's storage.`);
   }
   const db = getDb();
   const [row] = await db
     .insert(buildShots)
-    .values({ screenId: screen.id, round: project.currentRound, url: body.url, width: body.width, height: body.height, uploadedBy: by })
+    .values({ screenId: screen.id, platform, round: project.currentRound, url: body.url, width: body.width, height: body.height, uploadedBy: by })
     .returning();
   await db.insert(events).values({
     projectId: project.id,
     screenId: screen.id,
     type: "build_shot_added",
     by,
-    data: { buildShotId: row!.id, round: project.currentRound },
+    data: { buildShotId: row!.id, round: project.currentRound, platform },
   });
   return toStepShot(row!);
 }
 
 export interface SetReviewedResult {
+  platform: Platform;
   reviewedAt: string | null;
   reviewedBy: string | null;
   firstPassCompletedAt: string | null;
@@ -187,33 +227,34 @@ export interface SetReviewedResult {
 }
 
 /**
- * Sets the reviewed state (idempotent: no event when nothing changes). Reviewing the last unreviewed
- * screen completes the first pass once (SPEC §5).
+ * Sets the reviewed state of one platform (idempotent: no event when nothing changes). Reviewing the last
+ * screen/platform still open completes the first pass once (SPEC §5).
  */
 export async function setReviewed(
   project: Project,
   key: string,
   reviewed: boolean,
+  wanted: Platform | undefined,
   by: string | null,
 ): Promise<SetReviewedResult> {
+  const platform = requirePlatform(project, wanted);
+  const col = REVIEW[platform];
   const screen = await requireScreen(project.id, key);
   const db = getDb();
   const [row] = await db
     .update(screens)
-    .set({
-      reviewedAt: reviewed ? sql`now()` : null,
-      reviewedBy: reviewed ? by : null,
-      version: sql`${screens.version} + 1`,
-    })
-    .where(and(eq(screens.id, screen.id), reviewed ? isNull(screens.reviewedAt) : isNotNull(screens.reviewedAt)))
-    .returning({ reviewedAt: screens.reviewedAt, reviewedBy: screens.reviewedBy });
+    .set({ ...reviewSet(platform, reviewed, by), version: sql`${screens.version} + 1` })
+    .where(and(eq(screens.id, screen.id), reviewed ? isNull(col.at) : isNotNull(col.at)))
+    .returning();
 
   let firstPassCompletedAt = iso(project.firstPassCompletedAt);
   let firstPassJustCompleted = false;
   if (!row) {
+    const current = reviewOf(screen, platform);
     return {
-      reviewedAt: iso(screen.reviewedAt),
-      reviewedBy: screen.reviewedBy,
+      platform,
+      reviewedAt: current?.at ?? null,
+      reviewedBy: current?.by ?? null,
       firstPassCompletedAt,
       firstPassJustCompleted: false,
       issueCount: null,
@@ -224,6 +265,7 @@ export async function setReviewed(
     screenId: screen.id,
     type: reviewed ? "screen_reviewed" : "screen_unreviewed",
     by,
+    data: { platform },
   });
 
   if (reviewed) {
@@ -233,9 +275,11 @@ export async function setReviewed(
       firstPassJustCompleted = true;
     }
   }
+  const now = reviewOf(row, platform);
   return {
-    reviewedAt: iso(row.reviewedAt),
-    reviewedBy: row.reviewedBy,
+    platform,
+    reviewedAt: now?.at ?? null,
+    reviewedBy: now?.by ?? null,
     firstPassCompletedAt,
     firstPassJustCompleted,
     issueCount: firstPassJustCompleted ? await countFoundIssues(project.id) : null,
@@ -243,15 +287,15 @@ export async function setReviewed(
 }
 
 /**
- * SPEC §5: the first pass is complete when every non-deleted screen has `reviewedAt`. Sets
- * `firstPassCompletedAt` once and logs `first_pass_completed` (`auto`). Returns the time when *this*
+ * SPEC §5: the first pass is complete when every non-deleted screen is reviewed on every enabled platform.
+ * Sets `firstPassCompletedAt` once and logs `first_pass_completed` (`auto`). Returns the time when *this*
  * call completed it, else null.
  */
-async function maybeCompleteFirstPass(project: Project, by: string | null): Promise<string | null> {
+export async function maybeCompleteFirstPass(project: Project, by: string | null): Promise<string | null> {
   if (project.firstPassCompletedAt) return null;
   const db = getDb();
   const [{ total, unreviewed } = { total: 0, unreviewed: 1 }] = await db
-    .select({ total: count(), unreviewed: sql<number>`count(*) filter (where ${screens.reviewedAt} is null)`.mapWith(Number) })
+    .select({ total: count(), unreviewed: sql<number>`count(*) filter (where ${notFullyReviewed(project.platforms)})`.mapWith(Number) })
     .from(screens)
     .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)));
   if (total === 0 || unreviewed > 0) return null;

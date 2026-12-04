@@ -2,7 +2,9 @@
 
 import { ExternalLinkIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
+import { PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
 import type { Manifest } from "@shared/package-schema";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +16,8 @@ export function StepSummary({
   fileName,
   name,
   onNameChange,
+  platforms,
+  onPlatformsChange,
   lookup,
   onResumeExisting,
 }: {
@@ -21,6 +25,9 @@ export function StepSummary({
   fileName: string;
   name: string;
   onNameChange: (name: string) => void;
+  /** Platforms the project checks (SPEC §5; at least one). */
+  platforms: Platform[];
+  onPlatformsChange: (platforms: Platform[]) => void;
   lookup: PackageLookup | null;
   onResumeExisting: (projectId: string) => void;
 }) {
@@ -65,6 +72,23 @@ export function StepSummary({
         />
         {name.trim() === "" ? <p className="text-destructive text-sm">Enter a project name.</p> : null}
       </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Platforms</legend>
+        <p className="text-muted-foreground text-sm">Which builds you check against this design. You can change it later.</p>
+        <div className="flex gap-6">
+          {PLATFORMS.map((p) => (
+            <label key={p} className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={platforms.includes(p)}
+                disabled={platforms.length === 1 && platforms.includes(p)}
+                onCheckedChange={(v) => onPlatformsChange(v === true ? [...platforms, p] : platforms.filter((x) => x !== p))}
+              />
+              {PLATFORM_LABEL[p]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 rounded-xl border bg-white p-4 text-sm">
         <dt className="text-muted-foreground">Figma</dt>

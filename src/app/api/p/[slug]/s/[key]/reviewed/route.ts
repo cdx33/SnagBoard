@@ -6,11 +6,11 @@ import { handle, parseJson } from "@/server/http";
 import { screenKeyParam, slugParam } from "@/server/route-params";
 import { requireWritableProject, setReviewed } from "@/server/services/steps";
 
-/** Mark a screen reviewed / not reviewed (idempotent). */
+/** Mark a screen reviewed / not reviewed on one platform (idempotent). */
 export const POST = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/s/[key]/reviewed">) => {
   assertSameOrigin(req);
   const { slug, key } = await params;
   const project = await requireWritableProject(slugParam(slug));
-  const { reviewed } = await parseJson(req, setReviewedBodySchema);
-  return NextResponse.json(await setReviewed(project, screenKeyParam(key), reviewed, await getDisplayName()));
+  const { reviewed, platform } = await parseJson(req, setReviewedBodySchema);
+  return NextResponse.json(await setReviewed(project, screenKeyParam(key), reviewed, platform, await getDisplayName()));
 });

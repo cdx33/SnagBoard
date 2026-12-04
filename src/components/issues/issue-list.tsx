@@ -2,7 +2,9 @@
 
 import { cn } from "cn";
 import { HistoryIcon, MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
+import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { Segmented } from "@/components/app/segmented";
+import { statusOn } from "@/lib/issues/platforms";
 import { firstLine, isOnOlderShot, matchesFilter, newestFirst, type ListFilter } from "@/lib/issues/rules";
 import type { IssueDto } from "@/lib/issues/types";
 import { SeverityChip, StatusChip } from "./thread-popover";
@@ -14,11 +16,15 @@ const EMPTY: Record<ListFilter, string> = {
 };
 
 /**
- * Issues tab of the side panel (SPEC §6.1): this screen's issues, newest first, Open / All / Mine.
+ * Issues tab of the side panel (SPEC §6.1): this screen's issues on the shown platform (incl. both), newest first,
+ * Open / All / Mine, with the open count per platform.
  * Rows are buttons, so the issues are reachable with Tab + Enter (SPEC §12).
  */
 export function IssueList({
   issues,
+  all,
+  platform,
+  platforms,
   filter,
   onFilter,
   me,
@@ -27,7 +33,12 @@ export function IssueList({
   onSelect,
   readOnly,
 }: {
+  /** Issues on the shown platform, as seen there. */
   issues: IssueDto[];
+  /** Every issue of the screen (for the per-platform counts). */
+  all: IssueDto[];
+  platform: Platform;
+  platforms: readonly Platform[];
   filter: ListFilter;
   onFilter: (filter: ListFilter) => void;
   me: string | null;
@@ -52,6 +63,20 @@ export function IssueList({
         />
         <span className="text-muted-foreground ml-auto text-xs tabular-nums">{shown.length}</span>
       </div>
+      {platforms.length > 1 ? (
+        <p className="text-muted-foreground px-3 pb-2 text-xs tabular-nums" data-testid="platform-counts">
+          {platforms
+            .map((p) => {
+              const n = all.filter((i) => {
+                const st = statusOn(i, p);
+                return st === "open" || (st === "suggested" && i.status === "suggested");
+              }).length;
+              return `${PLATFORM_LABEL[p]} ${n}`;
+            })
+            .join(" · ")}{" "}
+          open
+        </p>
+      ) : null}
       {shown.length === 0 ? (
         <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center text-sm">
           <MessageSquareIcon className="size-6" />
@@ -64,7 +89,8 @@ export function IssueList({
       ) : (
         <ul aria-label="Issues on this screen" className="flex flex-col gap-px border-t">
           {shown.map((issue) => {
-            const older = isOnOlderShot(issue, currentShotId);
+            const older = isOnOlderShot(issue, platform, currentShotId);
+            const both = platforms.length > 1 && issue.platforms.length > 1;
             return (
               <li key={issue.id}>
                 <button
@@ -92,6 +118,8 @@ export function IssueList({
                   <span className="text-muted-foreground flex items-center gap-2 text-xs">
                     {issue.authorName}
                     {issue.target === "build" ? <span>· Build</span> : null}
+                    {both ? <span>· {issue.platforms.map((p) => PLATFORM_LABEL[p.platform]).join(" + ")}</span> : null}
+                    {issue.assignee ? <span>· → {issue.assignee}</span> : null}
                     {issue.replyCount > 0 ? (
                       <span className="flex items-center gap-0.5">
                         · <MessagesSquareIcon className="size-3" /> {issue.replyCount}
