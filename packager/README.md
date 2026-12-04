@@ -6,7 +6,7 @@ npm run package:build  -- --scan packages/<name>.scan.json      # add --no-publi
 npm run package:sample                                            # synthetic package, no Figma needed
 ```
 
-Needs `FIGMA_TOKEN` (and `SNAGBOARD_URL`, `TEAM_PASSCODE` and the `R2_*` vars to publish) in `.env.local` or the session's
+Needs `FIGMA_TOKEN` (and `SNAGBOARD_URL`, `TEAM_PASSCODE` and the `R2_*` vars — incl. `R2_JURISDICTION` for an EU bucket — to publish) in `.env.local` or the session's
 environment. Rules and options: `docs/PACKAGER.md` · format: `docs/PACKAGE-FORMAT.md` §1.
 
 | File | Does |

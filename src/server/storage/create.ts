@@ -17,7 +17,7 @@ export const DEFAULT_LOCAL_URL = "http://localhost:3000/api/storage";
 /** `env` must come from `parseStorageEnv` (which already checked the R2 vars are set). */
 export function storageConfigFromEnv(env: ResolvedStorageEnv, signingSecret?: string): StorageConfig {
   if (env.STORAGE_DRIVER === "r2") {
-    const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL } = env;
+    const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL, R2_JURISDICTION } = env;
     if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET || !R2_PUBLIC_URL) {
       throw new Error("R2 storage is not configured (R2_* variables).");
     }
@@ -27,6 +27,7 @@ export function storageConfigFromEnv(env: ResolvedStorageEnv, signingSecret?: st
       accessKeyId: R2_ACCESS_KEY_ID,
       secretAccessKey: R2_SECRET_ACCESS_KEY,
       bucket: R2_BUCKET,
+      ...(R2_JURISDICTION ? { jurisdiction: R2_JURISDICTION } : {}),
       publicUrl: R2_PUBLIC_URL,
     };
   }

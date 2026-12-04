@@ -57,7 +57,7 @@ Rules:
 - Tests: Vitest (unit), Playwright (e2e against `npm run dev` with a generated sample package).
 
 Env vars (document all in `.env.example`):
-`DATABASE_URL`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`); storage: `STORAGE_DRIVER` (`r2` | `local`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (all required for `r2`), optional `STORAGE_LOCAL_URL` / `STORAGE_LOCAL_DIR` (local driver); and for the packager only: `FIGMA_TOKEN`, `SNAGBOARD_URL` (e.g. `https://snagboard-six.vercel.app`; it also uses `TEAM_PASSCODE` and the R2 vars to publish).
+`DATABASE_URL`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`); storage: `STORAGE_DRIVER` (`r2` | `local`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (all required for `r2`), optional `R2_JURISDICTION` (`eu` | `fedramp`: bucket created in that jurisdiction → S3 endpoint `https://<R2_ACCOUNT_ID>.<R2_JURISDICTION>.r2.cloudflarestorage.com`), optional `STORAGE_LOCAL_URL` / `STORAGE_LOCAL_DIR` (local driver); and for the packager only: `FIGMA_TOKEN`, `SNAGBOARD_URL` (e.g. `https://snagboard-six.vercel.app`; it also uses `TEAM_PASSCODE` and the R2 vars to publish).
 Validate env at startup with zod and show a clear error page listing what is missing.
 
 ## 4. Data model (Postgres)

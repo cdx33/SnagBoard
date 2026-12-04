@@ -16,7 +16,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 | [~] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
 
-**The build is complete (B01–B08).** B0R (R2 storage) is code-complete; its live R2 check is blocked (see Decisions). From here on, use the usage prompts below.
+**The build is complete (B01–B08).** B0R (R2 storage) is code-complete and verified against the real (EU) bucket; waiting on Vercel env (`R2_JURISDICTION=eu`, R2 vars in Preview) to confirm the preview. From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -256,9 +256,11 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-04 · B0R · Health JSON is `{ok, db, storage}` (was `blob`); R2 check = 1-key ListObjects (works with an object-scoped token).
   CORS rule lives in `docs/r2-cors.json` (`*`, GET/HEAD/PUT, `content-type`/`if-none-match`); `npm run storage:cors` applies it with
   an admin token (the session token can't — paste it in the dashboard). Historical prompts B01–B03 still mention Blob (left as written).
-- 2026-12-04 · B0R · **Blocked: live R2 check.** From this session every R2 call (Put/Get/Head/Delete/List on `R2_BUCKET`) returns
-  `AccessDenied` (credentials are recognised — no signature or unknown-key error), so the R2 driver was verified offline only (presigned
-  URL shape) and all tests ran on the local driver. Fix the token (Object Read & Write, applied to this bucket) and re-run the smoke check.
+- 2026-12-04 · B0R · ~~Blocked: live R2 check~~ **Resolved:** the bucket is in the **EU jurisdiction**, whose S3 API only answers on
+  `https://<R2_ACCOUNT_ID>.eu.r2.cloudflarestorage.com` (the default host returned AccessDenied / NoSuchBucket). New optional env
+  `R2_JURISDICTION` (`eu` | `fedramp`, validated, case-insensitive) picks that endpoint for the S3 client, presigned URLs, the packager and
+  `storage:cors`. New `npm run storage:smoke` (list → presigned PUT → 412 on re-PUT → head → public GET → delete) passed against the real
+  bucket from the cloud session with `R2_JURISDICTION=eu`. Vercel needs `R2_JURISDICTION=eu` in Production **and** Preview.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -290,3 +292,5 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   browser PUTs via `POST /api/uploads`, inbox in the DB (`inbox_packages`, `POST /api/inbox`), packager publishes through the app with
   the passcode, `@vercel/blob` + `BLOB_READ_WRITE_TOKEN` removed; 21 new unit (264 total) + 47 e2e green on the local driver.
   Live R2 check blocked: the session's R2 token gets AccessDenied on the bucket.
+- 2026-12-04 · B0R (cont.) · PR (see hand-off) · AccessDenied cause = EU jurisdiction bucket → `R2_JURISDICTION`; `storage:smoke` green against the real
+  bucket; 2 new unit (266 total) green. Still `[~]`: Vercel preview build fails (env, not code — same build passes locally with `VERCEL=1`).

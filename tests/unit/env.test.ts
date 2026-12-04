@@ -93,6 +93,15 @@ describe("storage env", () => {
     expect(!http.ok && http.problems[0]?.name).toBe("R2_PUBLIC_URL");
   });
 
+  it("accepts an optional R2_JURISDICTION (eu | fedramp)", () => {
+    const none = parseEnv({ ...valid, ...r2, NODE_ENV: "production", R2_JURISDICTION: "" });
+    expect(none.ok && none.env.R2_JURISDICTION).toBeUndefined();
+    const eu = parseEnv({ ...valid, ...r2, NODE_ENV: "production", R2_JURISDICTION: " EU " });
+    expect(eu.ok && eu.env.R2_JURISDICTION).toBe("eu");
+    const bad = parseEnv({ ...valid, ...r2, NODE_ENV: "production", R2_JURISDICTION: "us" });
+    expect(!bad.ok && bad.problems[0]?.name).toBe("R2_JURISDICTION");
+  });
+
   it("parses storage on its own for the packager", () => {
     expect(parseStorageEnv({}, "r2").ok).toBe(false);
     const local = parseStorageEnv({ STORAGE_DRIVER: "local" }, "r2");
