@@ -25,6 +25,9 @@ Figma link ──(packager, Claude Code)──► .snagpkg.zip ──(import wiz
 1. vercel.com → **Add New → Project** → import the GitHub repo (framework: Next.js). The first deploy may fail
    until B01 has run — that's expected.
 2. Project → **Storage** → add **Neon** (Postgres) → connect to the project (all environments). This sets `DATABASE_URL`.
+   **Previews:** Neon preview branching (a database branch per preview deployment) hits the free plan's branch limit.
+   Turn preview branching **off** in the Neon integration, create a `dev` branch in Neon, and set `DATABASE_URL` for
+   **Preview** to the dev branch's connection string (Production keeps the main database).
 3. **Files go to Cloudflare R2** (dash.cloudflare.com → **R2 Object Storage**):
    1. **Create bucket**, e.g. `snagboard-files` → that name is `R2_BUCKET`.
    2. Bucket → **Settings → Public access**: turn on the **r2.dev subdomain** (or connect a custom domain). The URL it
@@ -149,6 +152,7 @@ WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.
 |---|---|
 | **Figma 403** when making a package | The `FIGMA_TOKEN` can't read that file: open the file in Figma with the token's account (it needs at least view access), or create a new personal access token with *File content: read* and update the environment variable. A 404 means the link or node id is wrong. |
 | **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to R2 with a signed URL — check the `R2_*` variables are set in Vercel (all environments) — `AccessDenied` on every call usually means a jurisdiction bucket without `R2_JURISDICTION` — the API token has *Object Read & Write* on the bucket, and the bucket's CORS policy matches `docs/r2-cors.json` (a CORS error in the browser console means it's missing). API bodies over their limit get `413` (see `docs/API.md`). |
+| **Preview deployment fails in ~1 second / "Branch limit reached"** | Neon preview branching hit the free plan's branch limit. Previews should use the Neon `dev` branch: in the Neon integration turn preview branching off, set `DATABASE_URL` for **Preview** to the dev connection string, and delete old `preview/…` branches in Neon. Production deploys don't create branches. |
 | **Preview link asks for a Vercel login** | Preview deployments are protected by default. Test on the production URL, or turn off *Settings → Deployment Protection → Vercel Authentication* for previews. |
 | **Import stopped halfway** (tab closed, network) | The start page shows "Import incomplete — Resume". Choose the **same** package again; finished screens are skipped and it continues. Or delete the project and import again. |
 | **"This project is archived"** | Archived projects are read-only. A team member restores it from the start page (⋯ → Restore). |
