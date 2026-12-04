@@ -15,7 +15,7 @@ You make a `.snagpkg.zip` with the repo's packager. Follow `docs/PACKAGER.md`. B
 ask only the questions listed here.
 
 1. **Check setup**: `FIGMA_TOKEN`, `SNAGBOARD_URL`, `TEAM_PASSCODE` and `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` exist as environment variables (or in
+   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (plus `R2_JURISDICTION` if the bucket has one) exist as environment variables (or in
    `.env.local`) — check presence only, never print them. If one is missing, tell the user how to add it in the
    Claude Code environment settings (README §3); for the Figma token: Figma → Settings → Security → Personal access
    tokens, scope *File content: Read-only*. Stop until they say done.

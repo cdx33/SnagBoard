@@ -16,6 +16,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "storage:cors": "tsx scripts/r2-cors.ts",
+    "storage:smoke": "tsx scripts/r2-smoke.ts",
     "package:scan": "tsx packager/cli.ts scan",
     "package:build": "tsx packager/cli.ts build",
     "package:sample": "tsx packager/cli.ts sample"

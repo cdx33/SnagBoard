@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStorage, storageConfigFromEnv } from "@/server/storage/create";
 import { createLocalStorage, localPath } from "@/server/storage/local";
 import { localUploadQuery, verifyLocalUpload } from "@/server/storage/local-signing";
-import { createR2Storage } from "@/server/storage/r2";
+import { createR2Storage, r2Endpoint } from "@/server/storage/r2";
 import { isValidKey, joinPublicUrl, keyFromPublicUrl, type Storage } from "@/server/storage/types";
 
 const SECRET = "s".repeat(32);
@@ -123,6 +123,22 @@ describe("R2 driver (offline)", () => {
     expect(signed.headers).toEqual({ "content-type": "image/png", "if-none-match": "*" });
   });
 
+  it("presigns against the jurisdiction endpoint when one is set", async () => {
+    const eu = createR2Storage({
+      driver: "r2",
+      accountId: "acc123",
+      accessKeyId: "AKID",
+      secretAccessKey: "SECRET",
+      bucket: "snagboard",
+      jurisdiction: "eu",
+      publicUrl: "https://files.example.com",
+    });
+    const signed = await eu.presignPut({ key: "projects/p1/screens/1-1.webp", contentType: "image/webp", size: 1, overwrite: true });
+    expect(new URL(signed.url).host).toBe("acc123.eu.r2.cloudflarestorage.com");
+    expect(r2Endpoint("acc123")).toBe("https://acc123.r2.cloudflarestorage.com");
+    expect(r2Endpoint("acc123", "fedramp")).toBe("https://acc123.fedramp.r2.cloudflarestorage.com");
+  });
+
   it("uses R2_PUBLIC_URL for reads", () => {
     expect(storage.publicUrl("inbox/pkg_1/a.snagpkg.zip")).toBe("https://files.example.com/inbox/pkg_1/a.snagpkg.zip");
     expect(storage.keyFromUrl("https://acc123.r2.cloudflarestorage.com/snagboard/inbox/pkg_1/a.snagpkg.zip")).toBeNull();
@@ -143,6 +159,17 @@ describe("storage config from env", () => {
       R2_PUBLIC_URL: "https://pub.r2.dev",
     });
     expect(createStorage(r2).driver).toBe("r2");
+    expect(r2).not.toHaveProperty("jurisdiction");
+    const eu = storageConfigFromEnv({
+      STORAGE_DRIVER: "r2",
+      R2_ACCOUNT_ID: "a",
+      R2_ACCESS_KEY_ID: "k",
+      R2_SECRET_ACCESS_KEY: "s",
+      R2_BUCKET: "b",
+      R2_JURISDICTION: "eu",
+      R2_PUBLIC_URL: "https://pub.r2.dev",
+    });
+    expect(eu).toMatchObject({ driver: "r2", jurisdiction: "eu" });
     expect(() => storageConfigFromEnv({ STORAGE_DRIVER: "r2" })).toThrow();
   });
 });

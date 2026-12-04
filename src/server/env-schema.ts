@@ -11,6 +11,10 @@ const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
 export const STORAGE_DRIVERS = ["r2", "local"] as const;
 export type StorageDriver = (typeof STORAGE_DRIVERS)[number];
 
+/** R2 data-location jurisdictions with their own S3 endpoint (`<account>.<jurisdiction>.r2.cloudflarestorage.com`). */
+export const R2_JURISDICTIONS = ["eu", "fedramp"] as const;
+export type R2Jurisdiction = (typeof R2_JURISDICTIONS)[number];
+
 /** File storage (SPEC §3): Cloudflare R2 in production, files on disk in dev and tests. */
 export const storageEnvSchema = z.object({
   STORAGE_DRIVER: z.preprocess(emptyToUndefined, z.enum(STORAGE_DRIVERS, { error: 'must be "r2" or "local"' }).optional()),
@@ -18,6 +22,11 @@ export const storageEnvSchema = z.object({
   R2_ACCESS_KEY_ID: optionalString,
   R2_SECRET_ACCESS_KEY: optionalString,
   R2_BUCKET: optionalString,
+  // Only for buckets created with a jurisdiction (e.g. EU); unset = the default endpoint.
+  R2_JURISDICTION: z.preprocess(
+    (v) => (typeof v === "string" ? emptyToUndefined(v.trim().toLowerCase()) : v),
+    z.enum(R2_JURISDICTIONS, { error: 'must be "eu", "fedramp" or empty' }).optional(),
+  ),
   R2_PUBLIC_URL: z.preprocess(
     emptyToUndefined,
     z.url({ protocol: /^https$/, error: "must be an https URL like https://pub-xxxx.r2.dev" }).optional(),

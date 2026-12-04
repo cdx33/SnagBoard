@@ -23,7 +23,7 @@ rename a category, change `order`. Build uses the edited scan file as truth.
 Output: `packages/<file-name-slug>-<page-slug>-<yyyymmdd-hhmm>.snagpkg.zip` plus a printed summary.
 
 **Publishing to the inbox** (unless `--no-publish`): needs `SNAGBOARD_URL`, `TEAM_PASSCODE` and the storage env
-(default driver `r2`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`; missing
+(default driver `r2`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`, optional `R2_JURISDICTION`; missing
 ones are listed and nothing is published). After the zip validates, build
 1. checks the app: `GET <SNAGBOARD_URL>/api/inbox` with header `x-snag-passcode` — fails clearly if the app can't be
    reached, the passcode is rejected (`401`) or passcode tries are locked out (`429`, 10 minutes), before uploading anything;

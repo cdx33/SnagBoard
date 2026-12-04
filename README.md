@@ -47,10 +47,14 @@ Figma link ──(packager, Claude Code)──► .snagpkg.zip ──(import wiz
    4. R2 overview → **Manage API tokens → Create API token**: permission **Object Read & Write**, *Apply to specific
       buckets only* → your bucket. Copy the **Access Key ID** (`R2_ACCESS_KEY_ID`) and **Secret Access Key**
       (`R2_SECRET_ACCESS_KEY`). Your **Account ID** (R2 overview, right side) is `R2_ACCOUNT_ID`.
+   5. If the bucket was created with a **jurisdiction** (bucket → Settings shows e.g. *European Union*), set
+      `R2_JURISDICTION=eu` (or `fedramp`). Its S3 endpoint is then `<R2_ACCOUNT_ID>.eu.r2.cloudflarestorage.com`;
+      without it every R2 call fails with `AccessDenied`. Leave it unset for normal buckets.
 4. Project → **Settings → Environment Variables**, add for all environments:
    - `TEAM_PASSCODE` — the team passcode (share privately).
    - `SESSION_SECRET` — 32+ random characters (e.g. `openssl rand -base64 32`).
-   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` — from step 3.
+   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` — from step 3,
+     plus `R2_JURISDICTION` if your bucket has one (step 3.5).
      (`STORAGE_DRIVER` is not needed: production defaults to `r2`.)
    - optional `NEXT_PUBLIC_JIRA_BASE_URL` — e.g. `https://yourco.atlassian.net`.
 5. **Function region**: Settings → Functions → London (lhr1), next to the database.
@@ -62,12 +66,12 @@ Each build prompt is one focused chunk. Run them in order, **one prompt per new 
 
 **Once — set up the Claude Code cloud environment** for this repo (environment settings):
 - Environment variables: `DATABASE_URL`, `TEAM_PASSCODE`, `SESSION_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (copy the values from Vercel), `SNAGBOARD_URL` (your production URL),
+  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`, `R2_JURISDICTION` if set (copy the values from Vercel), `SNAGBOARD_URL` (your production URL),
   and `FIGMA_TOKEN` when you have it (needed from B02). The packager publishes to the inbox through the production app
   (`SNAGBOARD_URL` + `TEAM_PASSCODE`) and uploads the zip to R2; the dev server and tests use local files.
   Tip: in Neon, create a `dev` branch and use *its* connection string here, so builds and tests never touch real data.
 - Network access: allow at least the npm registry, your Neon host (`*.neon.tech`), the R2 API host
-  (`<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`), your `R2_PUBLIC_URL` host (e.g. `pub-xxxx.r2.dev`), your production app
+  (`<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, or `<R2_ACCOUNT_ID>.eu.r2.cloudflarestorage.com` for an EU bucket), your `R2_PUBLIC_URL` host (e.g. `pub-xxxx.r2.dev`), your production app
   host, `vercel.com`, `api.figma.com` and Figma's image host (`*.figma.com` / `figma-alpha-api.s3.us-west-2.amazonaws.com`) —
   or choose full access.
 
@@ -144,7 +148,7 @@ WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.
 | Problem | What to do |
 |---|---|
 | **Figma 403** when making a package | The `FIGMA_TOKEN` can't read that file: open the file in Figma with the token's account (it needs at least view access), or create a new personal access token with *File content: read* and update the environment variable. A 404 means the link or node id is wrong. |
-| **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to R2 with a signed URL — check the `R2_*` variables are set in Vercel (all environments), the API token has *Object Read & Write* on the bucket, and the bucket's CORS policy matches `docs/r2-cors.json` (a CORS error in the browser console means it's missing). API bodies over their limit get `413` (see `docs/API.md`). |
+| **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to R2 with a signed URL — check the `R2_*` variables are set in Vercel (all environments) — `AccessDenied` on every call usually means a jurisdiction bucket without `R2_JURISDICTION` — the API token has *Object Read & Write* on the bucket, and the bucket's CORS policy matches `docs/r2-cors.json` (a CORS error in the browser console means it's missing). API bodies over their limit get `413` (see `docs/API.md`). |
 | **Preview link asks for a Vercel login** | Preview deployments are protected by default. Test on the production URL, or turn off *Settings → Deployment Protection → Vercel Authentication* for previews. |
 | **Import stopped halfway** (tab closed, network) | The start page shows "Import incomplete — Resume". Choose the **same** package again; finished screens are skipped and it continues. Or delete the project and import again. |
 | **"This project is archived"** | Archived projects are read-only. A team member restores it from the start page (⋯ → Restore). |

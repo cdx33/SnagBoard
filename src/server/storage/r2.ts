@@ -7,6 +7,7 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { R2Jurisdiction } from "../env-schema";
 import { UPLOAD_URL_TTL_S } from "./local";
 import { assertPrefix, assertValidKey, joinPublicUrl, keyFromPublicUrl, type Storage } from "./types";
 
@@ -16,19 +17,24 @@ export interface R2StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
+  /** Set when the bucket was created in a jurisdiction (e.g. EU); it changes the S3 endpoint. */
+  jurisdiction?: R2Jurisdiction;
   /** Public bucket URL (r2.dev subdomain or custom domain). */
   publicUrl: string;
 }
 
-export function r2Endpoint(accountId: string): string {
-  return `https://${accountId}.r2.cloudflarestorage.com`;
+/** S3 endpoint of the account; jurisdiction buckets (EU, FedRAMP) only answer on their own host. */
+export function r2Endpoint(accountId: string, jurisdiction?: R2Jurisdiction): string {
+  return jurisdiction
+    ? `https://${accountId}.${jurisdiction}.r2.cloudflarestorage.com`
+    : `https://${accountId}.r2.cloudflarestorage.com`;
 }
 
 export function createR2Client(config: R2StorageConfig): S3Client {
   return new S3Client({
     region: "auto",
-    endpoint: r2Endpoint(config.accountId),
-    // Path-style URLs: uploads go to one host (`<account>.r2.cloudflarestorage.com`), easy to allow-list.
+    endpoint: r2Endpoint(config.accountId, config.jurisdiction),
+    // Path-style URLs: uploads go to one host (`<account>[.<jurisdiction>].r2.cloudflarestorage.com`), easy to allow-list.
     forcePathStyle: true,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     // Newer SDKs add CRC32 checksum params by default; a browser PUT can't send them, so only when required.
