@@ -10,8 +10,8 @@ const screen = (key: string, over: Partial<MapScreen>): MapScreen => ({
   thumb: "",
   tw: 1,
   th: 1,
-  reviewed: false,
-  shot: false,
+  reviewed: { ios: false, android: false },
+  shot: { ios: false, android: false },
   open: 0,
   sev: null,
   suggested: 0,
@@ -22,13 +22,13 @@ const screen = (key: string, over: Partial<MapScreen>): MapScreen => ({
 });
 
 const list = [
-  screen("a", { name: "SPLASH SCREEN", reviewed: true }),
-  screen("b", { name: "PDP - DEFAULT", state: "Default", open: 2, sev: "P2", els: ["Price", "Add to bag"], shot: true }),
-  screen("c", { name: "CART", reviewed: true, shot: true }),
+  screen("a", { name: "SPLASH SCREEN", reviewed: { ios: true, android: false } }),
+  screen("b", { name: "PDP - DEFAULT", state: "Default", open: 2, sev: "P2", els: ["Price", "Add to bag"], shot: { ios: true, android: false } }),
+  screen("c", { name: "CART", reviewed: { ios: true, android: true }, shot: { ios: true, android: true } }),
 ];
 
 describe("map filters", () => {
-  const keys = (filter: Parameters<typeof visibleScreens>[1], q = "") => visibleScreens(list, filter, q).map((s) => s.key);
+  const keys = (filter: Parameters<typeof visibleScreens>[1], q = "", p: "ios" | "android" = "ios") => visibleScreens(list, filter, q, p).map((s) => s.key);
 
   it("filters by review, open issues and build shots", () => {
     expect(keys("all")).toEqual(["a", "b", "c"]);
@@ -36,6 +36,12 @@ describe("map filters", () => {
     expect(keys("open")).toEqual(["b"]);
     expect(keys("shot")).toEqual(["b", "c"]);
     expect(keys("no_shot")).toEqual(["a"]);
+  });
+
+  it("uses the shown platform for review and build-shot filters", () => {
+    expect(keys("not_reviewed", "", "android")).toEqual(["a", "b"]);
+    expect(keys("shot", "", "android")).toEqual(["c"]);
+    expect(keys("no_shot", "", "android")).toEqual(["a", "b"]);
   });
 
   it("searches name, state and element names, ignoring case", () => {

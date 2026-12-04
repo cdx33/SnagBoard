@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
-import { LIMITS } from "@shared/constants";
+import { LIMITS, type Platform } from "@shared/constants";
 import { useDisplayName } from "@/hooks/use-display-name";
 import { postJson } from "@/lib/api-client";
 import { withRetry } from "@/lib/retry";
@@ -19,7 +19,8 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
 }
 
 /**
- * Build shot upload (SPEC §6.1): name gate first, browser → storage (`projects/<id>/build/<key>-<ts>.<ext>`),
+ * Build shot upload (SPEC §6.1) for one platform: name gate first, browser → storage
+ * (`projects/<id>/build/<key>-<platform>-<ts>.<ext>`),
  * then metadata to our API. Warns (doesn't block) on a different aspect ratio.
  */
 export function useBuildShotUpload({
@@ -34,10 +35,10 @@ export function useBuildShotUpload({
   const [name] = useDisplayName();
   const [uploading, setUploading] = useState<string | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
-  const waiting = useRef<{ file: File; screen: StepScreen } | null>(null);
+  const waiting = useRef<{ file: File; screen: StepScreen; platform: Platform } | null>(null);
 
   const run = useCallback(
-    async (file: File, screen: StepScreen) => {
+    async (file: File, screen: StepScreen, platform: Platform) => {
       const type = file.type;
       if (!isBuildShotType(type)) {
         toast.error("Use a PNG, JPG or WebP image.");
@@ -55,7 +56,7 @@ export function useBuildShotUpload({
         const url = await withRetry(
           () =>
             uploadToStorage({
-              pathname: buildShotPath(projectId, screen.key, type),
+              pathname: buildShotPath(projectId, screen.key, platform, type),
               body: file,
               contentType: type,
               clientPayload: { slug },
@@ -66,6 +67,7 @@ export function useBuildShotUpload({
         const { buildShot } = await postJson<{ buildShot: StepBuildShot }>(`/api/p/${slug}/s/${screen.key}/build-shots`, {
           url,
           ...size,
+          platform,
         });
         onUploaded(screen.key, buildShot);
         if (hasAspectWarning({ width: screen.frameW, height: screen.frameH }, size)) {
@@ -84,17 +86,17 @@ export function useBuildShotUpload({
 
   /** Starts an upload; asks for the reviewer's name first if it isn't set. */
   const start = useCallback(
-    (file: File, screen: StepScreen) => {
+    (file: File, screen: StepScreen, platform: Platform) => {
       if (uploading) {
         toast.info("Wait for the current upload to finish.");
         return;
       }
       if (!name) {
-        waiting.current = { file, screen };
+        waiting.current = { file, screen, platform };
         setGateOpen(true);
         return;
       }
-      void run(file, screen);
+      void run(file, screen, platform);
     },
     [name, run, uploading],
   );
@@ -105,7 +107,7 @@ export function useBuildShotUpload({
     onDone: () => {
       const w = waiting.current;
       waiting.current = null;
-      if (w) void run(w.file, w.screen);
+      if (w) void run(w.file, w.screen, w.platform);
     },
   };
 

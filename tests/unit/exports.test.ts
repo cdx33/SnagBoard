@@ -14,7 +14,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@1)", () => {
+describe("export.md (snag-report@2)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -24,7 +24,7 @@ describe("export.md (snag-report@1)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@1 -->");
+    expect(md).toContain("<!-- snag-report@2 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -39,6 +39,23 @@ describe("export.md (snag-report@1)", () => {
   it("says so when nothing matches", () => {
     expect(renderReport(dataset({ issues: [] }))).toContain("No issues match this filter.");
   });
+
+  it("lists every issue's platforms with their status, the assignee, and platform links", () => {
+    const md = renderReport(dataset());
+    expect(md).toContain("- Platforms: iOS, Android");
+    expect(md).toContain("- **Platforms:** iOS open (last confirmed: round 2) · Android resolved");
+    expect(md).toContain("- **Assignee:** Ben");
+    expect(md).toContain("/s/101-2?issue=12&platform=ios");
+    expect(md).toContain("/issues/12/crop.png?platform=ios");
+  });
+
+  it("with a platform filter, counts and links use that platform", () => {
+    const d = dataset({ filter: { ...dataset().filter, status: ["open", "resolved"], platform: "android" } });
+    const md = renderReport({ ...d, issues: d.issues.filter((i) => i.platforms.some((p) => p.platform === "android")) });
+    expect(md).toContain("platform=android");
+    expect(md).toContain("- Counts: 1 open · 1 resolved");
+    expect(md).toContain("/s/101-3?issue=20&platform=android");
+  });
 });
 
 describe("export.csv (Jira)", () => {
@@ -51,10 +68,23 @@ describe("export.csv (Jira)", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     const lines = csv.slice(1).split("\r\n");
     expect(lines[0]).toBe(CSV_COLUMNS.join(","));
-    expect(CSV_COLUMNS).toEqual(["Summary", "Description", "Priority", "Labels", "Snag ID", "Screen", "Figma link", "Snag link", "Image link"]);
-    expect(csv).toContain(",High,snag-abc234defghj-14,SNAG-14,");
-    expect(csv).toContain(",Medium,snag-abc234defghj-12,SNAG-12,");
-    expect(csv).toContain(",Low,snag-abc234defghj-3,SNAG-3,");
+    expect(CSV_COLUMNS).toEqual([
+      "Summary",
+      "Description",
+      "Priority",
+      "Labels",
+      "Labels",
+      "Labels",
+      "Snag ID",
+      "Platform",
+      "Screen",
+      "Figma link",
+      "Snag link",
+      "Image link",
+    ]);
+    expect(csv).toContain(",High,snag-abc234defghj-14,ios,,SNAG-14,iOS,");
+    expect(csv).toContain(',Medium,snag-abc234defghj-12,ios,android,SNAG-12,"iOS, Android",');
+    expect(csv).toContain(",Low,snag-abc234defghj-3,ios,,SNAG-3,iOS,");
   });
 
   it("escapes quotes, commas and line breaks", () => {
@@ -70,7 +100,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@1)", () => {
+describe("export.json (snag-export@2)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -81,12 +111,22 @@ describe("export.json (snag-export@1)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(pdp.buildShot?.url).toContain("/build/101-2-1.png");
-    expect(pdp.compareUrls).toEqual([`https://snag.example.com/api/p/abc234defghj/s/101-2/compare.png?tile=1`]);
-    expect(json.screens.find((s) => s.key === "101-3")!.compareUrls).toHaveLength(Math.ceil(((4228 * 2 * 600) / 860) / COMPARE_TILE_MAX_HEIGHT));
+    expect(json.format).toBe("snag-export@2");
+    expect(json.project.platforms).toEqual(["ios", "android"]);
+    expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
+    expect(pdp.buildShots.android).toBeNull();
+    expect(pdp.reviewed).toEqual({ ios: true, android: false });
+    expect(pdp.compareUrls.ios).toEqual([`https://snag.example.com/api/p/abc234defghj/s/101-2/compare.png?tile=1&platform=ios`]);
+    expect(json.screens.find((s) => s.key === "101-3")!.compareUrls.ios).toHaveLength(Math.ceil(((4228 * 2 * 600) / 860) / COMPARE_TILE_MAX_HEIGHT));
     const i12 = json.issues.find((i) => i.number === 12)!;
     expect(i12.replies).toHaveLength(2);
-    expect(i12.links.crop).toBe("https://snag.example.com/api/p/abc234defghj/issues/12/crop.png");
+    expect(i12.assignee).toBe("Ben");
+    expect(i12.platforms.map((p) => [p.platform, p.status])).toEqual([
+      ["ios", "open"],
+      ["android", "resolved"],
+    ]);
+    expect(i12.links.crop.android).toBe("https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=android");
+    expect(json.counts.byPlatform.android?.open).toBe(1);
     expect(json.issues.find((i) => i.number === 14)!.buildShotUrl).toContain("/build/");
     expect(json.counts.suggested).toBe(2);
   });
@@ -115,15 +155,26 @@ describe("helpers", () => {
     expect(countsLine(issues)).toBe("4 open (P1 2 · P2 1 · P3 1)");
     expect(countsLine([])).toBe("0 issues");
     expect(filterText(dataset().filter)).toBe("status=open");
-    expect(filterText({ status: ["open", "resolved"], severity: ["P1"], category: "c2", round: 2, source: "claude", hasJira: false })).toBe(
-      "status=open,resolved · severity=P1 · category=c2 · round=2 · source=claude · hasJira=false",
-    );
+    expect(
+      filterText({
+        status: ["open", "resolved"],
+        severity: ["P1"],
+        category: "c2",
+        round: 2,
+        source: "claude",
+        hasJira: false,
+        platform: "android",
+        assignee: "Ben",
+        numbers: [3, 12],
+      }),
+    ).toBe("status=open,resolved · severity=P1 · category=c2 · round=2 · source=claude · hasJira=false · platform=android · assignee=Ben · numbers=3,12");
   });
 
   it("builds export links from the dashboard filters (never exporting suggestions)", () => {
     expect(exportSearch(DEFAULT_FILTERS)).toBe("?status=open");
     expect(exportSearch({ ...DEFAULT_FILTERS, status: "suggested" })).toBe("?status=open");
     expect(exportSearch({ ...DEFAULT_FILTERS, status: "all", severity: "P1", hasJira: false, round: 2 })).toBe("?status=all&severity=P1&round=2&hasJira=false");
+    expect(exportSearch({ ...DEFAULT_FILTERS, platform: "ios", assignee: "Ben" }, [3, 12])).toBe("?platform=ios&status=open&assignee=Ben&numbers=3%2C12");
   });
 });
 
@@ -135,6 +186,7 @@ describe("shared filter parser", () => {
   });
 
   it("reads every SPEC filter", () => {
+    expect(parse("platform=android&assignee=Ben&numbers=3,12&status=open")).toMatchObject({ platform: "android", assignee: "Ben", numbers: [3, 12] });
     expect(parse("status=open,resolved&severity=P1,P2&category=c2&round=2&source=claude&hasJira=false")).toMatchObject({
       status: ["open", "resolved"],
       severity: ["P1", "P2"],

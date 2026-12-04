@@ -35,6 +35,7 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     elementName: "Price",
     body: "Wrong colour",
     severity: "P2",
+    platform: "ios",
     ...over,
   });
 
@@ -131,12 +132,33 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
   it("enforces status transitions and sets resolved fields", async () => {
     const issue = await createIssue(project, pin(), "Tester");
     const resolved = await updateIssue(project, issue.number, { version: issue.version, status: "resolved" }, "Ann");
-    expect(resolved).toMatchObject({ status: "resolved", resolvedBy: "Ann" });
-    expect(resolved.resolvedAt).not.toBeNull();
+    expect(resolved).toMatchObject({ status: "resolved", platforms: [{ platform: "ios", status: "resolved", resolvedBy: "Ann" }] });
+    expect(resolved.platforms[0]!.resolvedAt).not.toBeNull();
     await expectConflict(updateIssue(project, issue.number, { version: resolved.version, status: "wont_fix" }, "Ann"));
     const reopened = await updateIssue(project, issue.number, { version: resolved.version, status: "open" }, "Ann");
-    expect(reopened).toMatchObject({ status: "open", resolvedAt: null, resolvedBy: null });
+    expect(reopened).toMatchObject({ status: "open", platforms: [{ platform: "ios", status: "open", resolvedAt: null, resolvedBy: null }] });
     await expectConflict(acceptIssue(project, issue.number, reopened.version, "Ann"));
+  }, 30_000);
+
+  it("keeps a status per platform; overall is open while any platform is open (SPEC §5)", async () => {
+    const issue = await createIssue(project, pin(), "Tester");
+    expect(issue.platforms.map((p) => [p.platform, p.status])).toEqual([["ios", "open"]]);
+    const both = await updateIssue(project, issue.number, { version: issue.version, alsoOn: "android" }, "Ann");
+    expect(both.platforms.map((p) => [p.platform, p.status])).toEqual([
+      ["ios", "open"],
+      ["android", "open"],
+    ]);
+    const fixed = await updateIssue(project, issue.number, { version: both.version, status: "resolved", platform: "android" }, "Ann");
+    expect(fixed.status).toBe("open");
+    expect(fixed.platforms.find((p) => p.platform === "android")).toMatchObject({ status: "resolved", resolvedBy: "Ann" });
+    expect((await listIssues(project, { status: ["open"], platform: "android" })).map((i) => i.number)).not.toContain(issue.number);
+    const done = await updateIssue(project, issue.number, { version: fixed.version, status: "resolved", platform: "ios" }, "Ann");
+    expect(done.status).toBe("resolved");
+    const assigned = await updateIssue(project, issue.number, { version: done.version, assignee: "Ben" }, "Ann");
+    expect(assigned.assignee).toBe("Ben");
+    const removed = await updateIssue(project, issue.number, { version: assigned.version, removeFrom: "android" }, "Ann");
+    expect(removed.platforms.map((p) => p.platform)).toEqual(["ios"]);
+    await expect(updateIssue(project, issue.number, { version: removed.version, removeFrom: "ios" }, "Ann")).rejects.toBeInstanceOf(ApiError);
   }, 30_000);
 
   it("soft-deletes, restores and logs events; replies count", async () => {

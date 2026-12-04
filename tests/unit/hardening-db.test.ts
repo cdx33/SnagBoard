@@ -45,6 +45,7 @@ describe.skipIf(!hasDb)("hardening (database)", () => {
         packageId: `pkg_vitest_b08_${Date.now()}`,
         device: { width: 430, viewportHeight: 932 },
         status: "ready",
+        platforms: ["ios"],
       })
       .returning();
     project = p!;
@@ -101,8 +102,8 @@ describe.skipIf(!hasDb)("hardening (database)", () => {
   }, 60_000);
 
   it("deleting the last unreviewed screen completes the first pass (SPEC §5)", async () => {
-    await setReviewed(project, A, true, "Tester");
-    const r = await setReviewed(project, B, true, "Tester");
+    await setReviewed(project, A, true, "ios", "Tester");
+    const r = await setReviewed(project, B, true, "ios", "Tester");
     expect(r.firstPassJustCompleted).toBe(false);
     const res = await deleteScreen(project, C, "Team");
     expect(res.firstPassCompletedAt).not.toBeNull();

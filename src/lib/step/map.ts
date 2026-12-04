@@ -1,3 +1,4 @@
+import type { Platform } from "@shared/constants";
 import type { MapScreen } from "@/lib/stats-types";
 
 /** Map filters and search (SPEC §7). Pure, so they are unit-tested. */
@@ -19,18 +20,19 @@ export type MapSize = (typeof MAP_SIZES)[number];
 /** Column width (px) per thumbnail size. */
 export const MAP_COLUMN_PX: Record<MapSize, number> = { s: 120, m: 168, l: 232 };
 
-export function matchesMapFilter(s: MapScreen, filter: MapFilter): boolean {
+/** Filters use the shown platform (SPEC §7); `open` is already counted for it by the API. */
+export function matchesMapFilter(s: MapScreen, filter: MapFilter, platform: Platform): boolean {
   switch (filter) {
     case "all":
       return true;
     case "not_reviewed":
-      return !s.reviewed;
+      return !s.reviewed[platform];
     case "open":
       return s.open > 0;
     case "shot":
-      return s.shot;
+      return s.shot[platform];
     case "no_shot":
-      return !s.shot;
+      return !s.shot[platform];
   }
 }
 
@@ -43,6 +45,6 @@ export function matchesMapQuery(s: MapScreen, query: string): boolean {
 }
 
 /** Screens that pass the filter and the search, in project order. */
-export function visibleScreens(screens: readonly MapScreen[], filter: MapFilter, query: string): MapScreen[] {
-  return screens.filter((s) => matchesMapFilter(s, filter) && matchesMapQuery(s, query));
+export function visibleScreens(screens: readonly MapScreen[], filter: MapFilter, query: string, platform: Platform): MapScreen[] {
+  return screens.filter((s) => matchesMapFilter(s, filter, platform) && matchesMapQuery(s, query));
 }

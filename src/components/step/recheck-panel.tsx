@@ -5,6 +5,8 @@ import { CheckIcon, RotateCcwIcon } from "lucide-react";
 import { SeverityChip } from "@/components/issues/thread-popover";
 import { Button } from "@/components/ui/button";
 import { firstLine } from "@/lib/issues/rules";
+import type { Platform } from "@shared/constants";
+import { entryOn } from "@/lib/issues/platforms";
 import type { IssueDto } from "@/lib/issues/types";
 
 /**
@@ -13,6 +15,8 @@ import type { IssueDto } from "@/lib/issues/types";
  * confirms it in the current round.
  */
 export function RecheckPanel({
+  platform,
+  label,
   round,
   issues,
   openNumber,
@@ -20,6 +24,10 @@ export function RecheckPanel({
   onStillThere,
   onFixed,
 }: {
+  /** The platform being re-checked (SPEC §5: per platform). */
+  platform: Platform;
+  /** "iOS" when the project checks two platforms, else null. */
+  label: string | null;
   round: number;
   /** Open issues of this screen created before `round`. */
   issues: readonly IssueDto[];
@@ -28,12 +36,16 @@ export function RecheckPanel({
   onStillThere: (issue: IssueDto) => void;
   onFixed: (issue: IssueDto) => void;
 }) {
-  const left = issues.filter((i) => i.lastConfirmedRound !== round).length;
+  const confirmedIn = (i: IssueDto) => entryOn(i, platform)?.lastConfirmedRound ?? null;
+  const left = issues.filter((i) => confirmedIn(i) !== round).length;
   return (
     <section aria-label="Re-check" className="flex max-h-[55%] shrink-0 flex-col border-b bg-indigo-50/40">
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
         <RotateCcwIcon className="size-4 text-indigo-700" aria-hidden />
-        <h2 className="text-sm font-semibold">Re-check · Round {round}</h2>
+        <h2 className="text-sm font-semibold">
+          Re-check · Round {round}
+          {label ? ` · ${label}` : ""}
+        </h2>
         <span className="text-muted-foreground ml-auto text-xs" aria-live="polite">
           {issues.length === 0 ? "Nothing to re-check here" : left === 0 ? "All checked" : `${left} to check`}
         </span>
@@ -43,7 +55,7 @@ export function RecheckPanel({
       ) : (
         <ul className="flex flex-col gap-2 overflow-y-auto px-3 pb-3">
           {issues.map((issue) => {
-            const confirmed = issue.lastConfirmedRound === round;
+            const confirmed = confirmedIn(issue) === round;
             return (
               <li
                 key={issue.id}

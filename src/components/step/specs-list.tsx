@@ -3,18 +3,13 @@
 import { cn } from "cn";
 import { CopyIcon } from "lucide-react";
 import { useMemo } from "react";
-import { toast } from "sonner";
 import type { Annotations } from "@shared/package-schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countMatches, fontKey, fontName, fontSize, letterSpacing, type SpecsSelection } from "@/lib/step/specs";
+import { copyText } from "@/lib/clipboard";
 
-async function copyHex(hex: string) {
-  try {
-    await navigator.clipboard.writeText(hex);
-    toast.success(`Copied ${hex}`);
-  } catch {
-    toast.error("Couldn't copy. Select the text and copy it instead.");
-  }
+function copyHex(hex: string) {
+  void copyText(hex, `Copied ${hex}`, "Couldn't copy. Select the text and copy it instead.");
 }
 
 /**

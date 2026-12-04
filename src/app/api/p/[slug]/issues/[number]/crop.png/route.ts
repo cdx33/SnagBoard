@@ -1,5 +1,6 @@
 import { handle } from "@/server/http";
 import { imageResponse } from "@/server/exports/response";
+import { parsePlatform } from "@/lib/issues/platforms";
 import { cropForIssue } from "@/server/exports/render";
 import { issueNumberParam, slugParam } from "@/server/route-params";
 import { requireViewableProject } from "@/server/services/steps";
@@ -11,7 +12,7 @@ import { requireViewableProject } from "@/server/services/steps";
 export const GET = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/issues/[number]/crop.png">) => {
   const { slug, number } = await params;
   const project = await requireViewableProject(slugParam(slug));
-  const crop = await cropForIssue(project, issueNumberParam(number));
+  const crop = await cropForIssue(project, issueNumberParam(number), parsePlatform(new URL(req.url).searchParams.get("platform")));
   const headers = { etag: crop.etag, "cache-control": "public, no-cache" };
   if (req.headers.get("if-none-match") === crop.etag) return new Response(null, { status: 304, headers });
   return imageResponse(await crop.render(), headers);

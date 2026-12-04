@@ -1,10 +1,12 @@
-import type { IssueSource, IssueStatus, Severity, VariantKind } from "@shared/constants";
+import type { IssueSource, IssueStatus, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
+import type { StatCounts } from "@/lib/stats-types";
 
 /** The data every export is rendered from (SPEC §9). Plain values only, so the renderers are pure. */
 
 export interface ExportShot {
   id: string;
+  platform: Platform;
   url: string;
   width: number;
   height: number;
@@ -30,8 +32,9 @@ export interface ExportScreen {
   thumbUrl: string;
   annotationsUrl: string | null;
   variantKind: VariantKind | null;
-  reviewed: boolean;
-  buildShot: ExportShot | null;
+  reviewed: Record<Platform, boolean>;
+  /** Current build shot per platform. */
+  buildShots: Record<Platform, ExportShot | null>;
 }
 
 export type ExportReply = Pick<ReplyDto, "authorName" | "body" | "createdAt">;
@@ -49,6 +52,9 @@ export interface ExportFilter {
   round: number | null;
   source: IssueSource | null;
   hasJira: boolean | null;
+  platform: Platform | null;
+  assignee: string | null;
+  numbers: number[] | null;
 }
 
 export interface ExportCounts {
@@ -61,6 +67,7 @@ export interface ExportCounts {
   wontFix: number;
   suggested: number;
   bySeverity: Record<Severity, number>;
+  byPlatform: Partial<Record<Platform, StatCounts>>;
 }
 
 export interface ExportDataset {
@@ -73,6 +80,8 @@ export interface ExportDataset {
     name: string;
     status: string;
     currentRound: number;
+    /** Enabled platforms, UI order. */
+    platforms: Platform[];
     firstPassCompletedAt: string | null;
     figmaUrl: string;
     figmaFileKey: string;

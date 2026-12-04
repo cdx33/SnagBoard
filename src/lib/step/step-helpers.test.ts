@@ -9,14 +9,17 @@ const PROJECT = "0b6a3c5e-3f1d-4b9a-9c1e-2d7f8a6b5c4d";
 
 describe("build shot paths", () => {
   it("builds and parses the storage path", () => {
-    const path = buildShotPath(PROJECT, "101-530", "image/jpeg", 1764770400000);
-    expect(path).toBe(`projects/${PROJECT}/build/101-530-1764770400000.jpg`);
-    expect(parseBuildShotPath(path)).toEqual({ projectId: PROJECT, screenKey: "101-530" });
+    const path = buildShotPath(PROJECT, "101-530", "android", "image/jpeg", 1764770400000);
+    expect(path).toBe(`projects/${PROJECT}/build/101-530-android-1764770400000.jpg`);
+    expect(parseBuildShotPath(path)).toEqual({ projectId: PROJECT, screenKey: "101-530", platform: "android" });
+    expect(parseBuildShotPath(buildShotPath(PROJECT, "101-530", "ios", "image/png", 1764770400000))).toMatchObject({ platform: "ios" });
   });
 
   it("rejects other paths", () => {
     expect(parseBuildShotPath(`projects/${PROJECT}/screens/101-530.webp`)).toBeNull();
-    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-1764770400000.gif`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-ios-1764770400000.gif`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-1764770400000.png`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-web-1764770400000.png`)).toBeNull();
     expect(parseBuildShotPath(`projects/${PROJECT}/build/../101-530-1764770400000.png`)).toBeNull();
     expect(parseBuildShotPath(`projects/not-a-uuid/build/101-530-1764770400000.png`)).toBeNull();
   });

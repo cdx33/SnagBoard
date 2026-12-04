@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { newEntry, type IssuePlatformDto } from "@/lib/issues/platforms";
 import type { IssueDto } from "@/lib/issues/types";
 import { applyDashboardFilters, dashboardHref, DEFAULT_FILTERS, filtersToSearch, parseDashboardFilters, toApiQuery } from "./filters";
+
+const on = (platform: IssuePlatformDto["platform"], over: Partial<IssuePlatformDto> = {}): IssuePlatformDto => ({
+  platform,
+  ...newEntry("open"),
+  place: null,
+  ...over,
+});
 
 const issue = (over: Partial<IssueDto>): IssueDto => ({
   id: "i",
@@ -8,6 +16,7 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   screenKey: "101-1",
   target: "design",
   buildShotId: null,
+  buildPlatform: null,
   shape: "pin",
   x: 0,
   y: 0,
@@ -19,11 +28,12 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   status: "open",
   source: "human",
   roundCreated: 1,
-  lastConfirmedRound: null,
+  platforms: [on("ios")],
   jiraKey: null,
+  assignee: null,
+  lastSentAt: null,
+  lastSentTo: null,
   authorName: "Ann",
-  resolvedAt: null,
-  resolvedBy: null,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
   version: 1,
@@ -34,14 +44,36 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
 describe("dashboard filters", () => {
   it("defaults to open issues and ignores bad values", () => {
     expect(parseDashboardFilters({})).toEqual(DEFAULT_FILTERS);
-    const f = parseDashboardFilters({ status: "nonsense", severity: "P9", round: "-3", group: "x", hasJira: "maybe" });
+    const f = parseDashboardFilters({ status: "nonsense", severity: "P9", round: "-3", group: "x", hasJira: "maybe", platform: "web" });
     expect(f).toEqual(DEFAULT_FILTERS);
   });
 
   it("round-trips through the query string, leaving defaults out", () => {
     expect(filtersToSearch(DEFAULT_FILTERS)).toBe("");
-    const f = parseDashboardFilters({ status: "all", severity: "P1", category: "cart", round: "2", source: "claude", hasJira: "true", group: "new", q: " price " });
-    expect(f).toMatchObject({ status: "all", severity: "P1", category: "cart", round: 2, source: "claude", hasJira: true, group: "new", q: "price" });
+    const f = parseDashboardFilters({
+      status: "all",
+      severity: "P1",
+      category: "cart",
+      round: "2",
+      source: "claude",
+      hasJira: "true",
+      platform: "android",
+      assignee: " Ben ",
+      group: "new",
+      q: " price ",
+    });
+    expect(f).toMatchObject({
+      status: "all",
+      severity: "P1",
+      category: "cart",
+      round: 2,
+      source: "claude",
+      hasJira: true,
+      platform: "android",
+      assignee: "Ben",
+      group: "new",
+      q: "price",
+    });
     expect(parseDashboardFilters(Object.fromEntries(new URLSearchParams(filtersToSearch(f))))).toEqual(f);
   });
 
@@ -54,17 +86,18 @@ describe("dashboard filters", () => {
   it("maps to the API filters", () => {
     expect(toApiQuery(DEFAULT_FILTERS)).toMatchObject({ status: ["open"] });
     expect(toApiQuery({ ...DEFAULT_FILTERS, status: "all", severity: "P3", hasJira: false })).toMatchObject({ status: "all", severity: ["P3"], hasJira: false });
+    expect(toApiQuery({ ...DEFAULT_FILTERS, platform: "ios", assignee: "Ben" })).toMatchObject({ platform: "ios", assignee: "Ben" });
   });
 
   it("applies the round groups and the search box", () => {
     const list = [
-      issue({ number: 1, roundCreated: 1, lastConfirmedRound: 2 }), // persisting in round 2
+      issue({ number: 1, roundCreated: 1, platforms: [on("ios", { lastConfirmedRound: 2 })] }), // persisting in round 2
       issue({ number: 2, roundCreated: 1 }), // not re-checked
       issue({ number: 3, roundCreated: 2, elementName: "Banner" }), // new
       issue({ number: 4, roundCreated: 2, status: "suggested" }), // suggested is never "new"
     ];
     const ctx = () => ({ screenName: "CART", stateLabel: null });
-    const numbers = (f: Partial<typeof DEFAULT_FILTERS>) => applyDashboardFilters(list, { ...DEFAULT_FILTERS, ...f }, 2, ctx).map((i) => i.number);
+    const numbers = (f: Partial<typeof DEFAULT_FILTERS>) => applyDashboardFilters(list, { ...DEFAULT_FILTERS, ...f }, 2, ["ios", "android"], ctx).map((i) => i.number);
     expect(numbers({ group: "persisting" })).toEqual([1]);
     expect(numbers({ group: "not_rechecked" })).toEqual([2]);
     expect(numbers({ group: "new" })).toEqual([3]);
@@ -72,5 +105,20 @@ describe("dashboard filters", () => {
     expect(numbers({ q: "#2" })).toEqual([2]);
     expect(numbers({ q: "cart" })).toEqual([1, 2, 3, 4]);
     expect(numbers({ q: "nothing" })).toEqual([]);
+  });
+
+  it("applies round groups per platform: any platform, or the filter's one", () => {
+    const list = [
+      // Still there on iOS, not re-checked on Android.
+      issue({ number: 1, roundCreated: 1, platforms: [on("ios", { lastConfirmedRound: 2 }), on("android")] }),
+      // Resolved on iOS, open on Android and not re-checked there.
+      issue({ number: 2, roundCreated: 1, platforms: [on("ios", { status: "resolved" }), on("android")] }),
+    ];
+    const ctx = () => undefined;
+    const numbers = (f: Partial<typeof DEFAULT_FILTERS>) => applyDashboardFilters(list, { ...DEFAULT_FILTERS, ...f }, 2, ["ios", "android"], ctx).map((i) => i.number);
+    expect(numbers({ group: "persisting" })).toEqual([1]);
+    expect(numbers({ group: "not_rechecked" })).toEqual([1, 2]);
+    expect(numbers({ group: "not_rechecked", platform: "ios" })).toEqual([]);
+    expect(numbers({ group: "persisting", platform: "android" })).toEqual([]);
   });
 });

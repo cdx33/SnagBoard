@@ -8,8 +8,8 @@ import type { ExportCounts, ExportDataset, ExportFilter, ExportIssue, ExportRepl
 import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
 import { listIssues } from "../services/issues";
-import { listStepScreens } from "../services/steps";
-import { computeStats, loadStatsRows } from "../stats";
+import { listStepScreens, orderedPlatforms } from "../services/steps";
+import { loadStatsRows, statsFromRows } from "../stats";
 import { toListQuery } from "./query";
 
 /** Loads everything an export is rendered from (SPEC §9). */
@@ -31,20 +31,17 @@ async function fetchAnnotations(url: string): Promise<Annotations | null> {
 export async function loadExportData(
   project: Project,
   filter: ExportFilter & { screen?: string },
-  opts: { appUrl: string; specs: boolean },
+  /** `skip`: issue numbers to leave out (Send to… "only new or changed"). */
+  opts: { appUrl: string; specs: boolean; skip?: ReadonlySet<number> | null },
 ): Promise<ExportDataset> {
-  const [rows, stepScreens, issueList] = await Promise.all([
+  const [rows, stepScreens, listed] = await Promise.all([
     loadStatsRows(project),
     listStepScreens(project.id),
     filter.status.length === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
   ]);
-  const stats = computeStats({
-    round: project.currentRound,
-    categories: rows.categories,
-    screens: rows.screens,
-    issues: rows.issues,
-    resolvedThisRoundIds: rows.resolvedThisRoundIds,
-  });
+  const skip = opts.skip;
+  const issueList = skip?.size ? listed.filter((i) => !skip.has(i.number)) : listed;
+  const stats = statsFromRows(project, rows, filter.platform);
 
   const catKey = new Map(rows.categories.map((c) => [c.id, c.key]));
   const screens: ExportScreen[] = stepScreens.map((s, i) => ({
@@ -63,8 +60,8 @@ export async function loadExportData(
     thumbUrl: s.thumbUrl,
     annotationsUrl: s.annotationsUrl,
     variantKind: s.variantKind,
-    reviewed: s.reviewedAt !== null,
-    buildShot: s.buildShot,
+    reviewed: { ios: s.reviewed.ios !== null, android: s.reviewed.android !== null },
+    buildShots: s.buildShots,
   }));
   const screenByKey = new Map(screens.map((s) => [s.key, s]));
   const sorted = sortExportIssues(issueList, screens, rows.categories);
@@ -100,7 +97,8 @@ export async function loadExportData(
     void version;
     void replyCount;
     const screen = screenByKey.get(i.screenKey);
-    const shot = i.target === "build" ? (screen?.buildShot?.id === i.buildShotId ? screen.buildShot : null) : null;
+    const current = i.buildPlatform ? (screen?.buildShots[i.buildPlatform] ?? null) : null;
+    const shot = i.target === "build" ? (current?.id === i.buildShotId ? current : null) : null;
     return {
       ...i,
       replies: repliesByIssue.get(id) ?? [],
@@ -108,16 +106,27 @@ export async function loadExportData(
     };
   });
 
-  const counts: ExportCounts = { ...stats.counts, bySeverity: stats.bySeverity };
+  const counts: ExportCounts = { ...stats.counts, bySeverity: stats.bySeverity, byPlatform: stats.byPlatform };
   return {
     exportedAt: new Date(),
     appUrl: opts.appUrl,
-    filter: { status: filter.status, severity: filter.severity, category: filter.category, round: filter.round, source: filter.source, hasJira: filter.hasJira },
+    filter: {
+      status: filter.status,
+      severity: filter.severity,
+      category: filter.category,
+      round: filter.round,
+      source: filter.source,
+      hasJira: filter.hasJira,
+      platform: filter.platform,
+      assignee: filter.assignee,
+      numbers: filter.numbers,
+    },
     project: {
       slug: project.slug,
       name: project.name,
       status: project.status,
       currentRound: project.currentRound,
+      platforms: orderedPlatforms(project.platforms),
       firstPassCompletedAt: project.firstPassCompletedAt?.toISOString() ?? null,
       figmaUrl: project.figmaUrl,
       figmaFileKey: project.figmaFileKey,

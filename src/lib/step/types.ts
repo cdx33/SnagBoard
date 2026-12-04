@@ -1,4 +1,4 @@
-import type { ProjectStatus, VariantKind } from "@shared/constants";
+import type { Platform, ProjectStatus, VariantKind } from "@shared/constants";
 
 /** Step view data (B04). Plain JSON (dates as ISO strings) so server render and API polling match. */
 
@@ -10,6 +10,8 @@ export interface StepProject {
   currentRound: number;
   firstPassCompletedAt: string | null;
   figmaFileKey: string;
+  /** Platforms this project checks (≥ 1, UI order). */
+  platforms: Platform[];
 }
 
 export interface StepCategory {
@@ -20,6 +22,7 @@ export interface StepCategory {
 
 export interface StepBuildShot {
   id: string;
+  platform: Platform;
   url: string;
   width: number;
   height: number;
@@ -47,22 +50,34 @@ export interface StepScreen {
   thumbH: number;
   annotationsUrl: string | null;
   variantKind: VariantKind | null;
-  reviewedAt: string | null;
-  reviewedBy: string | null;
-  /** Current (latest non-deleted) build shot. */
-  buildShot: StepBuildShot | null;
+  /** Reviewed per platform (SPEC §6.1). */
+  reviewed: Record<Platform, StepReview | null>;
+  /** Current (latest non-deleted) build shot per platform. */
+  buildShots: Record<Platform, StepBuildShot | null>;
+}
+
+export interface StepReview {
+  at: string;
+  by: string | null;
+}
+
+/** Reviewed on every one of `platforms`. */
+export function isFullyReviewed(screen: Pick<StepScreen, "reviewed">, platforms: readonly Platform[]): boolean {
+  return platforms.every((p) => screen.reviewed[p] !== null);
 }
 
 export interface StepData {
   project: StepProject;
   categories: StepCategory[];
   screens: StepScreen[];
+  /** Assignee names used in the project (suggestions in the thread). */
+  assignees: string[];
 }
 
 export function figmaFrameUrl(fileKey: string, figmaNodeId: string): string {
   return `https://www.figma.com/design/${fileKey}/?node-id=${figmaNodeId.replace(":", "-")}`;
 }
 
-export function stepPath(slug: string, key: string): string {
-  return `/p/${slug}/s/${key}`;
+export function stepPath(slug: string, key: string, platform?: Platform | null): string {
+  return `/p/${slug}/s/${key}${platform ? `?platform=${platform}` : ""}`;
 }

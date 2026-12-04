@@ -1,12 +1,16 @@
 import { z } from "zod";
-import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, SEVERITIES, VARIANT_KINDS } from "./constants";
+import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
 
-/** Machine-readable export — `snag-export@1` (SPEC §9). Served by `GET /api/p/[slug]/export.json`. */
-export const EXPORT_FORMAT = "snag-export@1";
+/** Machine-readable export — `snag-export@2` (SPEC §9; @2 = per-platform data, B09). Served by `GET /api/p/[slug]/export.json`. */
+export const EXPORT_FORMAT = "snag-export@2";
+
+const platform = z.enum(PLATFORMS);
+const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
 
 const isoOrNull = z.iso.datetime().nullable();
 
 export const exportBuildShotSchema = z.object({
+  platform,
   url: z.string(),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
@@ -31,11 +35,12 @@ export const exportScreenSchema = z.object({
   thumbUrl: z.string(),
   annotationsUrl: z.string().nullable(),
   variantKind: z.enum(VARIANT_KINDS).nullable(),
-  reviewed: z.boolean(),
-  /** The current (latest) build shot, or null. */
-  buildShot: exportBuildShotSchema.nullable(),
-  /** Side-by-side design/build tiles (`compare.png?tile=N`), one URL per tile. */
-  compareUrls: z.array(z.string()),
+  /** Reviewed per platform. */
+  reviewed: perPlatform(z.boolean()),
+  /** The current (latest) build shot per platform, or null. */
+  buildShots: perPlatform(exportBuildShotSchema.nullable()),
+  /** Side-by-side design/build tiles (`compare.png?tile=N&platform=…`) per enabled platform, one URL per tile. */
+  compareUrls: z.object({ ios: z.array(z.string()).optional(), android: z.array(z.string()).optional() }),
 });
 
 export const exportReplySchema = z.object({
@@ -55,24 +60,50 @@ export const exportIssueSchema = z.object({
   y: z.number(),
   w: z.number().nullable(),
   h: z.number().nullable(),
+  /** The build shot the issue was created on (when it is still that platform's current one). */
   buildShotUrl: z.string().nullable(),
+  buildPlatform: platform.nullable(),
   severity: z.enum(SEVERITIES),
+  /** Overall: open if open on any platform (SPEC §5). */
   status: z.enum(ISSUE_STATUSES),
+  platforms: z.array(
+    z.object({
+      platform,
+      status: z.enum(ISSUE_STATUSES),
+      resolvedAt: isoOrNull,
+      resolvedBy: z.string().nullable(),
+      lastConfirmedRound: z.number().int().positive().nullable(),
+      /** Own position on this platform's build shot (0..1), when it was moved there. */
+      place: z.object({ x: z.number(), y: z.number(), w: z.number().nullable(), h: z.number().nullable() }).nullable(),
+    }),
+  ),
   source: z.enum(ISSUE_SOURCES),
   elementName: z.string(),
   body: z.string(),
   /** Intended font and colour of the text layer under the pin/box, when there is one. */
   expected: z.string().nullable(),
   roundCreated: z.number().int().positive(),
-  lastConfirmedRound: z.number().int().positive().nullable(),
   jiraKey: z.string().nullable(),
+  assignee: z.string().nullable(),
+  lastSentAt: isoOrNull,
+  lastSentTo: z.string().nullable(),
   authorName: z.string(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
-  resolvedAt: isoOrNull,
-  resolvedBy: z.string().nullable(),
-  links: z.object({ snag: z.string(), crop: z.string(), figma: z.string() }),
+  /** Crop per platform the issue is on. */
+  links: z.object({ snag: z.string(), figma: z.string(), crop: z.object({ ios: z.string().optional(), android: z.string().optional() }) }),
   replies: z.array(exportReplySchema),
+});
+
+const statCounts = z.object({
+  open: z.number().int().nonnegative(),
+  persisting: z.number().int().nonnegative(),
+  notRechecked: z.number().int().nonnegative(),
+  newThisRound: z.number().int().nonnegative(),
+  resolved: z.number().int().nonnegative(),
+  resolvedThisRound: z.number().int().nonnegative(),
+  wontFix: z.number().int().nonnegative(),
+  suggested: z.number().int().nonnegative(),
 });
 
 const counts = z.object({
@@ -86,6 +117,8 @@ const counts = z.object({
   suggested: z.number().int().nonnegative(),
   /** Open issues by severity. */
   bySeverity: z.object({ P1: z.number().int().nonnegative(), P2: z.number().int().nonnegative(), P3: z.number().int().nonnegative() }),
+  /** The same numbers per platform. */
+  byPlatform: z.object({ ios: statCounts.optional(), android: statCounts.optional() }),
 });
 
 export const exportSchema = z.object({
@@ -99,6 +132,9 @@ export const exportSchema = z.object({
     round: z.number().int().positive().nullable(),
     source: z.enum(ISSUE_SOURCES).nullable(),
     hasJira: z.boolean().nullable(),
+    platform: platform.nullable(),
+    assignee: z.string().nullable(),
+    numbers: z.array(z.number().int().positive()).nullable(),
   }),
   project: z.object({
     slug: z.string(),
@@ -106,11 +142,12 @@ export const exportSchema = z.object({
     url: z.string(),
     status: z.string(),
     currentRound: z.number().int().positive(),
+    platforms: z.array(platform),
     firstPassCompletedAt: isoOrNull,
     figma: z.object({ fileKey: z.string(), fileName: z.string(), url: z.string() }),
     device: z.object({ width: z.number(), viewportHeight: z.number() }),
   }),
-  /** Whole project (not filtered), as on the dashboard. */
+  /** Whole project (not filtered, except by `platform`), as on the dashboard. */
   counts,
   categories: z.array(z.object({ key: z.string(), name: z.string(), position: z.number().int().positive() })),
   screens: z.array(exportScreenSchema),

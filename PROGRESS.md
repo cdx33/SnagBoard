@@ -15,8 +15,11 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
+| [~] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 
-**The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. From here on, use the usage prompts below.
+**The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…) is
+built; `[~]` until migration `0004_platforms` is applied and the DB + e2e tests run (the session's `DATABASE_URL` was
+rejected: "password authentication failed"). From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -265,6 +268,37 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-04 · B0R · **Previews:** Neon preview branching hits the free plan's branch limit ("Branch limit reached" while creating
   a database branch, so preview deployments failed in ~1 s). Preview deployments should use the Neon dev branch (`DATABASE_URL` for
   Preview = dev connection string, preview branching off). B0R was therefore verified in **production** (README §2 and §6 updated).
+- 2026-12-04 · B09 · **Per-platform issue state in one jsonb column** `issues.platform_state` (`{ios?, android?: {status,
+  resolvedAt, resolvedBy, lastConfirmedRound, place?}}`) instead of a child table: no joins on every list/stat, and Neon HTTP
+  has no interactive transactions to keep two tables in step. The overall `status` is derived (`deriveStatus`) and also stored,
+  so existing indexes and filters keep working. All logic goes through `src/lib/issues/platforms.ts`.
+- 2026-12-04 · B09 · **Migration `0004_platforms` is additive only.** Old `screens.reviewed_at/by` and `issues.last_confirmed_round /
+  resolved_at / resolved_by` stay (marked `@deprecated`, no longer read or written); a later migration drops them. Reason: the
+  production migration runs while the old deployment still serves, and dropping in the same run would make drizzle-kit ask an
+  interactive rename question. Backfill: reviewed → iOS, build shots → iOS (`platform` default `ios` kept for the deploy window),
+  `platform_state = {"ios": …}` from the old columns. **Merge when nobody is mid-review**: during the few minutes between the
+  migration and the new deployment, Reviewed marks and statuses set by the old code are not seen by the new code.
+- 2026-12-04 · B09 · **Pin placement per platform** (`placeOn`): a build issue sits at its creation position on the creating
+  platform's shot; on the other platform it uses its own `place` once dragged there, else the same relative position on that
+  platform's current shot. Design pins are shared. Resolving / re-checking act on the shown platform only.
+- 2026-12-04 · B09 · **Formats bumped**: `snag-report@2` (Platforms + Assignee lines; Last confirmed moved into Platforms),
+  `snag-export@2` (per-platform fields), new `snag-tasks@1` (fix-in-cursor data). CSV gets three `Labels` columns
+  (`snag-<slug>-<n>`, `ios`, `android`) plus `Platform` — Jira imports repeated Labels columns as several labels.
+- 2026-12-04 · B09 · **Mine** on the canvas = assigned to me, or created by me when unassigned. The dashboard's "Mine" button just
+  sets `assignee=<my name>` (a plain URL filter that also works in exports and Send to…).
+- 2026-12-04 · B09 · **Only new or changed** = skip an issue when `last_sent_to = template` and no `issue_edited`, `issue_moved`,
+  `status_changed` or `reply_added` event is newer than `last_sent_at`. Pasting Jira keys doesn't count as a change. Recording a send
+  is a raw `update` that leaves `updated_at`/`version` alone (no false 409s in open threads) plus one `issues_sent` event.
+- 2026-12-04 · B09 · **Send API is JSON** (`GET /api/p/[slug]/send` → `{text, numbers}`) instead of the planned `send.txt` with
+  headers: the dialog needs the issue numbers to record the send and build "Copy link". The text is fetched when the template or
+  scope changes, so Copy writes to the clipboard synchronously inside the click. **Copy link** = the data-only export URL
+  (report/tasks templates → `export.md`, json → `export.json`) with `numbers=` when the scope is a selection or only-new is on
+  (≤ 1000 numbers); templates are never behind a URL. Templates are read from `prompts/send/` at runtime
+  (`outputFileTracingIncludes` ships them to Vercel).
+- 2026-12-04 · B09 · Undo of **Remove from <platform>** re-adds the platform and restores its previous status (not just "open").
+  The platform toggle is hidden on one-platform projects, and all copy stays as before there ("Reviewed", "Resolve",
+  "Start re-check"), so existing one-platform e2e specs keep their wording; they import the sample as iOS only.
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -301,3 +335,10 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   via production: presigned PUT 200 → public GET 200 (bytes match) → `POST /api/inbox` 201 (production HEAD) → `DELETE /api/inbox/:id` 200
   (production delete) → object gone, inbox empty. **B0R done.**
 - 2026-12-04 · UX · **Import step 1 shows the pairs** (grid + preview modal, live Kept/Left out, counts, identical copies row); step 2 uses the same Kept/Left out styling. SPEC §10 step 3 wording otherwise unchanged.
+- 2026-12-04 · B09 · PR (see hand-off) · Platforms + Send to…: SPEC §1–§9.1, migration `0004_platforms` (additive, backfill → iOS),
+  per-platform build shots / Reviewed / issue status / re-check / map / stats / exports (`snag-report@2`, `snag-export@2`, CSV
+  labels), assignee + Mine, platform toggle (`P`, remembered, `?platform=`), Send to… dialog (6 templates in `prompts/send/`,
+  Copy / Copy link / Download, only-new tracking, `snag-tasks@1`), issue-list selection; docs (API, PACKAGE-FORMAT, README, USE-02/03).
+  276 unit green (incl. new platforms / send / per-platform stats tests); lint + typecheck green. **Not run**: migration, 23 DB
+  unit tests (5 files, incl. new `send-db`) and e2e (incl. new `platforms.spec`) — the session's `DATABASE_URL` is rejected
+  ("password authentication failed for user 'neondb_owner'").

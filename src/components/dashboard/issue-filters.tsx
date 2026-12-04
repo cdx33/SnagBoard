@@ -4,7 +4,8 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ChangeEvent } from "react";
 import { useReportPending } from "./pending-region";
-import { ISSUE_SOURCES, SEVERITIES } from "@shared/constants";
+import { ISSUE_SOURCES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
+import { useDisplayName } from "@/hooks/use-display-name";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DASHBOARD_STATUSES, GROUP_LABEL, filtersToSearch, hasActiveFilters, DEFAULT_FILTERS, type DashboardFilters } from "@/lib/dashboard/filters";
@@ -36,11 +37,25 @@ export function IssueFilters({
   filters,
   categories,
   round,
+  platforms,
+  assignees,
 }: {
   filters: DashboardFilters;
   categories: { key: string; name: string }[];
   round: number;
+  /** Enabled platforms; the Platform filter shows with two. */
+  platforms: readonly Platform[];
+  /** Assignee names used in the project (suggestions for the Assignee field). */
+  assignees: readonly string[];
 }) {
+  const [me] = useDisplayName();
+  const [who, setWho] = useState(filters.assignee ?? "");
+  const [seenWho, setSeenWho] = useState(filters.assignee);
+  if (seenWho !== filters.assignee) {
+    setSeenWho(filters.assignee);
+    setWho(filters.assignee ?? "");
+  }
+  const mine = me !== null && filters.assignee?.toLowerCase() === me.toLowerCase();
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -89,6 +104,23 @@ export function IssueFilters({
           <Input type="search" aria-label="Search issues" placeholder="Element, text, #12…" value={q} onChange={(e) => setQ(e.target.value)} className="w-56 pl-7" />
         </span>
       </Field>
+      {platforms.length > 1 ? (
+        <Field label="Platform">
+          <select
+            className={selectClass}
+            aria-label="Platform"
+            value={filters.platform ?? ""}
+            onChange={onSelect("platform", (v) => (v ? (v as Platform) : null))}
+          >
+            <option value="">All</option>
+            {platforms.map((p) => (
+              <option key={p} value={p}>
+                {PLATFORM_LABEL[p]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <Field label="Status">
         <select className={selectClass} value={filters.status} onChange={onSelect("status", (v) => v as DashboardFilters["status"])}>
           {DASHBOARD_STATUSES.map((s) => (
@@ -148,6 +180,44 @@ export function IssueFilters({
           <option value="true">Has a key</option>
           <option value="false">No key yet</option>
         </select>
+      </Field>
+      <Field label="Assignee">
+        <span className="flex items-center gap-1">
+          <Input
+            aria-label="Assignee"
+            placeholder="Anyone"
+            list="dashboard-assignees"
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+            onBlur={() => {
+              if (who.trim() !== (filters.assignee ?? "")) apply({ assignee: who.trim() || null });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                apply({ assignee: who.trim() || null });
+              }
+            }}
+            className="w-32"
+          />
+          <datalist id="dashboard-assignees">
+            {assignees.map((a) => (
+              <option key={a} value={a} />
+            ))}
+          </datalist>
+          {me ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={mine ? "secondary" : "outline"}
+              aria-pressed={mine}
+              title={`Issues assigned to ${me}`}
+              onClick={() => apply({ assignee: mine ? null : me })}
+            >
+              Mine
+            </Button>
+          ) : null}
+        </span>
       </Field>
       {filters.group ? (
         <Button type="button" variant="secondary" size="sm" onClick={() => apply({ group: null })} aria-label={`Remove filter: ${GROUP_LABEL[filters.group]}`}>

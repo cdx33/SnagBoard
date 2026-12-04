@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import useSWR, { preload } from "swr";
-import { POLL_INTERVAL_MS, UNDO_TOAST_MS, type IssueStatus, type Severity } from "@shared/constants";
+import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type IssueStatus, type Platform, type Severity } from "@shared/constants";
 import { ApiRequestError, getJson, postJson, requestJson } from "@/lib/api-client";
+import { applyChange, movesPlace, type IssueChange } from "@/lib/issues/optimistic";
+import { entryOn, newEntry, statusOn } from "@/lib/issues/platforms";
 import { STATUS_LABEL } from "@/lib/issues/rules";
 import type { CreateIssueBody } from "@/lib/issues/schemas";
 import { issuePath, type IssueDto, type IssueGeometry } from "@/lib/issues/types";
@@ -94,10 +96,9 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   );
 
   const patch = useCallback(
-    (issue: IssueDto, change: Partial<Pick<IssueDto, "elementName" | "body" | "severity" | "status">> & { geometry?: IssueGeometry }) => {
+    (issue: IssueDto, change: IssueChange) => {
       const before = current(issue.id) ?? issue;
-      const { geometry, ...fields } = change;
-      const optimistic: IssueDto = { ...before, ...fields, ...(geometry ?? {}) };
+      const optimistic = applyChange(before, change, "", new Date().toISOString());
       return write(issue, optimistic, () =>
         requestJson<Row>("PATCH", issuePath(slug, issue.number), { version: before.version, ...change }),
       );
@@ -109,12 +110,14 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const create = useCallback(
     async (body: CreateIssueBody, authorName: string): Promise<IssueDto> => {
       const now = new Date().toISOString();
+      const platform: Platform = body.platform ?? "ios";
       const temp: IssueDto = {
         id: `temp-${++tempSeq}`,
         number: 0,
         screenKey: body.screenKey,
         target: body.target,
         buildShotId: body.buildShotId ?? null,
+        buildPlatform: body.target === "build" ? platform : null,
         shape: body.shape,
         x: body.x,
         y: body.y,
@@ -124,13 +127,14 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         body: body.body,
         severity: body.severity,
         status: "open",
+        platforms: [{ platform, ...newEntry("open"), place: null }],
         source: "human",
         roundCreated: 0,
-        lastConfirmedRound: null,
         jiraKey: null,
+        assignee: null,
+        lastSentAt: null,
+        lastSentTo: null,
         authorName,
-        resolvedAt: null,
-        resolvedBy: null,
         createdAt: now,
         updatedAt: now,
         version: 1,
@@ -150,17 +154,23 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     [apply, slug],
   );
 
+  /**
+   * Moves a pin/box. On a build issue's other platform (`platform` + the shot it is drawn on) only that platform's
+   * place changes (SPEC §6.2); otherwise the issue's own position.
+   */
   const move = useCallback(
-    async (issue: IssueDto, geometry: IssueGeometry) => {
-      const from: IssueGeometry = { x: issue.x, y: issue.y, w: issue.w, h: issue.h };
-      const row = await patch(issue, { geometry });
+    async (issue: IssueDto, geometry: IssueGeometry, at?: { platform: Platform; buildShotId: string | null; from: IssueGeometry }) => {
+      const own = at && movesPlace(issue, at.platform) && at.buildShotId;
+      const from: IssueGeometry = own ? at.from : { x: issue.x, y: issue.y, w: issue.w, h: issue.h };
+      const scope = own ? { platform: at.platform, buildShotId: at.buildShotId ?? undefined } : {};
+      const row = await patch(issue, { geometry, ...scope });
       toast(`Moved #${issue.number}`, {
         duration: UNDO_TOAST_MS,
         action: {
           label: "Undo",
           onClick: () => {
             const now = current(row.id);
-            if (now) void patch(now, { geometry: from }).catch(() => undefined);
+            if (now) void patch(now, { geometry: from, ...scope }).catch(() => undefined);
           },
         },
       });
@@ -168,18 +178,21 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     [current, patch],
   );
 
+  /** Status on one platform (`platform` null = every platform, e.g. accepting a suggestion). Undo puts it back. */
   const setStatus = useCallback(
-    async (issue: IssueDto, status: IssueStatus) => {
-      const from = issue.status;
-      const row = await patch(issue, { status });
+    async (issue: IssueDto, status: IssueStatus, platform: Platform | null = null) => {
+      const from = (platform ? statusOn(issue, platform) : null) ?? issue.status;
+      const scope = platform ? { platform } : {};
+      const row = await patch(issue, { status, ...scope });
       if (from === "suggested") return;
-      toast(`#${issue.number} · ${STATUS_LABEL[status]}`, {
+      const where = platform && issue.platforms.length > 1 ? ` on ${PLATFORM_LABEL[platform]}` : "";
+      toast(`#${issue.number} · ${STATUS_LABEL[status]}${where}`, {
         duration: UNDO_TOAST_MS,
         action: {
           label: "Undo",
           onClick: () => {
             const now = current(row.id);
-            if (now) void patch(now, { status: from }).catch(() => undefined);
+            if (now) void patch(now, { status: from, ...scope }).catch(() => undefined);
           },
         },
       });
@@ -187,12 +200,49 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     [current, patch],
   );
 
-  /** Re-check "Still there": confirms the issue in `round` (optimistic, rolls back on error). */
+  /** "Also on <platform>" (open there). */
+  const alsoOn = useCallback(
+    async (issue: IssueDto, platform: Platform) => {
+      await patch(issue, { alsoOn: platform });
+      toast.success(`#${issue.number} is also on ${PLATFORM_LABEL[platform]}`);
+    },
+    [patch],
+  );
+
+  /** "Remove from <platform>" with Undo (adds it back with the status it had). */
+  const removeFrom = useCallback(
+    async (issue: IssueDto, platform: Platform) => {
+      const had = entryOn(issue, platform)?.status ?? "open";
+      const row = await patch(issue, { removeFrom: platform });
+      toast(`Removed #${issue.number} from ${PLATFORM_LABEL[platform]}`, {
+        duration: UNDO_TOAST_MS,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            const now = current(row.id);
+            if (!now) return;
+            void patch(now, { alsoOn: platform })
+              .then((back) => (had !== "open" && had !== "suggested" ? patch(back, { status: had, platform }) : back))
+              .catch(() => undefined);
+          },
+        },
+      });
+    },
+    [current, patch],
+  );
+
+  const setAssignee = useCallback((issue: IssueDto, assignee: string | null) => patch(issue, { assignee }), [patch]);
+
+  /** Re-check "Still there" on one platform: confirms the issue in `round` (optimistic, rolls back on error). */
   const stillThere = useCallback(
-    (issue: IssueDto, round: number) => {
+    (issue: IssueDto, round: number, platform: Platform) => {
       const before = current(issue.id) ?? issue;
-      return write(issue, { ...before, lastConfirmedRound: round }, () =>
-        postJson<Row>(`${issuePath(slug, issue.number)}/still-there`, { version: before.version }),
+      const optimistic: IssueDto = {
+        ...before,
+        platforms: before.platforms.map((p) => (p.platform === platform ? { ...p, lastConfirmedRound: round } : p)),
+      };
+      return write(issue, optimistic, () =>
+        postJson<Row>(`${issuePath(slug, issue.number)}/still-there`, { version: before.version, platform }),
       );
     },
     [current, slug, write],
@@ -244,7 +294,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const accept = useCallback(
     (issue: IssueDto) => {
       const before = current(issue.id) ?? issue;
-      return write(issue, { ...before, status: "open" }, () =>
+      return write(issue, applyChange(before, { status: "open" }, "", new Date().toISOString()), () =>
         postJson<Row>(`${issuePath(slug, issue.number)}/accept`, { version: before.version }),
       );
     },
@@ -254,7 +304,30 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   /** Replace one row with fresher data (e.g. from the thread poll). */
   const refreshRow = useCallback((row: IssueDto) => apply(upsert(row)), [apply]);
 
-  return { issues, loaded: data !== undefined, create, move, setStatus, stillThere, setSeverity, edit, remove, accept, refreshRow, revalidate: () => void mutate() };
+  /** One more reply on the row (after a reply is sent). */
+  const bumpReplies = useCallback(
+    (id: string) => apply((list) => list.map((i) => (i.id === id ? { ...i, replyCount: i.replyCount + 1 } : i))),
+    [apply],
+  );
+
+  return {
+    issues,
+    loaded: data !== undefined,
+    create,
+    move,
+    setStatus,
+    alsoOn,
+    removeFrom,
+    setAssignee,
+    stillThere,
+    setSeverity,
+    edit,
+    remove,
+    accept,
+    refreshRow,
+    bumpReplies,
+    revalidate: () => void mutate(),
+  };
 }
 
 export type ScreenIssues = ReturnType<typeof useScreenIssues>;

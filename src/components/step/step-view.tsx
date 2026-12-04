@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
-import { POLL_INTERVAL_MS } from "@shared/constants";
+import { PLATFORM_LABEL, POLL_INTERVAL_MS, type Platform } from "@shared/constants";
 import { NameGate } from "@/components/app/name-gate";
 import { preloadScreenIssues } from "@/components/issues/use-screen-issues";
 import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
@@ -14,13 +14,15 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useProjectPrefs } from "@/hooks/use-project-prefs";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
 import { getJson, postJson } from "@/lib/api-client";
+import { parsePlatform, pickPlatform } from "@/lib/issues/platforms";
 import { hasAspectWarning } from "@/lib/step/aspect";
-import { nextPending, RECHECK_SEARCH } from "@/lib/step/recheck";
+import { nextPending } from "@/lib/step/recheck";
 import type { RecheckSummary } from "@/lib/stats-types";
 import { BUILD_SHOT_TYPES } from "@/lib/step/build-shot";
 import { saveLastScreen } from "@/lib/step/last-screen";
 import type { SpecsSelection } from "@/lib/step/specs";
-import { stepPath, type StepBuildShot, type StepData, type StepScreen } from "@/lib/step/types";
+import { stepPath, type StepBuildShot, type StepData, type StepReview, type StepScreen } from "@/lib/step/types";
+import { SendDialog } from "@/components/send/send-dialog";
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
 import type { IssueDto } from "@/lib/issues/types";
 import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
@@ -39,6 +41,15 @@ import { StepTopBar } from "./step-top-bar";
 import { useBuildShotUpload } from "./use-build-shot-upload";
 
 const NARROW_QUERY = "(max-width: 899px)";
+
+/** Step URL search: re-check mode and the shown platform (kept so a copied link shows the same platform). */
+function stepSearch(recheck: boolean, platform: Platform | null): string {
+  const p = new URLSearchParams();
+  if (recheck) p.set("recheck", "1");
+  if (platform) p.set("platform", platform);
+  const q = p.toString();
+  return q ? `?${q}` : "";
+}
 
 function keyFromPath(pathname: string | null): string | null {
   const m = /\/s\/([^/?#]+)/.exec(pathname ?? "");
@@ -93,18 +104,48 @@ export function StepView({
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
   const [firstPassDialog, setFirstPassDialog] = useState<number | null>(null);
+  const [sendIssue, setSendIssue] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const coordsRef = useRef<CanvasCoords | null>(null);
 
+  // ---------- platform (SPEC §6.1): `?platform=` wins, else the remembered one, else the first ----------
+  const searchParams = useSearchParams();
+  const multi = project.platforms.length > 1;
+  const platform = pickPlatform(project.platforms, parsePlatform(searchParams.get("platform")) ?? prefs.platform);
+  const platformRef = useRef(platform);
+  useEffect(() => {
+    platformRef.current = platform;
+  }, [platform]);
+  const linkPlatform = useCallback((p: Platform) => (multi ? p : null), [multi]);
+
   // ---------- re-check mode (SPEC §8): `?recheck=1` ----------
   const archived = project.status === "archived";
-  const recheckMode = useSearchParams().get("recheck") === "1" && !narrow && !archived;
+  const recheckMode = searchParams.get("recheck") === "1" && !narrow && !archived;
   const recheckOn = useRef(recheckMode);
   useEffect(() => {
     recheckOn.current = recheckMode;
   }, [recheckMode]);
+
+  const switchPlatform = useCallback(
+    (p: Platform) => {
+      if (!project.platforms.includes(p)) return;
+      setPrefs({ platform: p });
+      setViewing(null);
+      const url = new URL(window.location.href);
+      if (multi) url.searchParams.set("platform", p);
+      else url.searchParams.delete("platform");
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    },
+    [multi, project.platforms, setPrefs],
+  );
+  const togglePlatform = useCallback(() => {
+    const list = project.platforms;
+    if (list.length < 2) return;
+    switchPlatform(list[(list.indexOf(platformRef.current) + 1) % list.length]!);
+  }, [project.platforms, switchPlatform]);
+
   const { data: recheckData, mutate: mutateRecheck } = useSWR(
-    recheckMode ? `/api/p/${slug}/recheck` : null,
+    recheckMode ? `/api/p/${slug}/recheck?platform=${platform}` : null,
     (url: string) => getJson<{ recheck: RecheckSummary }>(url).then((r) => r.recheck),
     { refreshInterval: POLL_INTERVAL_MS, refreshWhenHidden: false, revalidateOnFocus: true },
   );
@@ -114,10 +155,10 @@ export function StepView({
   const goNow = useCallback(
     (key: string) => {
       if (keyFromPath(window.location.pathname) === key) return;
-      window.history.pushState(null, "", `${stepPath(slug, key)}${recheckOn.current ? RECHECK_SEARCH : ""}`);
+      window.history.pushState(null, "", `${stepPath(slug, key)}${stepSearch(recheckOn.current, linkPlatform(platformRef.current))}`);
       setSelection(null);
     },
-    [slug],
+    [linkPlatform, slug],
   );
   // Set below once the issue workspace exists: asks before dropping an unsaved comment.
   const leaveGuard = useRef<(then: () => void) => void>((then) => then());
@@ -166,17 +207,17 @@ export function StepView({
 
   // Warm the map's data so it opens at once (SPEC §7).
   useEffect(() => {
-    const t = window.setTimeout(() => preloadMap(slug), 1500);
+    const t = window.setTimeout(() => preloadMap(slug, platformRef.current), 1500);
     return () => window.clearTimeout(t);
   }, [slug]);
 
-  // ---------- reviewed ----------
+  // ---------- reviewed (per screen per platform) ----------
   const setReviewed = useCallback(
-    async (s: StepScreen, reviewed: boolean) => {
-      const patch = (list: StepScreen[] | undefined, value: Pick<StepScreen, "reviewedAt" | "reviewedBy">) =>
-        (list ?? latest.current).map((x) => (x.key === s.key ? { ...x, ...value } : x));
-      const before = { reviewedAt: s.reviewedAt, reviewedBy: s.reviewedBy };
-      void mutate((list) => patch(list, { reviewedAt: reviewed ? new Date().toISOString() : null, reviewedBy: s.reviewedBy }), {
+    async (s: StepScreen, reviewed: boolean, p: Platform) => {
+      const patch = (list: StepScreen[] | undefined, value: StepReview | null) =>
+        (list ?? latest.current).map((x) => (x.key === s.key ? { ...x, reviewed: { ...x.reviewed, [p]: value } } : x));
+      const before = s.reviewed[p];
+      void mutate((list) => patch(list, reviewed ? { at: new Date().toISOString(), by: before?.by ?? null } : null), {
         revalidate: false,
       });
       try {
@@ -186,11 +227,8 @@ export function StepView({
           firstPassCompletedAt: string | null;
           firstPassJustCompleted: boolean;
           issueCount: number | null;
-        }>(
-          `/api/p/${slug}/s/${s.key}/reviewed`,
-          { reviewed },
-        );
-        void mutate((list) => patch(list, { reviewedAt: res.reviewedAt, reviewedBy: res.reviewedBy }), { revalidate: false });
+        }>(`/api/p/${slug}/s/${s.key}/reviewed`, { reviewed, platform: p });
+        void mutate((list) => patch(list, res.reviewedAt ? { at: res.reviewedAt, by: res.reviewedBy } : null), { revalidate: false });
         if (res.firstPassCompletedAt && !firstPassDone) {
           setFirstPassDone(true);
           // One-time dialog for the person who finished it (SPEC §8); others just see the dashboard unlock.
@@ -208,7 +246,10 @@ export function StepView({
   const onUploaded = useCallback(
     (key: string, shot: StepBuildShot) => {
       setViewing(null);
-      void mutate((list) => (list ?? latest.current).map((x) => (x.key === key ? { ...x, buildShot: shot } : x)), { revalidate: false });
+      void mutate(
+        (list) => (list ?? latest.current).map((x) => (x.key === key ? { ...x, buildShots: { ...x.buildShots, [shot.platform]: shot } } : x)),
+        { revalidate: false },
+      );
     },
     [mutate],
   );
@@ -223,7 +264,7 @@ export function StepView({
       const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
       if (!file) return;
       e.preventDefault();
-      start(file, screen);
+      start(file, screen, platformRef.current);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
@@ -233,8 +274,12 @@ export function StepView({
   const annotations = useAnnotations(screen?.annotationsUrl ?? null);
 
   // ---------- issues ----------
-  const viewingShot = screen && viewing && viewing.key === screen.key && viewing.shot.id !== screen.buildShot?.id ? viewing.shot : null;
-  const shownShot = viewingShot ?? screen?.buildShot ?? null;
+  const currentShot = screen?.buildShots[platform] ?? null;
+  const viewingShot =
+    screen && viewing && viewing.key === screen.key && viewing.shot.platform === platform && viewing.shot.id !== currentShot?.id
+      ? viewing.shot
+      : null;
+  const shownShot = viewingShot ?? currentShot;
   const onViewShot = useCallback(
     (shot: StepBuildShot | null) => {
       const key = keyFromPath(window.location.pathname);
@@ -255,17 +300,30 @@ export function StepView({
     coordsRef,
     onViewShot,
     go: goNow,
+    platform,
+    platforms: project.platforms,
+    onPlatform: switchPlatform,
+    assignees: initial.assignees,
+    onSend: (issue) => setSendIssue(issue.number),
   });
   useEffect(() => {
     leaveGuard.current = issues.confirmLeave;
   }, [issues.confirmLeave]);
 
   // ---------- re-check actions ----------
+  /** Issues open on the shown platform from earlier rounds (re-check is per platform, SPEC §5). */
   const earlierOpen = useMemo(
-    () => issues.screenIssues.issues.filter((i) => i.status === "open" && i.roundCreated < recheckRound),
-    [issues.screenIssues.issues, recheckRound],
+    () =>
+      issues.screenIssues.issues.filter(
+        (i) => i.status !== "suggested" && i.roundCreated < recheckRound && i.platforms.some((e) => e.platform === platform && e.status === "open"),
+      ),
+    [issues.screenIssues.issues, platform, recheckRound],
   );
-  const leftHere = earlierOpen.filter((i) => i.lastConfirmedRound !== recheckRound).length;
+  const confirmedOn = useCallback(
+    (i: IssueDto) => i.platforms.find((e) => e.platform === platform)?.lastConfirmedRound ?? null,
+    [platform],
+  );
+  const leftHere = earlierOpen.filter((i) => confirmedOn(i) !== recheckRound).length;
   const exitRecheck = useCallback(() => issues.confirmLeave(() => router.push(`/p/${slug}/dashboard`)), [issues, router, slug]);
 
   /** Re-syncs the progress after a decision; `counted` = the issue was waiting (so progress moves). */
@@ -287,23 +345,23 @@ export function StepView({
   );
   const stillThere = useCallback(
     (issue: IssueDto) => {
-      const counted = issue.lastConfirmedRound !== recheckRound;
+      const counted = confirmedOn(issue) !== recheckRound;
       issues.screenIssues
-        .stillThere(issue, recheckRound)
+        .stillThere(issue, recheckRound, platform)
         .then(() => afterRecheck(issue.screenKey, counted))
         .catch(() => void mutateRecheck());
     },
-    [afterRecheck, issues.screenIssues, mutateRecheck, recheckRound],
+    [afterRecheck, confirmedOn, issues.screenIssues, mutateRecheck, platform, recheckRound],
   );
   const fixed = useCallback(
     (issue: IssueDto) => {
-      const counted = issue.lastConfirmedRound !== recheckRound;
+      const counted = confirmedOn(issue) !== recheckRound;
       issues.screenIssues
-        .setStatus(issue, "resolved")
+        .setStatus(issue, "resolved", platform)
         .then(() => afterRecheck(issue.screenKey, counted))
         .catch(() => void mutateRecheck());
     },
-    [afterRecheck, issues.screenIssues, mutateRecheck, recheckRound],
+    [afterRecheck, confirmedOn, issues.screenIssues, mutateRecheck, platform, recheckRound],
   );
 
   // Everything re-checked → toast and back to the dashboard (once).
@@ -318,12 +376,13 @@ export function StepView({
 
   // ---------- shortcuts ----------
   const toggleReviewed = useCallback(() => {
-    if (screen && !readOnly && !recheckOn.current) void setReviewed(screen, screen.reviewedAt === null);
-  }, [readOnly, screen, setReviewed]);
+    if (screen && !readOnly && !recheckOn.current) void setReviewed(screen, screen.reviewed[platform] === null, platform);
+  }, [platform, readOnly, screen, setReviewed]);
   useShortcuts({
     ArrowRight: () => goRelative(1),
     ArrowLeft: () => goRelative(-1),
     r: toggleReviewed,
+    p: togglePlatform,
     m: () => setMapOpen(true),
     "?": () => setShortcutsOpen(true),
     c: () => issues.setTool("comment"),
@@ -346,6 +405,15 @@ export function StepView({
   }
 
   const aspectWarning = shownShot ? hasAspectWarning({ width: screen.frameW, height: screen.frameH }, shownShot) : false;
+  const platformToggle = multi ? (
+    <Segmented
+      label="Platform"
+      value={platform}
+      onChange={switchPlatform}
+      options={project.platforms.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))}
+    />
+  ) : null;
+  const sendTarget = sendIssue !== null ? issues.screenIssues.issues.find((i) => i.number === sendIssue) : undefined;
   const specsList = (size: "compact" | "large") => (
     <SpecsList
       annotations={annotations.data}
@@ -374,6 +442,7 @@ export function StepView({
         onPasteSuggestions={() => setSuggestOpen(true)}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         readOnly={readOnly}
+        platform={platform}
         recheck={
           recheckMode
             ? {
@@ -414,36 +483,49 @@ export function StepView({
           toolbarExtra={issues.toolbarFilter}
           coordsRef={coordsRef}
           buildHeader={
-            screen.buildShot ? (
-              <BuildShotHeader
-                slug={slug}
-                screenKey={screen.key}
-                viewing={viewingShot}
-                aspectWarning={aspectWarning}
-                onBackToCurrent={() => setViewing(null)}
-                onView={(shot) => setViewing(shot ? { key: screen.key, shot } : null)}
-                onReplace={() => fileInput.current?.click()}
-                readOnly={readOnly}
-              />
-            ) : null
+            <>
+              {narrow ? null : platformToggle}
+              {currentShot ? (
+                <BuildShotHeader
+                  slug={slug}
+                  screenKey={screen.key}
+                  platform={platform}
+                  viewing={viewingShot}
+                  aspectWarning={aspectWarning}
+                  onBackToCurrent={() => setViewing(null)}
+                  onView={(shot) => setViewing(shot ? { key: screen.key, shot } : null)}
+                  onReplace={() => fileInput.current?.click()}
+                  readOnly={readOnly}
+                />
+              ) : null}
+            </>
           }
-          buildEmpty={<BuildDropZone onChoose={() => fileInput.current?.click()} readOnly={archived ? "archived" : narrow ? "narrow" : false} />}
+          buildEmpty={
+            <BuildDropZone
+              platform={multi ? PLATFORM_LABEL[platform] : null}
+              onChoose={() => fileInput.current?.click()}
+              readOnly={archived ? "archived" : narrow ? "narrow" : false}
+            />
+          }
           buildBusy={uploading === screen.key ? <UploadingNotice /> : null}
-          onDropFile={readOnly ? undefined : (file) => start(file, screen)}
+          onDropFile={readOnly ? undefined : (file) => start(file, screen, platform)}
           narrow={
             narrow
               ? {
                   target: narrowTarget,
                   switcher: (
-                    <Segmented
-                      label="Image"
-                      value={narrowTarget}
-                      onChange={setNarrowTarget}
-                      options={[
-                        { value: "design", label: "Design" },
-                        { value: "build", label: "Build" },
-                      ]}
-                    />
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Segmented
+                        label="Image"
+                        value={narrowTarget}
+                        onChange={setNarrowTarget}
+                        options={[
+                          { value: "design", label: "Design" },
+                          { value: "build", label: "Build" },
+                        ]}
+                      />
+                      {platformToggle}
+                    </div>
                   ),
                 }
               : null
@@ -459,6 +541,8 @@ export function StepView({
           top={
             recheckMode ? (
               <RecheckPanel
+                platform={platform}
+                label={multi ? PLATFORM_LABEL[platform] : null}
                 round={recheckRound}
                 issues={earlierOpen}
                 openNumber={issues.openNumber}
@@ -477,18 +561,18 @@ export function StepView({
               />
             ) : (
             <ReviewFooter
-              reviewed={screen.reviewedAt !== null}
+              reviewed={screen.reviewed[platform] !== null}
               isLast={index === screens.length - 1}
               readOnly={readOnly}
               onNext={() => goRelative(1)}
               onToggleReviewed={toggleReviewed}
               onReviewNext={() => {
-                void setReviewed(screen, true);
+                void setReviewed(screen, true, platform);
                 goRelative(1);
               }}
-              unreviewedLeft={screens.filter((s) => s.reviewedAt === null && s.key !== screen.key).length}
+              unreviewedLeft={screens.filter((s) => s.reviewed[platform] === null && s.key !== screen.key).length}
               onNextUnreviewed={() => {
-                const first = screens.find((s) => s.reviewedAt === null && s.key !== screen.key);
+                const first = screens.find((s) => s.reviewed[platform] === null && s.key !== screen.key);
                 if (first) go(first.key);
               }}
               onDashboard={() => router.push(`/p/${slug}/dashboard`)}
@@ -508,7 +592,7 @@ export function StepView({
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file) start(file, screen);
+          if (file) start(file, screen, platform);
         }}
       />
       <NameGate open={gate.open} onOpenChange={gate.onOpenChange} onDone={gate.onDone} />
@@ -518,6 +602,7 @@ export function StepView({
         onOpenChange={setMapOpen}
         slug={slug}
         currentKey={screen.key}
+        platform={platform}
         size={prefs.mapSize}
         onSize={(mapSize) => setPrefs({ mapSize })}
         onGo={(key) => {
@@ -538,6 +623,15 @@ export function StepView({
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {sendTarget ? (
+        <SendDialog
+          slug={slug}
+          scope={{ kind: "issue", number: sendTarget.number }}
+          open
+          onOpenChange={(o) => !o && setSendIssue(null)}
+          readOnly={archived}
+        />
+      ) : null}
       {isTeam ? (
         <DeleteScreenDialog
           slug={slug}

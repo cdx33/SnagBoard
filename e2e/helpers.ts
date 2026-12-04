@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import type { Platform } from "@shared/constants";
 
 export const FIXTURE = path.join(__dirname, "fixtures", "sample.snagpkg.zip");
 export const PACKAGE_ID = "pkg_sample0001";
@@ -37,13 +38,21 @@ export async function unlock(page: Page) {
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 }
 
-/** Package → Summary → Phone/full (Full length only) → Pairs → Screens; returns at the Screens step. */
-export async function walkWizard(page: Page, name: string) {
+/**
+ * Package → Summary → Phone/full (Full length only) → Pairs → Screens; returns at the Screens step.
+ * `platforms`: the project's platforms (Summary step). Most specs check one build (iOS); platforms.spec uses both.
+ */
+export async function walkWizard(page: Page, name: string, platforms: readonly Platform[] = ["ios"]) {
   await page.goto("/import");
   await page.getByLabel("Package file", { exact: true }).setInputFiles(FIXTURE);
   await expect(page.getByRole("heading", { name: "Check the package" })).toBeVisible();
   await expect(page.getByLabel("Project name")).toHaveValue("Sample app — App Design");
   await page.getByLabel("Project name").fill(name);
+  // Both platforms are on by default (SPEC §5).
+  await expect(page.getByRole("checkbox", { name: "iOS" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Android" })).toBeChecked();
+  if (!platforms.includes("android")) await page.getByRole("checkbox", { name: "Android" }).click();
+  if (!platforms.includes("ios")) await page.getByRole("checkbox", { name: "iOS" }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Phone vs full length — step 1 of 2" })).toBeVisible();
@@ -74,9 +83,9 @@ export async function walkWizard(page: Page, name: string) {
 export const SAMPLE_KEYS = ["101-1", "101-2", "101-4", "101-5"] as const;
 
 /** Imports the sample through the wizard; returns the new project's slug (page ends on its first step). */
-export async function importSample(page: Page, name: string): Promise<string> {
+export async function importSample(page: Page, name: string, platforms: readonly Platform[] = ["ios"]): Promise<string> {
   await unlock(page);
-  await walkWizard(page, name);
+  await walkWizard(page, name, platforms);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.waitForURL(/\/p\/[A-Za-z0-9]{12}\/s\/\d+-\d+/, { timeout: 90_000 });
   return /\/p\/([A-Za-z0-9]{12})\//.exec(page.url())![1]!;
@@ -99,17 +108,18 @@ export async function createIssue(
   elementName: string,
   body: string,
   severity: "P1" | "P2" | "P3",
+  platform?: Platform,
 ) {
   const res = await page.request.post(`/api/p/${slug}/issues`, {
     headers: { origin: ORIGIN },
-    data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity },
+    data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity, platform },
   });
   expect(res.status()).toBe(201);
 }
 
-/** Marks a screen reviewed through the API. */
-export async function review(page: Page, slug: string, screenKey: string) {
-  const res = await page.request.post(`/api/p/${slug}/s/${screenKey}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true } });
+/** Marks a screen reviewed through the API (on `platform`; needed when the project checks both). */
+export async function review(page: Page, slug: string, screenKey: string, platform?: Platform) {
+  const res = await page.request.post(`/api/p/${slug}/s/${screenKey}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true, platform } });
   expect(res.ok()).toBe(true);
 }
 

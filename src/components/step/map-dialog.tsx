@@ -9,17 +9,18 @@ import { MARKER_FILL } from "@/components/issues/issue-styles";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { getJson } from "@/lib/api-client";
 import { plural } from "@/lib/format";
 import type { MapPayload, MapScreen } from "@/lib/stats-types";
 import { MAP_COLUMN_PX, MAP_FILTER_LABEL, MAP_FILTERS, type MapFilter, type MapSize, visibleScreens } from "@/lib/step/map";
 
-const mapKey = (slug: string) => `/api/p/${slug}/map`;
+const mapKey = (slug: string, platform: Platform) => `/api/p/${slug}/map?platform=${platform}`;
 const fetchMap = (url: string) => getJson<MapPayload>(url);
 
 /** Warm the SWR cache so the map opens at once (called when the step is idle). */
-export function preloadMap(slug: string): void {
-  void preload(mapKey(slug), fetchMap).catch(() => undefined);
+export function preloadMap(slug: string, platform: Platform): void {
+  void preload(mapKey(slug, platform), fetchMap).catch(() => undefined);
 }
 
 /**
@@ -31,6 +32,7 @@ export function MapDialog({
   onOpenChange,
   slug,
   currentKey,
+  platform,
   size,
   onSize,
   onGo,
@@ -40,6 +42,8 @@ export function MapDialog({
   onOpenChange: (open: boolean) => void;
   slug: string;
   currentKey: string;
+  /** The shown platform: open counts and filters follow it (SPEC §7). */
+  platform: Platform;
   size: MapSize;
   onSize: (size: MapSize) => void;
   onGo: (key: string) => void;
@@ -56,7 +60,7 @@ export function MapDialog({
           document.getElementById("map-search")?.focus();
         }}
       >
-        <MapBody slug={slug} currentKey={currentKey} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} />
+        <MapBody slug={slug} currentKey={currentKey} platform={platform} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} />
       </DialogContent>
     </Dialog>
   );
@@ -65,6 +69,7 @@ export function MapDialog({
 function MapBody({
   slug,
   currentKey,
+  platform,
   size,
   onSize,
   onGo,
@@ -72,19 +77,20 @@ function MapBody({
 }: {
   slug: string;
   currentKey: string;
+  platform: Platform;
   size: MapSize;
   onSize: (size: MapSize) => void;
   onGo: (key: string) => void;
   onOpenIssue: (screenKey: string, number: number) => void;
 }) {
-  const { data, error, mutate } = useSWR(mapKey(slug), fetchMap, { revalidateOnFocus: false });
+  const { data, error, mutate } = useSWR(mapKey(slug, platform), fetchMap, { revalidateOnFocus: false });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MapFilter>("all");
   const scroller = useRef<HTMLDivElement>(null);
 
   // Typing stays responsive with 150 cards: filtering follows the input at low priority.
   const deferredQuery = useDeferredValue(query);
-  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, deferredQuery) : []), [data, filter, deferredQuery]);
+  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, deferredQuery, platform) : []), [data, filter, deferredQuery, platform]);
   const byCategory = useMemo(() => {
     const m = new Map<string, MapScreen[]>();
     for (const s of shown) m.set(s.cat, [...(m.get(s.cat) ?? []), s]);
@@ -98,7 +104,8 @@ function MapBody({
   });
   const go = useCallback((key: string) => handlers.current.onGo(key), []);
   const openIssue = useCallback((key: string, n: number) => handlers.current.onOpenIssue(key, n), []);
-  const reviewed = data?.screens.filter((s) => s.reviewed).length ?? 0;
+  const reviewed = data?.screens.filter((s) => s.reviewed[platform]).length ?? 0;
+  const multi = (data?.platforms.length ?? 1) > 1;
 
   // Bring the current screen into view once the cards are there.
   const centered = useRef(false);
@@ -112,7 +119,7 @@ function MapBody({
 
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || !data || !query.trim()) return;
-    const match = visibleScreens(data.screens, filter, query)[0];
+    const match = visibleScreens(data.screens, filter, query, platform)[0];
     if (!match) return;
     e.preventDefault();
     onGo(match.key);
@@ -123,7 +130,7 @@ function MapBody({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-8">
         <DialogTitle className="text-base font-semibold">Map</DialogTitle>
         <DialogDescription id="map-description" className="text-muted-foreground text-sm">
-          {data ? `${reviewed} / ${data.screens.length} screens reviewed. ` : ""}Click a screen to go there.
+          {data ? `${reviewed} / ${data.screens.length} screens reviewed${multi ? ` on ${PLATFORM_LABEL[platform]}` : ""}. ` : ""}Click a screen to go there.
         </DialogDescription>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -209,6 +216,7 @@ function MapBody({
                           screen={s}
                           current={s.key === currentKey}
                           firstMatch={s.key === firstMatch?.key}
+                          platforms={data.platforms}
                           onGo={go}
                           onOpenIssue={openIssue}
                         />
@@ -229,12 +237,14 @@ const ScreenCard = memo(function ScreenCard({
   screen: s,
   current,
   firstMatch,
+  platforms,
   onGo,
   onOpenIssue,
 }: {
   screen: MapScreen;
   current: boolean;
   firstMatch: boolean;
+  platforms: readonly Platform[];
   onGo: (key: string) => void;
   onOpenIssue: (screenKey: string, number: number) => void;
 }) {
@@ -282,8 +292,17 @@ const ScreenCard = memo(function ScreenCard({
             {s.suggested > 0 ? (
               <span className={cn("rounded-full border px-1.5 text-[11px] leading-4 font-medium", MARKER_FILL.suggested)}>{s.suggested} suggested</span>
             ) : null}
-            {s.reviewed ? <CheckIcon className="size-3.5 text-green-600" aria-label="Reviewed" /> : null}
-            {s.shot ? <CameraIcon className="text-muted-foreground size-3.5" aria-label="Has a build shot" /> : null}
+            {platforms.map((p) => {
+              const tag = platforms.length > 1 ? PLATFORM_LABEL[p] : null;
+              if (!s.reviewed[p] && !s.shot[p]) return null;
+              return (
+                <span key={p} className="text-muted-foreground flex items-center gap-0.5 text-[11px]">
+                  {s.reviewed[p] ? <CheckIcon className="size-3.5 text-green-600" aria-label={tag ? `Reviewed on ${tag}` : "Reviewed"} /> : null}
+                  {s.shot[p] ? <CameraIcon className="size-3.5" aria-label={tag ? `Has a ${tag} build shot` : "Has a build shot"} /> : null}
+                  {tag}
+                </span>
+              );
+            })}
           </span>
         </div>
       </button>

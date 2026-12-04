@@ -19,6 +19,16 @@ export type IssueSource = (typeof ISSUE_SOURCES)[number];
 export const PROJECT_STATUSES = ["importing", "ready", "archived"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
+/** SPEC §1: the app builds a project checks. Order = UI order. */
+export const PLATFORMS = ["ios", "android"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+export const PLATFORM_LABEL: Readonly<Record<Platform, string>> = { ios: "iOS", android: "Android" };
+export const DEFAULT_PLATFORMS: readonly Platform[] = PLATFORMS;
+
+export function isPlatform(v: unknown): v is Platform {
+  return v === "ios" || v === "android";
+}
+
 export const VARIANT_KINDS = ["phone", "full"] as const;
 export type VariantKind = (typeof VARIANT_KINDS)[number];
 
@@ -37,6 +47,7 @@ export const EVENT_TYPES = [
   "first_pass_completed",
   "suggestions_imported",
   "jira_keys_set",
+  "issues_sent",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -61,6 +72,9 @@ export const SEVERITY_TO_JIRA_PRIORITY: Readonly<Record<Severity, string>> = {
 
 export const LIMITS = {
   displayName: { min: 2, max: 40 },
+  assignee: { min: 2, max: 40 },
+  /** Max issue numbers in one `numbers=` filter or one send. */
+  numbersPerRequest: 1000,
   elementName: { min: 2, max: 60 },
   issueBody: { min: 3, max: 2000 },
   replyBody: { min: 1, max: 2000 },

@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { PLATFORMS, type Platform } from "@shared/constants";
 import { projectFilePrefix } from "@/lib/import/schemas";
 import { getStorage } from "../storage";
 import { getDb } from "../db";
 import { issues, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
+import { maybeCompleteFirstPass } from "./steps";
 
 export type ProjectListItem = Pick<
   typeof projects.$inferSelect,
@@ -68,7 +70,8 @@ export async function getProjectById(id: string) {
 /** Rename and/or archive/restore with optimistic concurrency (409 + latest on version mismatch). */
 export async function updateProject(
   id: string,
-  change: { version: number; name?: string; archived?: boolean },
+  change: { version: number; name?: string; archived?: boolean; platforms?: Platform[] },
+  by: string | null = null,
 ): Promise<ProjectSummary> {
   const current = await getProjectById(id);
   if (!current) throw new ApiError("not_found", "Project not found.");
@@ -84,7 +87,7 @@ export async function updateProject(
   }
   const [row] = await getDb()
     .update(projects)
-    .set({ name: change.name ?? current.name, status, version: sql`${projects.version} + 1` })
+    .set({ name: change.name ?? current.name, status, platforms: change.platforms ?? current.platforms, version: sql`${projects.version} + 1` })
     .where(and(eq(projects.id, id), eq(projects.version, change.version)))
     .returning();
   if (!row) {
@@ -92,6 +95,11 @@ export async function updateProject(
     throw new ApiError("conflict", "Someone else changed this project — updated to the latest.", {
       latest: latest ? summary(latest) : null,
     });
+  }
+  // Turning a platform off can complete the first pass (SPEC §5), never undo it.
+  if (change.platforms && row.status !== "importing") {
+    const done = await maybeCompleteFirstPass(row, by);
+    if (done) return summary({ ...row, firstPassCompletedAt: new Date(done) });
   }
   return summary(row);
 }
@@ -110,9 +118,19 @@ export interface ProjectSummary {
   slug: string;
   name: string;
   status: (typeof projects.$inferSelect)["status"];
+  platforms: Platform[];
+  firstPassCompletedAt: string | null;
   version: number;
 }
 
 function summary(p: typeof projects.$inferSelect): ProjectSummary {
-  return { id: p.id, slug: p.slug, name: p.name, status: p.status, version: p.version };
+  return {
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    status: p.status,
+    platforms: PLATFORMS.filter((x) => p.platforms.includes(x)),
+    firstPassCompletedAt: p.firstPassCompletedAt?.toISOString() ?? null,
+    version: p.version,
+  };
 }

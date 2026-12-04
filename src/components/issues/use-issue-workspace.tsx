@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
+import type { Platform } from "@shared/constants";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ApiRequestError, getJson } from "@/lib/api-client";
+import { copyText } from "@/lib/clipboard";
+import { isOnPlatform, placeOn, viewOn } from "@/lib/issues/platforms";
 import { belongsTo, elementSuggestions, geometryCenter, isActive, matchesFilter, type CanvasFilter, type ListFilter } from "@/lib/issues/rules";
 import { issueLink, issuePath, type IssueDto, type IssueGeometry, type IssueWithReplies } from "@/lib/issues/types";
 import type { Point } from "@/lib/step/coords";
@@ -51,6 +54,11 @@ export function useIssueWorkspace({
   coordsRef,
   onViewShot,
   go,
+  platform,
+  platforms: projectPlatforms,
+  onPlatform,
+  assignees,
+  onSend,
 }: {
   slug: string;
   /** Null when the URL's screen doesn't exist (nothing to show). */
@@ -67,6 +75,16 @@ export function useIssueWorkspace({
   coordsRef: RefObject<CanvasCoords | null>;
   onViewShot: (shot: StepBuildShot | null) => void;
   go: (key: string) => void;
+  /** The platform shown (SPEC §6.1 toggle). */
+  platform: Platform;
+  /** The project's platforms (UI order). */
+  platforms: readonly Platform[];
+  /** Switches the shown platform (opening an issue that isn't on the shown one). */
+  onPlatform: (p: Platform) => void;
+  /** Assignee names used in the project (thread suggestions). */
+  assignees: readonly string[];
+  /** Opens Send to… for one issue. */
+  onSend: (issue: IssueDto) => void;
 }) {
   const screenKey = screen?.key ?? null;
   const actions = useScreenIssues(slug, screenKey, screenKey === initial.screenKey ? initial.issues : undefined);
@@ -88,10 +106,21 @@ export function useIssueWorkspace({
   const [openTick, setOpenTick] = useState(0);
   const resolving = useRef(false);
   const effectiveTool: CanvasTool = readOnly ? "hand" : tool;
-  const currentShotId = screen?.buildShot?.id ?? null;
+  const currentShotId = screen?.buildShots[platform]?.id ?? null;
   const shownShotId = shownShot?.id ?? null;
 
-  const openIssue = useMemo(() => issues.find((i) => i.number === openNumber) ?? null, [issues, openNumber]);
+  /** Issues on the shown platform, as seen there: that platform's status and the pin's place on its build shot. */
+  const shown = useMemo(
+    () =>
+      issues
+        .filter((i) => isOnPlatform(i, platform))
+        .map((i) => {
+          const v = viewOn(i, platform);
+          return i.target === "build" ? { ...v, ...placeOn(i, platform, currentShotId).geometry } : v;
+        }),
+    [currentShotId, issues, platform],
+  );
+  const openIssue = useMemo(() => shown.find((i) => i.number === openNumber) ?? null, [shown, openNumber]);
 
   // ---------- leaving with an unsaved draft ----------
   const confirmLeave = useCallback((then: () => void) => {
@@ -133,12 +162,24 @@ export function useIssueWorkspace({
   // ---------- open / centre an issue ----------
   const open = useCallback(
     async (issue: IssueDto, center: boolean) => {
-      if (issue.target === "build" && issue.buildShotId !== shownShotId) {
-        if (issue.buildShotId !== null && issue.buildShotId === currentShotId) {
+      if (!isOnPlatform(issue, platform)) {
+        // Not on the shown platform: show its platform, then open it there.
+        const other = issue.platforms[0]?.platform;
+        if (!other) return;
+        onPlatform(other);
+        pendingOpen.current = issue.number;
+        setOpenTick((t) => t + 1);
+        return;
+      }
+      const shotId = placeOn(issue, platform, currentShotId).buildShotId;
+      if (issue.target === "build" && shotId !== shownShotId) {
+        if (shotId !== null && shotId === currentShotId) {
           onViewShot(null);
         } else {
-          const shots = await getJson<{ buildShots: StepBuildShot[] }>(`/api/p/${slug}/s/${issue.screenKey}/build-shots`).catch(() => null);
-          const shot = shots?.buildShots.find((s) => s.id === issue.buildShotId);
+          const shots = await getJson<{ buildShots: StepBuildShot[] }>(
+            `/api/p/${slug}/s/${issue.screenKey}/build-shots?platform=${platform}`,
+          ).catch(() => null);
+          const shot = shots?.buildShots.find((s) => s.id === shotId);
           if (!shot) {
             toast.error("That build shot is no longer available.");
             return;
@@ -154,16 +195,22 @@ export function useIssueWorkspace({
       setFocusThread(byKeyboard);
       setOpenNumber(issue.number);
     },
-    [currentShotId, onViewShot, shownShotId, slug],
+    [currentShotId, onPlatform, onViewShot, platform, shownShotId, slug],
   );
 
   useEffect(() => {
     const issue = openIssue;
-    if (centerOn.current === null || !issue || centerOn.current !== issue.number || !belongsTo(issue, issue.target, shownShotId)) return;
+    if (
+      centerOn.current === null ||
+      !issue ||
+      centerOn.current !== issue.number ||
+      !belongsTo(issue, issue.target, platform, shownShotId, currentShotId)
+    )
+      return;
     centerOn.current = null;
     // After layout (a switched build shot has just mounted).
     requestAnimationFrame(() => coordsRef.current?.scrollToCenter(issue.target, geometryCenter(issue)));
-  }, [coordsRef, openIssue, shownShotId]);
+  }, [coordsRef, currentShotId, openIssue, platform, shownShotId]);
 
   // `?issue=12`: open it here, or find its screen and go there.
   useEffect(() => {
@@ -255,6 +302,7 @@ export function useIssueWorkspace({
               y: geometry.y,
               w: geometry.w,
               h: geometry.h,
+              platform,
               ...values,
             },
             author,
@@ -266,7 +314,7 @@ export function useIssueWorkspace({
           });
       });
     },
-    [actions, clearDraft, draft, withName],
+    [actions, clearDraft, draft, platform, withName],
   );
 
   const suggestions = useMemo(() => {
@@ -276,13 +324,10 @@ export function useIssueWorkspace({
 
   const copyLink = useCallback(
     (issue: IssueDto) => {
-      const url = `${window.location.origin}${issueLink(slug, issue.screenKey, issue.number)}`;
-      navigator.clipboard
-        .writeText(url)
-        .then(() => toast.success(`Link to #${issue.number} copied`))
-        .catch(() => toast.error("Couldn't copy. The link is in the address bar."));
+      const url = `${window.location.origin}${issueLink(slug, issue.screenKey, issue.number, projectPlatforms.length > 1 ? platform : null)}`;
+      void copyText(url, `Link to #${issue.number} copied`, "Couldn't copy. The link is in the address bar.");
     },
-    [slug],
+    [platform, projectPlatforms.length, slug],
   );
 
   const select = useCallback(
@@ -298,18 +343,24 @@ export function useIssueWorkspace({
     (issue: IssueDto) => (issue.number === openNumber ? void open(issue, false) : confirmLeave(() => void open(issue, false))),
     [confirmLeave, open, openNumber],
   );
-  const onMove = useCallback((issue: IssueDto, g: IssueGeometry) => void actions.move(issue, g).catch(() => undefined), [actions]);
+  const onMove = useCallback(
+    (issue: IssueDto, g: IssueGeometry) =>
+      void actions
+        .move(issue, g, { platform, buildShotId: shownShotId, from: { x: issue.x, y: issue.y, w: issue.w, h: issue.h } })
+        .catch(() => undefined),
+    [actions, platform, shownShotId],
+  );
 
   // ---------- render pieces ----------
   const renderLayer = (target: CanvasTarget): ReactNode => {
-    const visible = issues.filter(
-      (i) => belongsTo(i, target, shownShotId) && (i.number === openNumber || matchesFilter(i, canvasFilter, me)),
+    const visible = shown.filter(
+      (i) => belongsTo(i, target, platform, shownShotId, currentShotId) && (i.number === openNumber || matchesFilter(i, canvasFilter, me)),
     );
     const draftHere =
       draft && draft.screenKey === screenKey && draft.target === target && (target === "design" || draft.buildShotId === shownShotId)
         ? draft
         : null;
-    const threadHere = openIssue && belongsTo(openIssue, target, shownShotId) ? openIssue : null;
+    const threadHere = openIssue && belongsTo(openIssue, target, platform, shownShotId, currentShotId) ? openIssue : null;
     return (
       <IssueLayer
         target={target}
@@ -347,6 +398,10 @@ export function useIssueWorkspace({
             withName={withName}
             onClose={() => confirmLeave(closeThread)}
             onCopyLink={copyLink}
+            platform={platform}
+            platforms={projectPlatforms}
+            assignees={assignees}
+            onSend={onSend}
             autoFocus={focusThread}
             onDirtyChange={onThreadDirty}
           />
@@ -357,7 +412,10 @@ export function useIssueWorkspace({
 
   const list = (
     <IssueList
-      issues={issues}
+      issues={shown}
+      all={issues}
+      platform={platform}
+      platforms={projectPlatforms}
       filter={listFilter}
       onFilter={(f) => setPrefs({ listFilter: f })}
       me={me}
@@ -420,7 +478,7 @@ export function useIssueWorkspace({
     toolbarFilter,
     dialogs,
     /** Same rule as the list's "Open" filter: open + suggested (still need a decision). */
-    openCount: issues.filter(isActive).length,
+    openCount: shown.filter(isActive).length,
     confirmLeave,
     /** This screen's issues and the write actions (re-check uses them). */
     screenIssues: actions,

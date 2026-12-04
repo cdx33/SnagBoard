@@ -12,8 +12,8 @@ import {
   moveGeometry,
   passedThreshold,
   resizeBox,
-  statusChange,
 } from "./rules";
+import { newEntry, setPlatformStatus, type IssuePlatformDto } from "./platforms";
 import { createIssueBodySchema, listIssuesQuerySchema, patchIssueBodySchema, searchParamsObject } from "./schemas";
 
 describe("status transitions (SPEC §5)", () => {
@@ -28,14 +28,16 @@ describe("status transitions (SPEC §5)", () => {
     for (const from of ISSUE_STATUSES) {
       for (const to of ISSUE_STATUSES) {
         const ok = allowed.some(([a, b]) => a === from && b === to);
-        expect(statusChange(from, to) !== null, `${from}→${to}`).toBe(ok);
+        const r = setPlatformStatus({ ios: newEntry(from) }, "ios", to, "Ann", "2026-12-04T10:00:00.000Z");
+        expect(r.ok && r.changed.length === 1, `${from}→${to}`).toBe(ok);
       }
     }
   });
   it("sets resolved fields only for → resolved", () => {
-    expect(statusChange("open", "resolved")).toEqual({ status: "resolved", resolved: true });
-    expect(statusChange("open", "wont_fix")).toEqual({ status: "wont_fix", resolved: false });
-    expect(statusChange("resolved", "open")).toEqual({ status: "open", resolved: false });
+    const resolve = setPlatformStatus({ ios: newEntry("open") }, "ios", "resolved", "Ann", "2026-12-04T10:00:00.000Z");
+    expect(resolve.ok && resolve.state.ios).toMatchObject({ status: "resolved", resolvedBy: "Ann", resolvedAt: "2026-12-04T10:00:00.000Z" });
+    const reopen = setPlatformStatus({ ios: { ...newEntry("resolved"), resolvedBy: "Ann" } }, "ios", "open", "Bob", "x");
+    expect(reopen.ok && reopen.state.ios).toMatchObject({ status: "open", resolvedBy: null, resolvedAt: null });
   });
   it("colours by severity while open, else by status", () => {
     expect(markerTone({ status: "open", severity: "P1" })).toBe("P1");
@@ -45,7 +47,7 @@ describe("status transitions (SPEC §5)", () => {
 });
 
 describe("filters", () => {
-  const issue = (status: IssueStatus, authorName = "Ann") => ({ status, authorName });
+  const issue = (status: IssueStatus, authorName = "Ann", assignee: string | null = null) => ({ status, authorName, assignee });
   it("open includes suggested, hides resolved", () => {
     expect(matchesFilter(issue("open"), "open", null)).toBe(true);
     expect(matchesFilter(issue("suggested"), "open", null)).toBe(true);
@@ -57,11 +59,23 @@ describe("filters", () => {
     expect(matchesFilter(issue("open", "Bob"), "mine", "Ann")).toBe(false);
     expect(matchesFilter(issue("open", "Bob"), "mine", null)).toBe(false);
   });
-  it("build issues belong only to their own shot", () => {
-    expect(belongsTo({ target: "build", buildShotId: "s1" }, "build", "s1")).toBe(true);
-    expect(belongsTo({ target: "build", buildShotId: "s0" }, "build", "s1")).toBe(false);
-    expect(belongsTo({ target: "design", buildShotId: null }, "design", "s1")).toBe(true);
-    expect(belongsTo({ target: "design", buildShotId: null }, "build", "s1")).toBe(false);
+  it("mine = assigned to me, or created by me when nobody is assigned", () => {
+    expect(matchesFilter(issue("open", "Bob", "Ann"), "mine", "ann")).toBe(true);
+    expect(matchesFilter(issue("open", "Ann", "Bob"), "mine", "Ann")).toBe(false);
+  });
+  it("build issues belong only to their own shot, on platforms they are on", () => {
+    const on = (platform: IssuePlatformDto["platform"]): IssuePlatformDto => ({ platform, ...newEntry("open"), place: null });
+    const build = { target: "build" as const, buildShotId: "s1", buildPlatform: "ios" as const, platforms: [on("ios")], x: 0.1, y: 0.1, w: null, h: null };
+    expect(belongsTo(build, "build", "ios", "s1", "s1")).toBe(true);
+    expect(belongsTo({ ...build, buildShotId: "s0" }, "build", "ios", "s1", "s1")).toBe(false);
+    expect(belongsTo(build, "build", "android", "a1", "a1")).toBe(false);
+    // On both platforms: the other platform's current shot, unless it was dragged onto another one.
+    const both = { ...build, platforms: [on("ios"), on("android")] };
+    expect(belongsTo(both, "build", "android", "a1", "a1")).toBe(true);
+    expect(belongsTo(both, "build", "android", "a0", "a1")).toBe(false);
+    const design = { ...build, target: "design" as const, buildShotId: null, buildPlatform: null };
+    expect(belongsTo(design, "design", "ios", "s1", "s1")).toBe(true);
+    expect(belongsTo(design, "build", "ios", "s1", "s1")).toBe(false);
   });
 });
 

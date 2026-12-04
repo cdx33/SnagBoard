@@ -1,4 +1,4 @@
-import type { Severity } from "@shared/constants";
+import type { Platform, Severity } from "@shared/constants";
 
 /** Dashboard / map / re-check numbers as the API and the pages see them (SPEC §5, §7, §8). Plain JSON. */
 
@@ -30,9 +30,10 @@ export interface TopScreen {
   open: number;
 }
 
-/** Re-check progress (SPEC §5/§8): earlier-round issues carried into this round. */
+/** Re-check progress on one platform (SPEC §5/§8): earlier-round issues carried into this round. */
 export interface RecheckSummary {
   round: number;
+  platform: Platform;
   /** Earlier-round issues still open or fixed in this round. */
   total: number;
   /** Of those: confirmed "Still there" or fixed in this round. */
@@ -43,12 +44,17 @@ export interface RecheckSummary {
 
 export interface ProjectStats {
   round: number;
-  screens: { total: number; reviewed: number };
+  /** Platforms these numbers cover (the enabled ones, or the one the filter picked), UI order. */
+  platforms: Platform[];
+  /** `reviewed` per platform; `complete` = reviewed on every covered platform. */
+  screens: { total: number; reviewed: Partial<Record<Platform, number>>; complete: number };
+  /** Project-wide: an issue counts once if it matches on any covered platform (SPEC §5). */
   counts: StatCounts;
+  byPlatform: Partial<Record<Platform, StatCounts>>;
   bySeverity: Record<Severity, number>;
   byCategory: CategoryStat[];
   topScreens: TopScreen[];
-  recheck: RecheckSummary;
+  recheck: Partial<Record<Platform, RecheckSummary>>;
 }
 
 // ---------- map (SPEC §7) ----------
@@ -71,9 +77,11 @@ export interface MapScreen {
   thumb: string;
   tw: number;
   th: number;
-  reviewed: boolean;
-  /** Has a current build shot. */
-  shot: boolean;
+  /** Reviewed per platform. */
+  reviewed: Record<Platform, boolean>;
+  /** Has a current build shot, per platform. */
+  shot: Record<Platform, boolean>;
+  /** Open on the map's platform. */
   open: number;
   /** Highest open severity. */
   sev: Severity | null;
@@ -94,6 +102,10 @@ export interface MapCategory {
 }
 
 export interface MapPayload {
+  /** The platform open counts and lines are for. */
+  platform: Platform;
+  /** Enabled platforms (badges per platform). */
+  platforms: Platform[];
   categories: MapCategory[];
   screens: MapScreen[];
 }

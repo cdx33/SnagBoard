@@ -1,0 +1,60 @@
+import { z } from "zod";
+
+/** Send to… (SPEC §9.1): templates live in `prompts/send/<id>.md`. Shared by the routes and the dialog. */
+
+export const SEND_TEMPLATE_IDS = ["create-jira", "fix-in-cursor", "dev-handoff", "duplicates", "standup-summary", "client-summary"] as const;
+export type SendTemplateId = (typeof SEND_TEMPLATE_IDS)[number];
+
+/** What data follows a template's instructions. */
+export const SEND_DATA_KINDS = ["report", "tasks", "json"] as const;
+export type SendDataKind = (typeof SEND_DATA_KINDS)[number];
+
+export const sendTemplateMetaSchema = z.object({
+  title: z.string().min(2).max(60),
+  description: z.string().min(2).max(200),
+  data: z.enum(SEND_DATA_KINDS),
+  /** Handoffs record `lastSentAt`/`lastSentTo` on the sent issues. */
+  track: z.boolean(),
+  /** Default of "Only new or changed since last send". */
+  onlyNew: z.boolean(),
+});
+
+export interface SendTemplateInfo extends z.infer<typeof sendTemplateMetaSchema> {
+  id: SendTemplateId;
+}
+
+export interface SendTemplate extends SendTemplateInfo {
+  /** The instructions (Markdown, without the front matter). */
+  body: string;
+}
+
+export const sendTemplateIdSchema = z.enum(SEND_TEMPLATE_IDS);
+
+export const recordSendBodySchema = z.object({
+  template: sendTemplateIdSchema,
+  numbers: z.array(z.number().int().positive()).min(1).max(1000),
+});
+export type RecordSendBody = z.infer<typeof recordSendBodySchema>;
+
+/** Download formats of the dialog: md = the same text as Copy; csv / json = the data only. */
+export const SEND_DOWNLOADS = ["md", "csv", "json"] as const;
+export type SendDownload = (typeof SEND_DOWNLOADS)[number];
+
+/** Splits `---\nkey: value\n---\nbody`. Values: strings, `true`/`false`. Returns null when there is no front matter. */
+export function parseFrontMatter(text: string): { meta: Record<string, string | boolean>; body: string } | null {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+  if (!m) return null;
+  const meta: Record<string, string | boolean> = {};
+  for (const line of m[1]!.split(/\r?\n/)) {
+    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line.trim());
+    if (!kv) continue;
+    const v = kv[2]!.trim();
+    meta[kv[1]!] = v === "true" ? true : v === "false" ? false : v;
+  }
+  return { meta, body: m[2]!.trim() };
+}
+
+/** "Copy" text: the template's instructions, then the data. */
+export function sendText(template: Pick<SendTemplate, "body">, data: string): string {
+  return `${template.body}\n\n---\n\n${data.trimEnd()}\n`;
+}
