@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggestionsSchema } from "@shared/suggestions-schema";
+import { parseSuggestions, parseSuggestionsText, suggestionsSchema } from "@shared/suggestions-schema";
 
 const base = {
   format: "snag-suggestions@1",
@@ -47,5 +47,35 @@ describe("suggestions schema", () => {
     const many = Array.from({ length: 201 }, () => base.suggestions[0]);
     expect(suggestionsSchema.safeParse({ ...base, suggestions: many }).success).toBe(false);
     expect(suggestionsSchema.safeParse({ ...base, format: "snag-suggestions@2" }).success).toBe(false);
+  });
+});
+
+describe("lenient parsing (paste dialog and API)", () => {
+  const ok = base.suggestions[0]!;
+
+  it("keeps the good suggestions and explains the bad ones", () => {
+    const r = parseSuggestions({ ...base, suggestions: [ok, { ...ok, x: 2 }, { ...ok, severity: "P9" }, "nope"] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows.map((x) => x.suggestion !== null)).toEqual([true, false, false, false]);
+    expect(r.rows[1]!.error).toMatch(/^x:/);
+    expect(r.rows[2]!.error).toMatch(/^severity:/);
+  });
+
+  it("fails the whole paste on a wrong envelope", () => {
+    expect(parseSuggestions({ ...base, format: "x" })).toMatchObject({ ok: false });
+    expect(parseSuggestions({ ...base, project: "" })).toMatchObject({ ok: false });
+    expect(parseSuggestions({ ...base, suggestions: [] })).toMatchObject({ ok: false, error: "No suggestions in the list." });
+    expect(parseSuggestions([])).toMatchObject({ ok: false });
+    expect(parseSuggestions({ ...base, suggestions: Array.from({ length: 201 }, () => ok) })).toMatchObject({ ok: false });
+  });
+
+  it("reads text, with or without a ```json fence, and reports bad JSON", () => {
+    const json = JSON.stringify(base);
+    expect(parseSuggestionsText(json).ok).toBe(true);
+    expect(parseSuggestionsText("```json\n" + json + "\n```").ok).toBe(true);
+    expect(parseSuggestionsText("  ```\n" + json + "\n```  ").ok).toBe(true);
+    expect(parseSuggestionsText("{ not json")).toMatchObject({ ok: false });
+    expect(parseSuggestionsText("   ")).toMatchObject({ ok: false, error: "Paste the JSON first." });
   });
 });

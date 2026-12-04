@@ -120,6 +120,13 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   return rows.map(toIssueDto);
 }
 
+/** Issues by id (live ones only), in number order. */
+export async function listIssuesByIds(ids: string[]): Promise<IssueDto[]> {
+  if (ids.length === 0) return [];
+  const rows = await selectIssues(and(inArray(issues.id, ids), isNull(issues.deletedAt))).orderBy(asc(issues.number));
+  return rows.map(toIssueDto);
+}
+
 export async function getIssueWithReplies(project: Project, number: number): Promise<IssueWithReplies> {
   const row = await requireLiveIssue(project.id, number);
   const list = await getDb()
@@ -189,7 +196,7 @@ export async function updateIssue(project: Project, number: number, change: Patc
   const current = await findIssue(project.id, number);
   if (!current) throw new ApiError("not_found", `Issue #${number} not found.`);
   if (current.deletedAt && !change.restore) throw new ApiError("not_found", `Issue #${number} was deleted.`, { deleted: true });
-  if (current.version !== change.version) throw conflict(current);
+  if (change.version !== undefined && current.version !== change.version) throw conflict(current);
 
   const set: Partial<typeof issues.$inferInsert> = {};
   const log: { type: EventType; data?: Record<string, unknown> }[] = [];
@@ -235,16 +242,53 @@ export async function updateIssue(project: Project, number: number, change: Patc
     log.push({ type: "issue_restored" });
   }
 
+  // Team only (the route checks). `null` clears the key.
+  if (change.jiraKey !== undefined && change.jiraKey !== current.jiraKey) {
+    set.jiraKey = change.jiraKey;
+    log.push({ type: "jira_keys_set", data: { number: current.number, from: current.jiraKey, to: change.jiraKey } });
+  }
+
   if (log.length === 0) return toIssueDto(current);
 
+  // Without a `version` (a request that only sets `jiraKey`) the write is not conditional.
   const [row] = await getDb()
     .update(issues)
     .set({ ...set, version: sql`${issues.version} + 1` })
-    .where(and(eq(issues.id, current.id), eq(issues.version, change.version)))
+    .where(and(eq(issues.id, current.id), change.version === undefined ? undefined : eq(issues.version, change.version)))
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(project, row, log, by);
   return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount });
+}
+
+/**
+ * Sets (or clears, with `null`) Jira keys for many issues at once — the "Paste Jira keys" dialog
+ * (team). Unknown or deleted issue numbers are returned in `missing` and skipped.
+ */
+export async function setJiraKeys(
+  project: Project,
+  keys: Record<string, string | null>,
+  by: string | null,
+): Promise<{ updated: { number: number; jiraKey: string | null }[]; missing: number[] }> {
+  const wanted = Object.entries(keys).map(([n, key]) => ({ number: Number(n), key }));
+  const payload = JSON.stringify(Object.fromEntries(wanted.map((w) => [String(w.number), w.key])));
+  const result = await getDb().execute<{ number: number; jira_key: string | null }>(sql`
+    update ${issues} set jira_key = v.value, version = ${issues.version} + 1, updated_at = now()
+    from jsonb_each_text(${payload}::jsonb) as v(key, value)
+    where ${issues.projectId} = ${project.id} and ${issues.deletedAt} is null and ${issues.number} = v.key::int
+    returning ${issues.number} as number, ${issues.jiraKey} as jira_key`);
+  const updated = result.rows.map((r) => ({ number: Number(r.number), jiraKey: r.jira_key })).sort((a, b) => a.number - b.number);
+  const done = new Set(updated.map((u) => u.number));
+  const missing = wanted.map((w) => w.number).filter((n) => !done.has(n));
+  if (updated.length > 0) {
+    await getDb().insert(events).values({
+      projectId: project.id,
+      type: "jira_keys_set",
+      by,
+      data: { count: updated.length, keys: Object.fromEntries(updated.map((u) => [String(u.number), u.jiraKey])) },
+    });
+  }
+  return { updated, missing };
 }
 
 /** Soft delete (SPEC §2): undo = PATCH `{ restore: true }` with the returned version. */

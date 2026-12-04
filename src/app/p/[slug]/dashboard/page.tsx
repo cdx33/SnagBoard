@@ -11,6 +11,7 @@ import { IssueTable } from "@/components/dashboard/issue-table";
 import { OutputsCard } from "@/components/dashboard/outputs-card";
 import { RoundCard } from "@/components/dashboard/round-card";
 import { StatTiles } from "@/components/dashboard/stat-tiles";
+import { SuggestedGroups } from "@/components/dashboard/suggested-groups";
 import { ProjectImporting } from "@/components/project/project-importing";
 import { Button } from "@/components/ui/button";
 import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQuery } from "@/lib/dashboard/filters";
@@ -104,14 +105,24 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
               <h2 className="font-medium">Issues</h2>
               <IssueFilters filters={filters} categories={rows.categories.filter((c) => stats.byCategory.some((b) => b.key === c.key))} round={project.currentRound} />
-              <IssueTable
-                slug={slug}
-                issues={shown}
-                info={info}
-                empty={hasActiveFilters(filters) ? "No issues match these filters." : "No open issues yet. Click a screen to add one."}
-              />
+              {filters.status === "suggested" && shown.length > 0 ? (
+                <SuggestedGroups slug={slug} issues={shown} info={info} isTeam={isTeam} screenOrder={rows.screens.map((s) => s.key)} />
+              ) : (
+                <IssueTable
+                  slug={slug}
+                  issues={shown}
+                  info={info}
+                  empty={
+                    hasActiveFilters(filters)
+                      ? filters.status === "suggested" && !filters.severity && !filters.category && !filters.round && !filters.source && filters.hasJira === null && !filters.group && !filters.q
+                        ? "No suggestions waiting. Use “Paste Claude suggestions” under Outputs to add some."
+                        : "No issues match these filters."
+                      : "No open issues yet. Click a screen to add one."
+                  }
+                />
+              )}
             </section>
-            <OutputsCard isTeam={isTeam} />
+            <OutputsCard slug={slug} filters={filters} isTeam={isTeam} />
           </div>
         </div>
 

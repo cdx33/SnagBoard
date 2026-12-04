@@ -1,0 +1,169 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`brief.md > matches the snapshot on a fixed dataset 1`] = `
+"# Snagboard brief — Sample app — App Design
+- Project: https://snag.example.com/p/abc234defghj
+- Figma: https://www.figma.com/design/FILE/?node-id=100-1
+- Exported: 2026-12-03 14:20 UTC · Round 2
+- Device: 430 px wide, 932 px viewport height
+- Screens: 3 · with build shot 1 · reviewed 2
+- First pass: complete (2026-12-01)
+- Project counts: 4 open (P1 2 · P2 1 · P3 1) · 5 resolved · 0 won't fix · 2 suggested · persisting 2 · not re-checked yet 1 · new this round 3
+- Listed below: 4 open (P1 2 · P2 1 · P3 1) · Filter: status=open
+
+## About this data
+- Issue positions are fractions from 0 to 1 of the width and height of the target image (the design, or the build shot).
+- A pin has x and y; a box also has w and h. Percentages in the lists below are those fractions × 100.
+- Compare tiles show the design on the left and the current build shot on the right, 600 px wide each, at most 1600 px high per tile.
+- Annotation files list the text layers of a design with their boxes, fonts and colours, in Figma frame units.
+- Suggested issues come from Claude and are not counted until a person accepts them.
+- Other formats: [Markdown report](https://snag.example.com/api/p/abc234defghj/export.md) · [Jira CSV](https://snag.example.com/api/p/abc234defghj/export.csv) · [JSON](https://snag.example.com/api/p/abc234defghj/export.json)
+
+## onboarding
+
+### Step 1 · SPLASH
+- Step: https://snag.example.com/p/abc234defghj/s/101-1
+- Design image: https://blob.example.com/projects/p1/screens/101-1.webp (860×1864)
+- Build shot: none
+- Compare tiles (design only): [1](https://snag.example.com/api/p/abc234defghj/s/101-1/compare.png?tile=1)
+- Annotations: https://blob.example.com/projects/p1/annotations/101-1.json
+- Reviewed: yes
+- Issues: 1
+  - #3 · P3 · Logo — Logo is 20 px too low (design box at 30% / 40% (40% × 10%)) https://snag.example.com/p/abc234defghj/s/101-1?issue=3
+
+## pdp (product display page)
+
+### Step 2 · PDP - DEFAULT (Default)
+- Step: https://snag.example.com/p/abc234defghj/s/101-2
+- Design image: https://blob.example.com/projects/p1/screens/101-2.webp (860×1864)
+- Build shot: https://blob.example.com/projects/p1/build/101-2-1.png (1290×2796, round 2)
+- Compare tiles: [1](https://snag.example.com/api/p/abc234defghj/s/101-2/compare.png?tile=1)
+- Annotations: https://blob.example.com/projects/p1/annotations/101-2.json
+- Reviewed: yes
+- Issues: 2
+  - #12 · P2 · Price — Price shows in black in the app; design uses Cherry Cocoa. (design pin at 41% / 12%) https://snag.example.com/p/abc234defghj/s/101-2?issue=12
+  - #14 · P1 · Title, "Hero" — Title is too big, (build shot box at 5% / 14% (40% × 3%)) https://snag.example.com/p/abc234defghj/s/101-2?issue=14
+
+### Step 3 · CART
+- Step: https://snag.example.com/p/abc234defghj/s/101-3
+- Design image: https://blob.example.com/projects/p1/screens/101-3.webp (860×8456)
+- Build shot: none
+- Compare tiles (design only): [1](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=1) · [2](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=2) · [3](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=3) · [4](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=4)
+- Annotations: https://blob.example.com/projects/p1/annotations/101-3.json
+- Reviewed: no
+- Issues: 1
+  - #20 · P1 · Checkout button — Button label is missing (design pin at 41% / 12%) https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+"
+`;
+
+exports[`export.csv (Jira) > matches the snapshot on a fixed dataset 1`] = `
+"﻿Summary,Description,Priority,Labels,Snag ID,Screen,Figma link,Snag link,Image link
+SPLASH › Logo — Logo is 20 px too low,"Element: Logo
+Where: design box at 30% / 40% (40% × 10%)
+Severity: P3 · Round created: 2
+
+Logo is 20 px too low
+
+Snagboard: https://snag.example.com/p/abc234defghj/s/101-1?issue=3
+Figma: https://www.figma.com/design/FILE/?node-id=101-1
+Image: https://snag.example.com/api/p/abc234defghj/issues/3/crop.png",Low,snag-abc234defghj-3,SNAG-3,SPLASH,https://www.figma.com/design/FILE/?node-id=101-1,https://snag.example.com/p/abc234defghj/s/101-1?issue=3,https://snag.example.com/api/p/abc234defghj/issues/3/crop.png
+PDP - DEFAULT › Price — Price shows in black in the app; design uses Cherry Cocoa.,"Element: Price
+Where: design pin at 41% / 12%
+Expected (design specs): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Severity: P2 · Round created: 1
+
+Price shows in black in the app; design uses Cherry Cocoa.
+
+Snagboard: https://snag.example.com/p/abc234defghj/s/101-2?issue=12
+Figma: https://www.figma.com/design/FILE/?node-id=101-2
+Image: https://snag.example.com/api/p/abc234defghj/issues/12/crop.png",Medium,snag-abc234defghj-12,SNAG-12,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=12,https://snag.example.com/api/p/abc234defghj/issues/12/crop.png
+"PDP - DEFAULT › Title, ""Hero"" — Title is too big,","Element: Title, ""Hero""
+Where: build shot box at 5% / 14% (40% × 3%)
+Severity: P1 · Round created: 2
+
+Title is too big,
+and the ""quote"" must be escaped.
+
+=SUM(1+1) is not a formula
+
+Snagboard: https://snag.example.com/p/abc234defghj/s/101-2?issue=14
+Figma: https://www.figma.com/design/FILE/?node-id=101-2
+Image: https://snag.example.com/api/p/abc234defghj/issues/14/crop.png",High,snag-abc234defghj-14,SNAG-14,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=14,https://snag.example.com/api/p/abc234defghj/issues/14/crop.png
+CART › Checkout button — Button label is missing,"Element: Checkout button
+Where: design pin at 41% / 12%
+Severity: P1 · Round created: 2
+
+Button label is missing
+
+Snagboard: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+Figma: https://www.figma.com/design/FILE/?node-id=101-3
+Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png",High,snag-abc234defghj-20,SNAG-20,CART,https://www.figma.com/design/FILE/?node-id=101-3,https://snag.example.com/p/abc234defghj/s/101-3?issue=20,https://snag.example.com/api/p/abc234defghj/issues/20/crop.png
+"
+`;
+
+exports[`export.md (snag-report@1) > matches the snapshot on a fixed dataset 1`] = `
+"# Snag report — Sample app — App Design
+- Project: https://snag.example.com/p/abc234defghj
+- Figma: https://www.figma.com/design/FILE/?node-id=100-1
+- Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
+- Counts: 4 open (P1 2 · P2 1 · P3 1)
+
+<!-- snag-report@1 -->
+
+## onboarding
+
+### SNAG-3 · P3 · SPLASH › Logo — Logo is 20 px too low
+- **Snag ID:** SNAG-3
+- **Status:** open · Round created: 2 · Last confirmed: —
+- **Screen:** SPLASH · step 1
+- **Element:** Logo
+- **Where:** design box at 30% / 40% (40% × 10%)
+- **Description:**
+  > Logo is 20 px too low
+- **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-1?issue=3) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-1) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/3/crop.png)
+- **Jira:** —
+- **Replies:** 0
+
+## pdp (product display page)
+
+### SNAG-12 · P2 · PDP - DEFAULT › Price — Price shows in black in the app; design uses Cherry Cocoa.
+- **Snag ID:** SNAG-12
+- **Status:** open · Round created: 1 · Last confirmed: 2
+- **Screen:** PDP - DEFAULT (state: Default) · step 2
+- **Element:** Price
+- **Where:** design pin at 41% / 12%
+- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+- **Description:**
+  > Price shows in black in the app; design uses Cherry Cocoa.
+- **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-2?issue=12) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-2) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/12/crop.png)
+- **Jira:** —
+- **Replies:** 2 (latest: "Still there on build 1.4.2" — Anna)
+
+### SNAG-14 · P1 · PDP - DEFAULT › Title, "Hero" — Title is too big,
+- **Snag ID:** SNAG-14
+- **Status:** open · Round created: 2 · Last confirmed: 2
+- **Screen:** PDP - DEFAULT (state: Default) · step 2
+- **Element:** Title, "Hero"
+- **Where:** build shot box at 5% / 14% (40% × 3%)
+- **Description:**
+  > Title is too big,
+  > and the "quote" must be escaped.
+  >
+  > =SUM(1+1) is not a formula
+- **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-2?issue=14) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-2) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/14/crop.png)
+- **Jira:** ABC-123
+- **Replies:** 0
+
+### SNAG-20 · P1 · CART › Checkout button — Button label is missing
+- **Snag ID:** SNAG-20
+- **Status:** open · Round created: 2 · Last confirmed: —
+- **Screen:** CART · step 3
+- **Element:** Checkout button
+- **Where:** design pin at 41% / 12%
+- **Description:**
+  > Button label is missing
+- **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-3?issue=20) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-3) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/20/crop.png)
+- **Jira:** —
+- **Replies:** 0
+"
+`;

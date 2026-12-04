@@ -36,6 +36,20 @@ export async function requireTeam(req: Request): Promise<void> {
   if (req.method !== "GET" && req.method !== "HEAD") assertSameOrigin(req);
 }
 
+/** True when the request carries the write-API header (`x-snag-passcode`). */
+export function hasPasscodeHeader(req: Request): boolean {
+  return req.headers.get(PASSCODE_HEADER) !== null;
+}
+
+/**
+ * Guard for writes any link holder may make *and* scripts may make with the passcode (SPEC §9 write
+ * API): with the header the passcode must be right; without it the browser's same-origin rule applies.
+ */
+export async function requireWriter(req: Request): Promise<void> {
+  if (hasPasscodeHeader(req)) await requireTeam(req);
+  else assertSameOrigin(req);
+}
+
 export async function setTeamCookie(): Promise<void> {
   (await cookies()).set(TEAM_COOKIE, signTeamToken(getEnv().SESSION_SECRET), {
     httpOnly: true,

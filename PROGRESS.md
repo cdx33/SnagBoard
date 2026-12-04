@@ -12,7 +12,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B04-step-view.md` | Step view, canvas, build shots, specs, navigation | B03 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
-| [ ] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
+| [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [ ] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 
 ## Usage prompts (any time after the build)
@@ -159,6 +159,38 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   every 10 s while visible (`router.refresh`). Outputs buttons are disabled "Coming in B07"; Jira keys already show as chips when set.
 - 2026-12-03 · B06 · Project entry is unchanged: SPEC §6 puts "resume where you left off" before "dashboard after the first pass", so a browser
   with a remembered screen still resumes on it; a fresh browser lands on the dashboard.
+- 2026-12-04 · B07 · **Exports never contain suggestions** (SPEC §5): `status=all` = open + resolved + won't fix, `status=suggested`
+  gives an empty export, the Suggested counter is the only place they show. Default `status=open`. The shared parser is
+  `src/server/exports/query.ts`; `brief.md` takes the same filters. The dashboard's `group` and `q` filters are not applied to exports
+  (the Outputs card says which filters are).
+- 2026-12-04 · B07 · **Renderers are pure** (`src/lib/exports/`: report, csv, json, brief, compare/crop geometry, specs) over one
+  `ExportDataset`; `src/server/exports/data.ts` loads it (reuses `loadStatsRows`/`computeStats` for the whole-project counts, fetches the
+  annotation JSON of screens that have issues for "Expected (design specs)", 6 at a time, failures just mean no "Expected" line).
+  Snapshots for `export.md`, `export.csv` and `brief.md` are committed in `tests/unit/__snapshots__/`.
+- 2026-12-04 · B07 · **"Expected (design specs)" on build-shot issues** only when the shot's shape is within 15 % of the design's
+  (the same threshold as the aspect warning), because the build position is then mapped to frame units by the shared width; otherwise none.
+- 2026-12-04 · B07 · **CSV**: Description starts with a fixed `Element: …` label (never user text), any cell that would start with `= + - @`
+  gets a leading `'` (spreadsheet formula injection), Summary is capped at 255 (Jira's limit) and has no SNAG id (that is its own column),
+  one label per row `snag-<slug>-<n>`. CSV is served as an attachment; md/json/brief inline. The dashboard buttons use `<a download>`.
+- 2026-12-04 · B07 · **Images**: `crop.png` = box (or 600 design px around a pin) + 40 image-px padding, boxes under 200 px are widened,
+  output ≤ 1600 px, marker in the severity colour. **No text is drawn with system fonts** (a serverless runtime has none): `compare.png`
+  labels ("DESIGN", "BUILD", "NO BUILD SHOT") use a tiny built-in 5×7 pixel font as an overlay inside the tile, so tiles stay ≤ 1600 px high;
+  crops have no number badge. sharp applies `composite` after `resize`, so resizing is a separate step (found by the render tests).
+  A shorter compare column is padded grey; tile count comes from the taller column (header `X-Tile-Count`).
+- 2026-12-04 · B07 · **Suggestions paste is lenient per entry** (shared `parseSuggestions` in `shared/suggestions-schema.ts`, plus a ```json fence
+  is stripped): bad entries, unknown screen keys, build target without a build shot and boxes outside the image are listed and skipped, the
+  rest is added. A paste for another project (`project` ≠ slug) is a 422 as a whole; if nothing can be added it is a 422 with `error.skipped`.
+  `POST …/suggestions?dryRun=1` returns the preview rows the dialog shows (not in SPEC). Author is "Claude", round = the round at paste time
+  (accepting later keeps it). Numbers: one statement bumps `projects.last_issue_number` by N and inserts N rows (no gaps, no reuse).
+  Allowed for link holders (browser, same origin) *or* the passcode header — the dialog is a link-holder feature (SPEC §2) while the
+  write API is for scripts (SPEC §9).
+- 2026-12-04 · B07 · **Jira keys**: `PATCH …/issues/[n]` now accepts passcode **or** browser origin; `jiraKey` needs team (cookie or header) and is
+  the only change allowed without `version`. New team route **`POST /api/p/[slug]/jira-keys {keys:{"12":"ABC-123", "13":null}}`** for the
+  dialog (one request, one `jira_keys_set` event; unknown numbers come back in `missing`) — not in SPEC, documented in `docs/API.md`.
+  Keys are upper-cased and checked (`ABC-123`). The dialog also reads `12: ABC-1`, `SNAG-12,ABC-1` and `{"#12":"ABC-1"}`.
+- 2026-12-04 · B07 · **Bulk accept**: team-only `POST /api/p/[slug]/s/[key]/accept-suggestions` ("Accept all on this screen"), shown on the
+  dashboard's Suggested list (tile → `?status=suggested`, grouped by screen). Single accept/reject stay link-holder (SPEC §5).
+  The step view's ⋯ menu has "Paste Claude suggestions" too (hidden in the read-only layout).
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -179,3 +211,6 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   + 10 new e2e (22 total) green.
 - 2026-12-03 · B06 · PR #6 · Map modal (thumbnail cards, search, filters, sizes), dashboard (locked state, tiles, round card, breakdowns,
   URL-filtered issue list), first-pass dialog, rounds + re-check mode; 23 new unit (174 total) + 7 new e2e (29 total) green.
+- 2026-12-04 · B07 · PR (see hand-off) · Outputs: export.md / .csv / .json, brief.md, crop.png, compare.png, Paste Claude suggestions (dialog + `POST …/suggestions`),
+  suggested list with bulk accept, Paste Jira keys + `jiraKey` PATCH, Outputs card with filters + copy link, `docs/API.md`; 54 new unit (228 total, incl. 7 against the DB)
+  + 9 new e2e green.

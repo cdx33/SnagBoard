@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, RotateCcwIcon, SkipBackIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { toast } from "sonner";
@@ -52,6 +52,7 @@ export function StepTopBar({
   onToggleReviewed,
   onMap,
   onShortcuts,
+  onPasteSuggestions,
   readOnly,
   recheck,
 }: {
@@ -66,6 +67,7 @@ export function StepTopBar({
   onToggleReviewed: () => void;
   onMap: () => void;
   onShortcuts: () => void;
+  onPasteSuggestions: () => void;
   readOnly: boolean;
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
@@ -165,6 +167,11 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onFirst}>
               <SkipBackIcon /> Go to the first screen
             </DropdownMenuItem>
+            {readOnly ? null : (
+              <DropdownMenuItem onSelect={onPasteSuggestions}>
+                <SparklesIcon /> Paste Claude suggestions
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onShortcuts}>
               <KeyboardIcon /> Keyboard shortcuts

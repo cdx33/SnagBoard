@@ -1,0 +1,241 @@
+# Snagboard API
+
+Every endpoint of the app, for scripts, Cursor and Claude Code. The product rules are in `SPEC.md`; the formats
+of the files these endpoints produce and accept are in `PACKAGE-FORMAT.md`. The code is the final word: the
+route handlers live in `src/app/api/` and `src/app/p/[slug]/brief.md/`, the services in `src/server/services/`.
+
+`<app>` is the app's address, e.g. `https://snagboard-six.vercel.app`; `<slug>` is the 12-character link code of a
+project (the part after `/p/`).
+
+## Conventions
+
+### Who can call what
+
+| Level | How | Used for |
+|---|---|---|
+| **Link** | Nothing but the project slug. | Every `GET` below. |
+| **Browser** | `Origin` header equal to the host (browsers do this for you) and, for anything that creates or changes issues, the `snag_name` cookie (the reviewer's display name). | What the web app does as a link holder. Not meant for scripts. |
+| **Passcode** | Header `x-snag-passcode: <TEAM_PASSCODE>`. No `Origin` needed. | The **write API** for scripts. Also accepted wherever *Team* is required. |
+| **Team** | The `snag_team` cookie (unlocked in the browser) **or** the passcode header. | Project admin, rounds, Jira keys, bulk accept. |
+
+Five wrong passcodes from one IP within 10 minutes lock that IP out for the rest of the window (`429`).
+Never put the passcode in a URL or commit it; keep it in an environment variable.
+
+### Errors
+
+Every error is JSON, with a status that matches the code:
+
+```json
+{ "error": { "code": "unprocessable", "message": "These suggestions are for project \"abc\", not this one (\"xyz\")." } }
+```
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `bad_request` | Malformed body or query (the message names the field). |
+| 401 | `unauthorized` | Team action without the cookie or with a wrong passcode. |
+| 403 | `forbidden` | Browser write without a matching `Origin`. |
+| 404 | `not_found` | Unknown slug, screen, issue or tile; or the thing was deleted. |
+| 409 | `conflict` | Stale `version`, a status change SPEC §5 doesn't allow, or the project is still importing. Issue conflicts carry the current row in `error.latest`. |
+| 413 | `payload_too_large` | Body too big. |
+| 422 | `unprocessable` | Valid JSON that can't be applied (missing name, nothing to add, wrong project). |
+| 429 | `rate_limited` | Too many wrong passcodes. |
+| 500 | `internal` / `not_configured` | Server problem, or missing environment variables. |
+
+### Filters (exports, brief, issue list)
+
+All of these are optional query parameters and combine with AND:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `status` | comma list of `open`, `resolved`, `wont_fix` (`suggested` only on the issue list), or `all` | exports: `open` · issue list: every status |
+| `severity` | comma list of `P1`, `P2`, `P3` | any |
+| `category` | category key, e.g. `c5` | any |
+| `round` | round the issue was created in | any |
+| `source` | `human` or `claude` | any |
+| `hasJira` | `true` / `false` | any |
+| `screen` | screen key, e.g. `101-530` (issue list, exports and brief) | any |
+
+**Suggested issues are never exported** (`status=all` means open + resolved + won't fix; `status=suggested`
+gives an empty export). They only appear in the "Suggested" counter and on the issue list.
+
+---
+
+## Outputs (all `GET`, link level)
+
+Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
+
+### `GET /api/p/<slug>/export.md`
+Markdown snag report (`snag-report@1`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+issue number. "Expected (design specs)" appears only when a text layer of the design contains the centre of the pin/box.
+
+```bash
+curl "<app>/api/p/<slug>/export.md?status=open&severity=P1,P2"
+```
+
+Response `200 text/markdown`, begins:
+
+```markdown
+# Snag report — Sample app — App Design
+- Project: <app>/p/<slug>
+- Figma: https://www.figma.com/design/FILE/?node-id=100-1
+- Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
+- Counts: 31 open (P1 4 · P2 19 · P3 8)
+
+<!-- snag-report@1 -->
+```
+
+### `GET /api/p/<slug>/export.csv`
+Jira CSV import file, UTF-8 **with BOM**, CRLF line ends, delivered as a download (`snag-issues-<slug>.csv`).
+Columns, in order: `Summary, Description, Priority, Labels, Snag ID, Screen, Figma link, Snag link, Image link`.
+
+- `Priority`: P1 → High, P2 → Medium, P3 → Low.
+- `Labels`: `snag-<slug>-<number>` (one label per row).
+- `Snag ID`: `SNAG-<number>`. `Image link` is the issue's `crop.png`.
+- `Description` is plain text and starts with `Element: …`; cells that would start with `= + - @` get a leading `'`.
+
+**Import it into Jira:** Jira → *Settings → System → External System Import → CSV* (or *Create → Import issues* in
+team-managed projects) → choose the file → pick the project → map `Summary → Summary`, `Description → Description`,
+`Priority → Priority`, `Labels → Labels`; map the other columns to custom fields or leave them unmapped.
+Afterwards paste the new issue keys back with *Paste Jira keys* (or `POST …/jira-keys`).
+
+### `GET /api/p/<slug>/export.json`
+Everything as `snag-export@1` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+`categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs) and the
+filtered `issues` with replies, links and the "expected" specs.
+
+```bash
+curl "<app>/api/p/<slug>/export.json?status=all" | jq '.counts, (.issues | length)'
+```
+
+### `GET /p/<slug>/brief.md`
+Data-only Markdown brief for AI tools: project facts, counts, a short "About this data" note, then per category and
+screen: step URL, design image, build shot, compare tile URLs, annotations URL and the screen's issues (one line
+each). It never contains instructions for the reader. Takes the same filters (default `status=open`).
+
+### `GET /api/p/<slug>/issues/<number>/crop.png`
+The issue's area of its target image — the box, or 600 × 600 **design** pixels around a pin — plus 40 image-px
+padding (boxes under 200 px are widened for context), with the pin/box drawn in the severity colour
+(P1 red, P2 amber, P3 blue). Output is at most 1600 px on a side. Header `Cache-Control: public, max-age=300`.
+`404` when the issue or its build shot is gone.
+
+### `GET /api/p/<slug>/s/<screenKey>/compare.png?tile=N`
+Design (left) and **current** build shot (right) side by side, 600 px each (1200 px wide), sliced into tiles of at
+most 1600 px height; `tile` is 1-based (default 1). Header `X-Tile-Count` says how many tiles there are. Without a
+build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shorter column is padded with grey.
+`400` for a bad `tile`, `404` for a tile past the end. Header `Cache-Control: public, max-age=300`.
+
+---
+
+## Suggestions (Claude → Snagboard)
+
+### `POST /api/p/<slug>/suggestions`
+Auth: **Browser** (the paste dialog) **or Passcode**. Body: `snag-suggestions@1` (`PACKAGE-FORMAT.md` §3).
+Every valid suggestion is created as an issue with `status: "suggested"`, `source: "claude"`, author `Claude`, in the
+current round. They are **not counted** until a person accepts them. Anything that can't be used is listed in
+`skipped` and left out — nothing is guessed:
+
+- an unknown `screenKey`;
+- `target: "build"` on a screen that has no build shot yet;
+- a box that leaves the image; a field that fails validation (the message starts with the field name).
+
+`?dryRun=1` checks and returns the preview `rows` without writing anything (what the dialog shows first).
+
+```bash
+curl -X POST "<app>/api/p/<slug>/suggestions" \
+  -H "x-snag-passcode: $TEAM_PASSCODE" -H "content-type: application/json" \
+  -d '{
+    "format": "snag-suggestions@1",
+    "project": "<slug>",
+    "suggestions": [
+      { "screenKey": "101-530", "target": "design", "shape": "pin", "x": 0.41, "y": 0.12,
+        "elementName": "Price", "body": "Price is black; design uses Cherry Cocoa.", "severity": "P2" },
+      { "screenKey": "999-9", "target": "design", "shape": "pin", "x": 0.5, "y": 0.5,
+        "elementName": "Ghost", "body": "Unknown screen" }
+    ]
+  }'
+```
+
+`201`:
+
+```json
+{
+  "created": [ { "number": 31, "status": "suggested", "source": "claude", "screenKey": "101-530", "version": 1, "…": "…" } ],
+  "skipped": [ { "index": 1, "ok": false, "error": "Screen 999-9 isn't in this project.", "screenKey": "999-9", "…": "…" } ]
+}
+```
+
+Errors: `400` wrong envelope (format, empty list, more than 200); `422` the paste names another project, or **none** of
+the suggestions can be added (`error.skipped` lists why); `401`/`403`/`429` as above.
+
+### `POST /api/p/<slug>/issues/<number>/accept` · `POST …/reject`
+Auth: Browser. Body `{ "version": 1 }`. Accept moves `suggested → open`; reject soft-deletes the suggestion.
+`409` if it was already decided (the response carries the current row).
+
+### `POST /api/p/<slug>/s/<screenKey>/accept-suggestions`
+Auth: **Team**. Accepts every suggested issue on the screen at once. Response `{ "accepted": [31, 32] }` (issue numbers).
+
+---
+
+## Issues
+
+| Method and path | Auth | What it does |
+|---|---|---|
+| `GET /api/p/<slug>/issues` | Link | List with the filters above. `{ "issues": [ … ] }`, ordered by number. |
+| `GET /api/p/<slug>/issues/<number>` | Link | One issue and its replies: `{ "issue": …, "replies": [ … ] }`. |
+| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity`). `201 { "issue": … }`. |
+| `PATCH /api/p/<slug>/issues/<number>` | Browser **or Passcode** | Change an issue — see below. |
+| `DELETE /api/p/<slug>/issues/<number>` | Browser | Soft delete `{ "version" }` (undo = PATCH `{ "version", "restore": true }`). |
+| `POST /api/p/<slug>/issues/<number>/replies` | Browser + name | `{ "body" }`. `DELETE`/`PATCH {restore:true}` on `…/replies/<id>` undo it. |
+| `POST /api/p/<slug>/issues/<number>/still-there` | Browser | Re-check: `{ "version" }` sets `lastConfirmedRound` to the current round. |
+
+### `PATCH /api/p/<slug>/issues/<number>`
+Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
+(`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`.
+
+- **`version` is required** (the issue's current `version`), **except** when the body only sets `jiraKey`.
+  A stale `version` gives `409` with `error.latest`.
+- **`jiraKey`** is team only (passcode header or team cookie), upper-cased and checked (`ABC-123`); `null` clears it.
+  A link holder gets `401`.
+- With the passcode header, no `Origin` is needed. Events are logged as by `api`.
+
+```bash
+# Set a Jira key (no version needed)
+curl -X PATCH "<app>/api/p/<slug>/issues/12" -H "x-snag-passcode: $TEAM_PASSCODE" \
+  -H "content-type: application/json" -d '{"jiraKey":"ABC-123"}'
+
+# Resolve it (version needed)
+curl -X PATCH "<app>/api/p/<slug>/issues/12" -H "x-snag-passcode: $TEAM_PASSCODE" \
+  -H "content-type: application/json" -d '{"version":3,"status":"resolved"}'
+```
+
+Response `200 { "issue": { "number": 12, "jiraKey": "ABC-123", "version": 4, "…": "…" } }`.
+
+### `POST /api/p/<slug>/jira-keys`
+Auth: **Team** (cookie or passcode). Sets or clears many Jira keys at once — what "Paste Jira keys" uses.
+Body `{ "keys": { "12": "ABC-123", "13": null } }` (`null` clears; at most 500). Issue numbers that don't exist
+come back in `missing` and are skipped.
+
+```json
+{ "updated": [ { "number": 12, "jiraKey": "ABC-123" } ], "missing": [99] }
+```
+
+---
+
+## Everything else (used by the web app)
+
+These exist for the UI. They are stable enough to script against but are not part of the "outputs" contract.
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/health` | Link (team gets DB and Blob checks) | Health. |
+| `POST /api/auth/unlock` · `POST /api/auth/lock` | Browser | Team passcode → cookie / remove the cookie. |
+| `GET /api/p/<slug>/screens` | Link | Light screen list with current build shots (the step view polls it). |
+| `GET /api/p/<slug>/map` | Link | Compact data for the Map modal. |
+| `GET /api/p/<slug>/recheck` | Link | Re-check progress and the screens still waiting. |
+| `GET` · `POST /api/p/<slug>/s/<key>/build-shots` | Link · Browser | Build shot history; record an uploaded build shot. |
+| `POST /api/p/<slug>/s/<key>/reviewed` | Browser | `{ "reviewed": true }`. Idempotent. |
+| `POST /api/p/<slug>/first-pass` | Team | Finish the first pass now. |
+| `POST /api/p/<slug>/rounds` | Team | Start a new round `{ "fromRound": 1 }` (`409` if the round already moved on). |
+| `POST /api/blob/upload` | Browser (team for imports) | Client-upload tokens for Blob. |
+| `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. |
+| `GET /api/inbox` · `DELETE /api/inbox/<packageId>` | Team | Packages waiting to import. |

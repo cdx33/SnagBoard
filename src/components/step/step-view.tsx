@@ -29,6 +29,7 @@ import { MapDialog, preloadMap } from "./map-dialog";
 import { RecheckFooter, RecheckPanel } from "./recheck-panel";
 import { ScreenCanvas } from "./screen-canvas";
 import { ScreenNotFound } from "./screen-not-found";
+import { PasteSuggestionsDialog } from "@/components/outputs/paste-suggestions-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { ReviewFooter, SidePanel } from "./side-panel";
 import { SpecsLayer } from "./specs-layer";
@@ -82,6 +83,7 @@ export function StepView({
   const [narrowTarget, setNarrowTarget] = useState<CanvasTarget>("design");
   const [mapOpen, setMapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
@@ -356,6 +358,7 @@ export function StepView({
         onToggleReviewed={toggleReviewed}
         onMap={() => setMapOpen(true)}
         onShortcuts={() => setShortcutsOpen(true)}
+        onPasteSuggestions={() => setSuggestOpen(true)}
         readOnly={readOnly}
         recheck={
           recheckMode
@@ -511,6 +514,15 @@ export function StepView({
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <PasteSuggestionsDialog
+        open={suggestOpen}
+        onOpenChange={setSuggestOpen}
+        slug={slug}
+        onAdded={(count) => {
+          toast.success(`Added ${count} ${count === 1 ? "suggestion" : "suggestions"}. Accept or reject them in the Issues tab.`);
+          issues.screenIssues.revalidate();
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, LIMITS, SEVERITIES, type IssueShape } from "@shared/constants";
 import { screenKeySchema } from "@shared/package-schema";
+import { jiraKeySchema } from "@/lib/jira";
 
 /** Request contracts for `/api/p/[slug]/issues…` (B05). Used by the API routes and the step view. */
 
@@ -68,13 +69,16 @@ export const versionSchema = z.number().int().positive();
 
 export const patchIssueBodySchema = z
   .object({
-    version: versionSchema,
+    /** Required, except when the body only sets `jiraKey` (SPEC §9). */
+    version: versionSchema.optional(),
     elementName: elementNameSchema.optional(),
     body: issueBodySchema.optional(),
     severity: z.enum(SEVERITIES).optional(),
     geometry: geometrySchema.optional(),
     status: z.enum(ISSUE_STATUSES).optional(),
     restore: z.literal(true).optional(),
+    /** Team only. `null` clears the key. */
+    jiraKey: jiraKeySchema.nullable().optional(),
   })
   .strict()
   .refine(
@@ -84,8 +88,21 @@ export const patchIssueBodySchema = z
       v.severity !== undefined ||
       v.geometry !== undefined ||
       v.status !== undefined ||
-      v.restore !== undefined,
+      v.restore !== undefined ||
+      v.jiraKey !== undefined,
     "Nothing to change.",
+  )
+  .refine(
+    (v) =>
+      v.version !== undefined ||
+      (v.jiraKey !== undefined &&
+        v.elementName === undefined &&
+        v.body === undefined &&
+        v.severity === undefined &&
+        v.geometry === undefined &&
+        v.status === undefined &&
+        v.restore === undefined),
+    { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
 
@@ -123,3 +140,12 @@ export function searchParamsObject(params: URLSearchParams): Record<string, stri
   for (const [k, v] of params) if (v !== "") out[k] = v;
   return out;
 }
+
+/** Bulk Jira keys (team): `{ "keys": { "12": "ABC-123", "13": null } }` — `null` clears. */
+export const jiraKeysBodySchema = z.object({
+  keys: z
+    .record(z.string().regex(/^\d{1,9}$/, "Issue numbers look like 12"), jiraKeySchema.nullable())
+    .refine((r) => Object.keys(r).length > 0, "No keys to set.")
+    .refine((r) => Object.keys(r).length <= 500, "At most 500 keys at once."),
+});
+export type JiraKeysBody = z.infer<typeof jiraKeysBodySchema>;

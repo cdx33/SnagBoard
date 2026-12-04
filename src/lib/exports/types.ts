@@ -1,0 +1,89 @@
+import type { IssueSource, IssueStatus, Severity, VariantKind } from "@shared/constants";
+import type { IssueDto, ReplyDto } from "@/lib/issues/types";
+
+/** The data every export is rendered from (SPEC §9). Plain values only, so the renderers are pure. */
+
+export interface ExportShot {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
+  round: number;
+  uploadedBy: string | null;
+  createdAt: string;
+}
+
+export interface ExportScreen {
+  key: string;
+  displayName: string;
+  stateLabel: string | null;
+  categoryKey: string;
+  /** 1-based position in the project. */
+  step: number;
+  figmaNodeId: string;
+  figmaLink: string;
+  frameW: number;
+  frameH: number;
+  imageUrl: string;
+  imageW: number;
+  imageH: number;
+  thumbUrl: string;
+  annotationsUrl: string | null;
+  variantKind: VariantKind | null;
+  reviewed: boolean;
+  buildShot: ExportShot | null;
+}
+
+export type ExportReply = Pick<ReplyDto, "authorName" | "body" | "createdAt">;
+
+export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount"> & {
+  replies: ExportReply[];
+  /** "Gotham Medium 14/14 · #542338 (Cherry Cocoa)" when a text layer sits under the pin/box centre. */
+  expected: string | null;
+};
+
+export interface ExportFilter {
+  status: IssueStatus[];
+  severity: Severity[] | null;
+  category: string | null;
+  round: number | null;
+  source: IssueSource | null;
+  hasJira: boolean | null;
+}
+
+export interface ExportCounts {
+  open: number;
+  persisting: number;
+  notRechecked: number;
+  newThisRound: number;
+  resolved: number;
+  resolvedThisRound: number;
+  wontFix: number;
+  suggested: number;
+  bySeverity: Record<Severity, number>;
+}
+
+export interface ExportDataset {
+  exportedAt: Date;
+  /** Origin of the request, e.g. `https://snagboard-six.vercel.app` (no trailing slash). */
+  appUrl: string;
+  filter: ExportFilter;
+  project: {
+    slug: string;
+    name: string;
+    status: string;
+    currentRound: number;
+    firstPassCompletedAt: string | null;
+    figmaUrl: string;
+    figmaFileKey: string;
+    figmaFileName: string;
+    device: { width: number; viewportHeight: number };
+  };
+  counts: ExportCounts;
+  /** In project order; only categories that still have screens. */
+  categories: { key: string; name: string }[];
+  /** In project order. */
+  screens: ExportScreen[];
+  /** Ordered: category, screen position, issue number. */
+  issues: ExportIssue[];
+}

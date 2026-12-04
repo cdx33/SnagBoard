@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { exportSchema } from "@shared/export-schema";
+import type { Annotations } from "@shared/package-schema";
+import { renderBrief } from "@/lib/exports/brief";
+import { COMPARE_TILE_MAX_HEIGHT, compareLayout, tileRows } from "@/lib/exports/compare";
+import { CROP_PADDING, cropPlan } from "@/lib/exports/crop";
+import { CSV_COLUMNS, csvCell, renderCsv } from "@/lib/exports/csv";
+import { countsLine, filterText, sortExportIssues, whereText } from "@/lib/exports/format";
+import { buildExportJson } from "@/lib/exports/json";
+import { exportSearch } from "@/lib/exports/links";
+import { renderReport } from "@/lib/exports/report";
+import { expectedSpecs } from "@/lib/exports/specs";
+import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
+import { parseExportFilter } from "@/server/exports/query";
+import { dataset, issues } from "./export-fixture";
+
+describe("export.md (snag-report@1)", () => {
+  it("matches the snapshot on a fixed dataset", () => {
+    expect(renderReport(dataset())).toMatchSnapshot();
+  });
+
+  it("orders by category, screen position and issue number, and keeps the format markers", () => {
+    const d = dataset();
+    const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
+    expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20]);
+    const md = renderReport({ ...d, issues: sorted });
+    expect(md).toContain("<!-- snag-report@1 -->");
+    const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
+    expect(order).toEqual([3, 12, 14, 20]);
+    expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
+  });
+
+  it("shows 'Expected (design specs)' only when the issue has a matching text layer", () => {
+    const md = renderReport(dataset());
+    expect(md.match(/Expected \(design specs\)/g)).toHaveLength(1);
+    expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+  });
+
+  it("says so when nothing matches", () => {
+    expect(renderReport(dataset({ issues: [] }))).toContain("No issues match this filter.");
+  });
+});
+
+describe("export.csv (Jira)", () => {
+  it("matches the snapshot on a fixed dataset", () => {
+    expect(renderCsv(dataset())).toMatchSnapshot();
+  });
+
+  it("has a BOM, CRLF line ends, the SPEC columns and the Jira priority mapping", () => {
+    const csv = renderCsv(dataset());
+    expect(csv.startsWith("﻿")).toBe(true);
+    const lines = csv.slice(1).split("\r\n");
+    expect(lines[0]).toBe(CSV_COLUMNS.join(","));
+    expect(CSV_COLUMNS).toEqual(["Summary", "Description", "Priority", "Labels", "Snag ID", "Screen", "Figma link", "Snag link", "Image link"]);
+    expect(csv).toContain(",High,snag-abc234defghj-14,SNAG-14,");
+    expect(csv).toContain(",Medium,snag-abc234defghj-12,SNAG-12,");
+    expect(csv).toContain(",Low,snag-abc234defghj-3,SNAG-3,");
+  });
+
+  it("escapes quotes, commas and line breaks", () => {
+    expect(csvCell('say "hi", ok')).toBe('"say ""hi"", ok"');
+    expect(csvCell("a\nb")).toBe('"a\nb"');
+    expect(csvCell("plain")).toBe("plain");
+  });
+
+  it("neutralises cells a spreadsheet would run as a formula", () => {
+    expect(csvCell("=SUM(1+1)")).toBe("'=SUM(1+1)");
+    expect(csvCell("@cmd")).toBe("'@cmd");
+    expect(csvCell("-5 px")).toBe("'-5 px");
+  });
+});
+
+describe("export.json (snag-export@1)", () => {
+  it("validates against the schema", () => {
+    const parsed = exportSchema.safeParse(buildExportJson(dataset()));
+    expect(parsed.error?.issues).toBeUndefined();
+    expect(parsed.success).toBe(true);
+  });
+
+  it("round-trips through JSON and carries screens with URLs, the build shot, replies and counts", () => {
+    const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
+    expect(json.screens).toHaveLength(3);
+    const pdp = json.screens.find((s) => s.key === "101-2")!;
+    expect(pdp.buildShot?.url).toContain("/build/101-2-1.png");
+    expect(pdp.compareUrls).toEqual([`https://snag.example.com/api/p/abc234defghj/s/101-2/compare.png?tile=1`]);
+    expect(json.screens.find((s) => s.key === "101-3")!.compareUrls).toHaveLength(Math.ceil(((4228 * 2 * 600) / 860) / COMPARE_TILE_MAX_HEIGHT));
+    const i12 = json.issues.find((i) => i.number === 12)!;
+    expect(i12.replies).toHaveLength(2);
+    expect(i12.links.crop).toBe("https://snag.example.com/api/p/abc234defghj/issues/12/crop.png");
+    expect(json.issues.find((i) => i.number === 14)!.buildShotUrl).toContain("/build/");
+    expect(json.counts.suggested).toBe(2);
+  });
+});
+
+describe("brief.md", () => {
+  it("matches the snapshot on a fixed dataset", () => {
+    expect(renderBrief(dataset())).toMatchSnapshot();
+  });
+
+  it("lists every screen with its URLs and contains no instructions to the reader", () => {
+    const md = renderBrief(dataset());
+    for (const key of ["101-1", "101-2", "101-3"]) {
+      expect(md).toContain(`/p/abc234defghj/s/${key}`);
+      expect(md).toContain(`/api/p/abc234defghj/s/${key}/compare.png?tile=1`);
+      expect(md).toContain(`/annotations/${key}.json`);
+    }
+    expect(md).not.toMatch(/\b(you should|please|must|make sure|do not|don't)\b/i);
+  });
+});
+
+describe("helpers", () => {
+  it("formats positions, counts and filters", () => {
+    expect(whereText({ target: "design", shape: "pin", x: 0.41, y: 0.12, w: null, h: null })).toBe("design pin at 41% / 12%");
+    expect(whereText({ target: "build", shape: "box", x: 0.05, y: 0.14, w: 0.4, h: 0.03 })).toBe("build shot box at 5% / 14% (40% × 3%)");
+    expect(countsLine(issues)).toBe("4 open (P1 2 · P2 1 · P3 1)");
+    expect(countsLine([])).toBe("0 issues");
+    expect(filterText(dataset().filter)).toBe("status=open");
+    expect(filterText({ status: ["open", "resolved"], severity: ["P1"], category: "c2", round: 2, source: "claude", hasJira: false })).toBe(
+      "status=open,resolved · severity=P1 · category=c2 · round=2 · source=claude · hasJira=false",
+    );
+  });
+
+  it("builds export links from the dashboard filters (never exporting suggestions)", () => {
+    expect(exportSearch(DEFAULT_FILTERS)).toBe("?status=open");
+    expect(exportSearch({ ...DEFAULT_FILTERS, status: "suggested" })).toBe("?status=open");
+    expect(exportSearch({ ...DEFAULT_FILTERS, status: "all", severity: "P1", hasJira: false, round: 2 })).toBe("?status=all&severity=P1&round=2&hasJira=false");
+  });
+});
+
+describe("shared filter parser", () => {
+  const parse = (q: string) => parseExportFilter(new URLSearchParams(q));
+
+  it("defaults to status=open", () => {
+    expect(parse("")).toMatchObject({ status: ["open"], severity: null, hasJira: null });
+  });
+
+  it("reads every SPEC filter", () => {
+    expect(parse("status=open,resolved&severity=P1,P2&category=c2&round=2&source=claude&hasJira=false")).toMatchObject({
+      status: ["open", "resolved"],
+      severity: ["P1", "P2"],
+      category: "c2",
+      round: 2,
+      source: "claude",
+      hasJira: false,
+    });
+  });
+
+  it("never exports suggestions", () => {
+    expect(parse("status=all").status).toEqual(["open", "resolved", "wont_fix"]);
+    expect(parse("status=suggested,open").status).toEqual(["open"]);
+    expect(parse("status=suggested").status).toEqual([]);
+  });
+
+  it("rejects bad values with a 400", () => {
+    expect(() => parse("severity=P9")).toThrowError(/severity/);
+  });
+});
+
+describe("expectedSpecs", () => {
+  const annotations: Annotations = {
+    screenKey: "101-2",
+    frame: { width: 430, height: 932 },
+    texts: [
+      { nodeId: "1", name: "Card", text: "Card", box: { x: 0, y: 0, w: 430, h: 400 }, font: { family: "Gotham", style: "Book", weight: 400, size: 12, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", opacity: 1, styleName: null, mixed: false },
+      { nodeId: "2", name: "Price", text: "€12", box: { x: 100, y: 100, w: 100, h: 40 }, font: { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 14, letterSpacingPx: 1 }, color: "#542338", opacity: 1, styleName: null, mixed: false },
+    ],
+    layers: [],
+    colors: [{ hex: "#542338", name: "Cherry Cocoa", uses: 3, kinds: ["text"] }],
+    fonts: [],
+  };
+
+  it("picks the smallest text box around the centre and formats font and colour", () => {
+    const pin = { target: "design" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
+    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+  });
+
+  it("falls back to the bigger box, with 'auto' line height and a colour without a name", () => {
+    const pin = { target: "design" as const, x: 0.1, y: 0.1, w: null, h: null };
+    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Book 12/auto · #000000");
+  });
+
+  it("returns null outside every text box or without annotations", () => {
+    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.9, w: null, h: null }, annotations, null)).toBeNull();
+    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.1, w: null, h: null }, null, null)).toBeNull();
+  });
+
+  it("maps build-shot positions only when the shot has the design's shape", () => {
+    const pin = { target: "build" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
+    expect(expectedSpecs(pin, annotations, { width: 1290, height: 2796 })).toBe("Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(expectedSpecs(pin, annotations, { width: 1290, height: 1000 })).toBeNull();
+    expect(expectedSpecs(pin, annotations, null)).toBeNull();
+  });
+});
+
+describe("compare geometry", () => {
+  it("is one tile for a phone screen and slices long screens at 1600 px", () => {
+    expect(compareLayout({ w: 860, h: 1864 }, null)).toEqual({ totalHeight: 1300, tileCount: 1 });
+    const long = compareLayout({ w: 860, h: 8456 }, null);
+    expect(long.tileCount).toBe(Math.ceil(long.totalHeight / 1600));
+    expect(tileRows(long.totalHeight, 1)).toEqual({ top: 0, height: 1600 });
+    const last = tileRows(long.totalHeight, long.tileCount);
+    expect(last.top + last.height).toBe(long.totalHeight);
+  });
+
+  it("uses the taller of design and build shot", () => {
+    expect(compareLayout({ w: 860, h: 1864 }, { width: 600, height: 4000 }).totalHeight).toBe(4000);
+  });
+});
+
+describe("crop geometry", () => {
+  it("cuts a box plus 40 px padding and keeps the marker inside the region", () => {
+    const { region, marker } = cropPlan({ x: 0.2, y: 0.3, w: 0.5, h: 0.2 }, { w: 860, h: 2000 }, 2);
+    expect(region).toEqual({ left: 132, top: 560, width: 430 + 2 * CROP_PADDING, height: 400 + 2 * CROP_PADDING });
+    expect(marker).toEqual({ kind: "box", left: 172 - 132, top: 600 - 560, width: 430, height: 400 });
+  });
+
+  it("cuts 600×600 design px around a pin (×scale, plus padding) and shifts at the edges", () => {
+    const mid = cropPlan({ x: 0.5, y: 0.5, w: null, h: null }, { w: 3000, h: 8456 }, 2);
+    expect(mid.region.width).toBe(600 * 2 + 2 * CROP_PADDING);
+    expect(mid.region.height).toBe(600 * 2 + 2 * CROP_PADDING);
+    const corner = cropPlan({ x: 0.01, y: 0.001, w: null, h: null }, { w: 3000, h: 8456 }, 2);
+    expect(corner.region.left).toBe(0);
+    expect(corner.region.top).toBe(0);
+    expect(corner.marker).toMatchObject({ kind: "pin" });
+  });
+
+  it("uses the whole width when the screen is narrower than the pin area", () => {
+    const { region } = cropPlan({ x: 0.5, y: 0.5, w: null, h: null }, { w: 860, h: 8456 }, 2);
+    expect(region.left).toBe(0);
+    expect(region.width).toBe(860);
+  });
+
+  it("widens tiny boxes and never leaves the image", () => {
+    const { region } = cropPlan({ x: 0.99, y: 0.99, w: 0.01, h: 0.01 }, { w: 860, h: 1864 }, 2);
+    expect(region.left + region.width).toBeLessThanOrEqual(860);
+    expect(region.top + region.height).toBeLessThanOrEqual(1864);
+    expect(region.width).toBeGreaterThanOrEqual(200);
+  });
+});
