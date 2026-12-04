@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { LIMITS } from "@shared/constants";
 import { getDisplayName } from "@/server/auth/name";
 import { hasPasscodeHeader, requireWriter } from "@/server/auth/team";
 import { ApiError, handle, parseJson } from "@/server/http";
 import { slugParam } from "@/server/route-params";
-import { requireViewableProject } from "@/server/services/steps";
+import { requireWritableProject } from "@/server/services/steps";
 import { addSuggestions, planSuggestions } from "@/server/services/suggestions";
 
 /**
@@ -14,8 +15,8 @@ import { addSuggestions, planSuggestions } from "@/server/services/suggestions";
  */
 export const POST = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/suggestions">) => {
   await requireWriter(req);
-  const project = await requireViewableProject(slugParam((await params).slug));
-  const body = await parseJson(req, z.unknown());
+  const project = await requireWritableProject(slugParam((await params).slug));
+  const body = await parseJson(req, z.unknown(), LIMITS.largeJsonBodyBytes);
   const plan = await planSuggestions(project, body);
   const skipped = plan.rows.filter((r) => !r.ok);
 

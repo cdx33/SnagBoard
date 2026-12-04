@@ -1,11 +1,11 @@
-import { AcceptAllButton } from "@/components/dashboard/accept-all-button";
+import { BulkSuggestionButtons } from "@/components/dashboard/bulk-suggestions";
 import { IssueTable, type IssueRowInfo } from "@/components/dashboard/issue-table";
 import type { IssueDto } from "@/lib/issues/types";
 import { plural } from "@/lib/format";
 
 /**
  * The "Suggested" list (SPEC §8/§9): suggestions grouped by screen, each group with
- * "Accept all on this screen" for the team. Everyone can open an issue and accept or reject it there.
+ * "Accept all" / "Reject all" for the team. Everyone can open an issue and accept or reject it there.
  */
 export function SuggestedGroups({
   slug,
@@ -38,7 +38,7 @@ export function SuggestedGroups({
               <span className="text-muted-foreground text-xs">{plural(list.length, "suggestion")}</span>
               {isTeam ? (
                 <span className="ml-auto">
-                  <AcceptAllButton slug={slug} screenKey={key} count={list.length} />
+                  <BulkSuggestionButtons slug={slug} screenKey={key} count={list.length} />
                 </span>
               ) : null}
             </div>

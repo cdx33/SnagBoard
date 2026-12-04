@@ -1,13 +1,10 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { exportSchema } from "../shared/export-schema";
-import { cleanup, importSample, passcode, SAMPLE_KEYS, unlock } from "./helpers";
+import { cleanup, createIssue, download, importSample, ORIGIN, passcode, rememberName, review, SAMPLE_KEYS, unlock } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
-const NAME = "E2E Reviewer";
-const ORIGIN = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
 const [SPLASH, WELCOME, , CART] = SAMPLE_KEYS;
 
 let slug = "";
@@ -17,34 +14,12 @@ const tile = (page: Page, id: string) => page.getByTestId(`tile-${id}`);
 test.beforeAll(async ({ request }) => cleanup(request));
 test.afterAll(async ({ request }) => cleanup(request));
 
-async function rememberName(page: Page) {
-  await page.context().addCookies([{ name: "snag_name", value: encodeURIComponent(NAME), domain: "localhost", path: "/" }]);
-  await page.addInitScript((name) => window.localStorage.setItem("snag:name", name), NAME);
-}
-
-async function createIssue(page: Page, screenKey: string, elementName: string, body: string, severity: "P1" | "P2" | "P3") {
-  const res = await page.request.post(`/api/p/${slug}/issues`, {
-    headers: { origin: ORIGIN },
-    data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity },
-  });
-  expect(res.status()).toBe(201);
-}
-
-async function download(page: Page, testId: string) {
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId(testId).click()]);
-  const path = await dl.path();
-  return { name: dl.suggestedFilename(), text: await readFile(path, "utf8") };
-}
-
 test("import the sample, add issues and finish the first pass", async ({ page }) => {
   slug = await importSample(page, `E2E outputs ${Date.now()}`);
   await rememberName(page);
-  await createIssue(page, WELCOME, "Header", "Header is the wrong colour,\nit should be indigo", "P1");
-  await createIssue(page, CART, "Checkout", 'Button says "Pay", design says "Buy now"', "P2");
-  for (const key of SAMPLE_KEYS) {
-    const res = await page.request.post(`/api/p/${slug}/s/${key}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true } });
-    expect(res.ok()).toBe(true);
-  }
+  await createIssue(page, slug, WELCOME, "Header", "Header is the wrong colour,\nit should be indigo", "P1");
+  await createIssue(page, slug, CART, "Checkout", 'Button says "Pay", design says "Buy now"', "P2");
+  for (const key of SAMPLE_KEYS) await review(page, slug, key);
 });
 
 test("download each export from the dashboard", async ({ page }) => {
@@ -97,8 +72,11 @@ test("crop.png and compare.png are cacheable PNGs", async ({ request }) => {
   const crop = await request.get(`/api/p/${slug}/issues/1/crop.png`);
   expect(crop.status()).toBe(200);
   expect(crop.headers()["content-type"]).toBe("image/png");
-  expect(crop.headers()["cache-control"]).toBe("public, max-age=300");
+  expect(crop.headers()["cache-control"]).toBe("public, no-cache");
   expect((await crop.body()).subarray(1, 4).toString()).toBe("PNG");
+  const etag = crop.headers()["etag"];
+  expect(etag).toBeTruthy();
+  expect((await request.get(`/api/p/${slug}/issues/1/crop.png`, { headers: { "if-none-match": etag! } })).status()).toBe(304);
 
   const cmp = await request.get(`/api/p/${slug}/s/${WELCOME}/compare.png?tile=1`);
   expect(cmp.status()).toBe(200);

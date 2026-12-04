@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+import { LIMITS } from "@shared/constants";
 import { EnvError } from "./env";
 
 /** Consistent API errors (SPEC §12): `{ error: { code, message } }`. */
@@ -44,16 +45,57 @@ export function errorResponse(code: ErrorCode, message: string, extra?: Record<s
   return NextResponse.json({ error: { code, message, ...extra } }, { status: STATUS[code], headers });
 }
 
-/** Parse a JSON body with zod; throws ApiError(400) with a readable message. */
-export async function parseJson<T extends z.ZodType>(req: Request, schema: T): Promise<z.infer<T>> {
-  let body: unknown;
+/**
+ * Reads a JSON body of at most `maxBytes` (SPEC §12: 413 for oversized bodies). Checks
+ * `Content-Length` first and then counts the bytes actually read, so chunked bodies can't skip it.
+ */
+export async function readJsonLimited(req: Request, maxBytes: number = LIMITS.jsonBodyBytes): Promise<unknown> {
+  const tooLarge = () => new ApiError("payload_too_large", `Request body is too large (max ${formatBytes(maxBytes)}).`);
+  const declared = req.headers.get("content-length");
+  if (declared !== null && Number(declared) > maxBytes) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (req.body) {
+    const reader = req.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  if (total === 0) return undefined; // empty body: routes with an optional body accept this
   try {
-    body = await req.json();
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw new ApiError("bad_request", "Request body must be JSON.");
   }
+}
+
+function formatBytes(n: number): string {
+  return n >= 1024 * 1024 ? `${Math.round((n / (1024 * 1024)) * 10) / 10} MB` : `${Math.round(n / 1024)} KB`;
+}
+
+/** Parse a JSON body (size-limited, default 64 KB) with zod; throws ApiError(400/413) with a readable message. */
+export async function parseJson<T extends z.ZodType>(
+  req: Request,
+  schema: T,
+  maxBytes: number = LIMITS.jsonBodyBytes,
+): Promise<z.infer<T>> {
+  const body = await readJsonLimited(req, maxBytes);
   const result = schema.safeParse(body);
   if (!result.success) {
+    if (body === undefined) throw new ApiError("bad_request", "Request body must be JSON.");
     const first = result.error.issues[0];
     const where = first?.path.length ? `${first.path.join(".")}: ` : "";
     throw new ApiError("bad_request", `${where}${first?.message ?? "Invalid request."}`);

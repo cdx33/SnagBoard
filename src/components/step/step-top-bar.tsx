@@ -1,7 +1,8 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { LinkPending } from "@/components/app/link-pending";
 import type { ReactElement } from "react";
 import { toast } from "sonner";
 import { NameChip } from "@/components/app/name-chip";
@@ -53,6 +54,7 @@ export function StepTopBar({
   onMap,
   onShortcuts,
   onPasteSuggestions,
+  onDeleteScreen,
   readOnly,
   recheck,
 }: {
@@ -68,6 +70,8 @@ export function StepTopBar({
   onMap: () => void;
   onShortcuts: () => void;
   onPasteSuggestions: () => void;
+  /** Team only (SPEC §2); absent for everyone else and when read-only. */
+  onDeleteScreen?: () => void;
   readOnly: boolean;
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
@@ -131,7 +135,7 @@ export function StepTopBar({
               size="sm"
               aria-pressed={reviewed}
               onClick={onToggleReviewed}
-              className="aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white aria-pressed:hover:bg-emerald-700"
+              className="aria-pressed:border-green-600 aria-pressed:bg-green-600 aria-pressed:text-white aria-pressed:hover:bg-green-700"
             >
               {reviewed ? <CheckIcon aria-hidden /> : <CircleIcon aria-hidden />} Reviewed
             </Button>
@@ -144,7 +148,10 @@ export function StepTopBar({
         </Hint>
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/p/${project.slug}/dashboard`}>
-            <LayoutDashboardIcon /> <span className="hidden lg:inline">Dashboard</span>
+            <LinkPending>
+              <LayoutDashboardIcon />
+            </LinkPending>{" "}
+            <span className="hidden lg:inline">Dashboard</span>
           </Link>
         </Button>
         <Hint label="Copy a link to this screen">
@@ -158,7 +165,7 @@ export function StepTopBar({
               <MoreHorizontalIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuItem asChild>
               <a href={figmaFrameUrl(project.figmaFileKey, screen.figmaNodeId)} target="_blank" rel="noreferrer">
                 <ExternalLinkIcon /> Open in Figma
@@ -172,6 +179,11 @@ export function StepTopBar({
                 <SparklesIcon /> Paste Claude suggestions
               </DropdownMenuItem>
             )}
+            {onDeleteScreen ? (
+              <DropdownMenuItem variant="destructive" onSelect={onDeleteScreen}>
+                <Trash2Icon /> Delete screen…
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onShortcuts}>
               <KeyboardIcon /> Keyboard shortcuts

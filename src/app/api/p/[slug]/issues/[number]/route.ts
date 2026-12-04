@@ -4,21 +4,23 @@ import { getDisplayName } from "@/server/auth/name";
 import { assertSameOrigin } from "@/server/auth/request";
 import { hasPasscodeHeader, requireTeam, requireWriter } from "@/server/auth/team";
 import { handle, parseJson } from "@/server/http";
+import { revisionedJson } from "@/server/revision";
 import { issueNumberParam, slugParam } from "@/server/route-params";
 import { deleteIssue, getIssueWithReplies, updateIssue } from "@/server/services/issues";
-import { requireViewableProject } from "@/server/services/steps";
+import { requireViewableProject, requireWritableProject } from "@/server/services/steps";
 
 type Ctx = RouteContext<"/api/p/[slug]/issues/[number]">;
 
-async function target(ctx: Ctx) {
+async function target(ctx: Ctx, write = false) {
   const { slug, number } = await ctx.params;
-  return { project: await requireViewableProject(slugParam(slug)), number: issueNumberParam(number) };
+  const project = await (write ? requireWritableProject : requireViewableProject)(slugParam(slug));
+  return { project, number: issueNumberParam(number) };
 }
 
-/** One issue with its replies (thread). */
-export const GET = handle(async (_req: Request, ctx: Ctx) => {
+/** One issue with its replies (thread). 304 when nothing in the project changed. */
+export const GET = handle(async (req: Request, ctx: Ctx) => {
   const { project, number } = await target(ctx);
-  return NextResponse.json(await getIssueWithReplies(project, number));
+  return revisionedJson(req, project, () => getIssueWithReplies(project, number));
 });
 
 /**
@@ -28,7 +30,7 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
  */
 export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   await requireWriter(req);
-  const { project, number } = await target(ctx);
+  const { project, number } = await target(ctx, true);
   const body = await parseJson(req, patchIssueBodySchema);
   if (body.jiraKey !== undefined && !hasPasscodeHeader(req)) await requireTeam(req);
   const by = (await getDisplayName()) ?? (hasPasscodeHeader(req) ? "api" : null);
@@ -38,7 +40,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
 /** Soft delete (undo = PATCH `{ version, restore: true }`). */
 export const DELETE = handle(async (req: Request, ctx: Ctx) => {
   assertSameOrigin(req);
-  const { project, number } = await target(ctx);
+  const { project, number } = await target(ctx, true);
   const { version } = await parseJson(req, versionBodySchema);
   return NextResponse.json({ issue: await deleteIssue(project, number, version, await getDisplayName()) });
 });

@@ -9,8 +9,8 @@ import { SeverityChip, StatusChip } from "./thread-popover";
 
 const EMPTY: Record<ListFilter, string> = {
   open: "No open issues on this screen. Click the design or build shot to add one.",
-  all: "No issues on this screen yet — click the design to add one.",
-  mine: "You haven't commented on this screen yet.",
+  all: "No issues on this screen yet. Click the design or build shot to add one.",
+  mine: "You haven't commented on this screen yet. Click the design or build shot to add one.",
 };
 
 /**
@@ -55,7 +55,11 @@ export function IssueList({
       {shown.length === 0 ? (
         <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center text-sm">
           <MessageSquareIcon className="size-6" />
-          {readOnly ? "No issues to show." : EMPTY[filter]}
+          {readOnly
+            ? "No issues to show."
+            : filter === "mine" && !me
+              ? "Set your name (top right) to see the issues you added."
+              : EMPTY[filter]}
         </div>
       ) : (
         <ul aria-label="Issues on this screen" className="flex flex-col gap-px border-t">
@@ -70,14 +74,16 @@ export function IssueList({
                   disabled={issue.number === 0}
                   onClick={() => onSelect(issue)}
                   className={cn(
-                    "flex w-full flex-col gap-1 border-b px-3 py-2.5 text-left outline-none hover:bg-neutral-50 focus-visible:bg-indigo-50 aria-[current]:bg-indigo-50",
+                    "flex w-full flex-col gap-1 border-b px-3 py-2.5 text-left outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset aria-[current]:bg-indigo-50",
                     issue.status === "suggested" && "bg-purple-50/50",
                   )}
                 >
                   <span className="flex items-center gap-2 text-sm">
                     <span className="font-semibold tabular-nums">{issue.number === 0 ? "…" : `#${issue.number}`}</span>
                     <SeverityChip severity={issue.severity} />
-                    <span className="min-w-0 truncate font-medium">{issue.elementName}</span>
+                    <span className="min-w-0 truncate font-medium" title={issue.elementName}>
+                      {issue.elementName}
+                    </span>
                     <span className="ml-auto shrink-0">
                       <StatusChip status={issue.status} />
                     </span>

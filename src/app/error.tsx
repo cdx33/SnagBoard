@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -10,7 +11,12 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         The page could not load. Try again; if it keeps happening, share this code with your team:{" "}
         <code>{error.digest ?? "no code"}</code>
       </p>
-      <Button onClick={reset}>Try again</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={reset}>Try again</Button>
+        <Button asChild variant="outline">
+          <Link href="/">Go to the start page</Link>
+        </Button>
+      </div>
     </main>
   );
 }

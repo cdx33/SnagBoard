@@ -1,11 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cleanup, importSample, passcode, SAMPLE_KEYS, unlock } from "./helpers";
+import { cleanup, createIssue, importSample, passcode, rememberName, review, SAMPLE_KEYS, unlock } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
-const NAME = "E2E Reviewer";
-const ORIGIN = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
 const [SPLASH, WELCOME, , CART] = SAMPLE_KEYS; // 101-1, 101-2, 101-4 (PDP), 101-5
 
 let slug = "";
@@ -14,24 +12,6 @@ const dashboardUrl = () => `/p/${slug}/dashboard`;
 
 test.beforeAll(async ({ request }) => cleanup(request));
 test.afterAll(async ({ request }) => cleanup(request));
-
-async function rememberName(page: Page) {
-  await page.context().addCookies([{ name: "snag_name", value: encodeURIComponent(NAME), domain: "localhost", path: "/" }]);
-  await page.addInitScript((name) => window.localStorage.setItem("snag:name", name), NAME);
-}
-
-async function createIssue(page: Page, screenKey: string, elementName: string, body: string, severity: "P1" | "P2" | "P3") {
-  const res = await page.request.post(`/api/p/${slug}/issues`, {
-    headers: { origin: ORIGIN },
-    data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity },
-  });
-  expect(res.status()).toBe(201);
-}
-
-async function review(page: Page, screenKey: string) {
-  const res = await page.request.post(`/api/p/${slug}/s/${screenKey}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true } });
-  expect(res.ok()).toBe(true);
-}
 
 const mapDialog = (page: Page) => page.getByRole("dialog", { name: "Map" });
 const cards = (page: Page) => page.getByTestId("map-card");
@@ -75,9 +55,9 @@ test("map: search, Enter jumps, size is remembered", async ({ page }) => {
 
 test("map: filter 'With open issues' and open an issue from its line", async ({ page }) => {
   await rememberName(page);
-  await createIssue(page, WELCOME, "Header", "Wrong colour", "P1");
-  await createIssue(page, WELCOME, "Button", "Label is not centred", "P2");
-  await createIssue(page, CART, "Checkout", "Too small", "P3");
+  await createIssue(page, slug, WELCOME, "Header", "Wrong colour", "P1");
+  await createIssue(page, slug, WELCOME, "Button", "Label is not centred", "P2");
+  await createIssue(page, slug, CART, "Checkout", "Too small", "P3");
 
   await page.goto(stepUrl(SPLASH));
   await page.getByRole("button", { name: "Map" }).click();
@@ -112,7 +92,7 @@ test("first pass: dashboard is locked, the last review opens the dialog, then it
   // Non-team users have no "Finish first pass now".
   await expect(page.getByRole("button", { name: "Finish first pass now" })).toHaveCount(0);
 
-  for (const key of SAMPLE_KEYS.slice(0, 3)) await review(page, key);
+  for (const key of SAMPLE_KEYS.slice(0, 3)) await review(page, slug, key);
   await page.goto(stepUrl(SAMPLE_KEYS[3]));
   await page.getByRole("button", { name: "Reviewed", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /First pass complete/ });

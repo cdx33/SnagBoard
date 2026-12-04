@@ -276,6 +276,7 @@ export async function setJiraKeys(
     update ${issues} set jira_key = v.value, version = ${issues.version} + 1, updated_at = now()
     from jsonb_each_text(${payload}::jsonb) as v(key, value)
     where ${issues.projectId} = ${project.id} and ${issues.deletedAt} is null and ${issues.number} = v.key::int
+      and exists (select 1 from ${screens} where ${screens.id} = ${issues.screenId} and ${screens.deletedAt} is null)
     returning ${issues.number} as number, ${issues.jiraKey} as jira_key`);
   const updated = result.rows.map((r) => ({ number: Number(r.number), jiraKey: r.jira_key })).sort((a, b) => a.number - b.number);
   const done = new Set(updated.map((u) => u.number));

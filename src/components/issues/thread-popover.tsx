@@ -51,14 +51,21 @@ export function ThreadPopover({
   withName,
   onClose,
   onCopyLink,
+  autoFocus = false,
+  onDirtyChange,
 }: {
   slug: string;
   issue: IssueDto;
   actions: ScreenIssues;
   readOnly: boolean;
   withName: (action: (name: string) => void) => void;
+  /** Esc, click outside or the X. The workspace asks before dropping typed text. */
   onClose: () => void;
   onCopyLink: (issue: IssueDto) => void;
+  /** Opened from the keyboard: move focus into the thread (SPEC §12: pins reachable via the list). */
+  autoFocus?: boolean;
+  /** Unsaved edit or reply text (so closing or leaving asks first, SPEC §6.2). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const ids = { element: useId(), body: useId(), reply: useId() };
   const [editing, setEditing] = useState<{ elementName: string; body: string; error: string | null } | null>(null);
@@ -73,6 +80,13 @@ export function ThreadPopover({
     revalidateOnFocus: true,
   });
   const replies = thread.data?.replies ?? [];
+
+  const dirty =
+    reply.trim() !== "" || (editing !== null && (editing.elementName !== issue.elementName || editing.body !== issue.body));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   // A newer row from the thread poll updates the canvas too.
   const fresh = thread.data?.issue;
@@ -153,7 +167,10 @@ export function ThreadPopover({
         collisionPadding={12}
         className="flex max-h-[min(36rem,calc(100dvh-2rem))] w-88 flex-col gap-0 overflow-hidden p-0"
         aria-label={`Issue #${issue.number}`}
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          // Mouse users keep their place on the canvas; keyboard users land in the thread.
+          if (!autoFocus) e.preventDefault();
+        }}
         onInteractOutside={(e) => {
           if (e.target instanceof Element && e.target.closest("[data-sonner-toaster], [role='dialog']")) e.preventDefault();
           else onClose();

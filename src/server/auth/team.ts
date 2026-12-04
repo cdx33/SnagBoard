@@ -4,7 +4,7 @@ import { PASSCODE_HEADER, TEAM_COOKIE, TEAM_COOKIE_MAX_AGE_S } from "@shared/con
 import { getEnv } from "../env";
 import { ApiError } from "../http";
 import { safeEqual, signTeamToken, verifyTeamToken } from "./crypto";
-import { isUnlockBlocked, recordUnlockAttempt } from "./rate-limit";
+import { beginUnlockAttempt, finishUnlockAttempt } from "./rate-limit";
 import { assertSameOrigin, clientIp } from "./request";
 
 /** True when this browser has a valid team cookie (server components and route handlers). */
@@ -24,12 +24,11 @@ export function isValidPasscode(passcode: string): boolean {
 export async function requireTeam(req: Request): Promise<void> {
   const header = req.headers.get(PASSCODE_HEADER);
   if (header !== null) {
-    const ip = clientIp(req);
-    if (await isUnlockBlocked(ip)) throw new ApiError("rate_limited", "Too many wrong passcodes. Try again in 10 minutes.");
-    if (!isValidPasscode(header)) {
-      await recordUnlockAttempt(ip, false);
-      throw new ApiError("unauthorized", "Wrong passcode.");
-    }
+    const attempt = await beginUnlockAttempt(clientIp(req));
+    if (attempt.blocked) throw new ApiError("rate_limited", "Too many wrong passcodes. Try again in 10 minutes.");
+    const ok = isValidPasscode(header);
+    await finishUnlockAttempt(attempt.id, ok);
+    if (!ok) throw new ApiError("unauthorized", "Wrong passcode.");
     return;
   }
   if (!(await getTeam())) throw new ApiError("unauthorized", "Team only. Unlock with the team passcode.");

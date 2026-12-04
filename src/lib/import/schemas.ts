@@ -145,7 +145,15 @@ export const registerScreenSchema = z.object({
 });
 export type RegisterScreen = z.infer<typeof registerScreenSchema>;
 
-export const registerScreensBodySchema = z.object({ screens: z.array(registerScreenSchema).min(1).max(500) });
+export const registerScreensBodySchema = z
+  .object({ screens: z.array(registerScreenSchema).min(1).max(500) })
+  .superRefine((body, ctx) => {
+    const keys = new Set<string>();
+    body.screens.forEach((s, i) => {
+      if (keys.has(s.key)) ctx.addIssue({ code: "custom", message: `Screen ${s.key} is listed twice.`, path: ["screens", i] });
+      keys.add(s.key);
+    });
+  });
 
 // ---------- Project management ----------
 

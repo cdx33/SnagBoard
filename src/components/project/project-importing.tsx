@@ -10,7 +10,11 @@ export async function ProjectImporting({ name, projectId }: { name: string; proj
     <PageShell>
       <div className="mx-auto mt-16 flex max-w-md flex-col items-start gap-4">
         <h1 className="text-xl font-semibold">{name}</h1>
-        <p className="text-muted-foreground">This project is still importing. Try again in a few minutes.</p>
+        <p className="text-muted-foreground">
+          {team
+            ? "This project's import isn't finished. Resume it with the same package file to continue where it stopped."
+            : "This project's import isn't finished yet. Ask your team to finish the import, then open the link again."}
+        </p>
         {team ? (
           <Button asChild>
             <Link href={`/import?resume=${projectId}`}>Resume import</Link>
@@ -21,13 +25,13 @@ export async function ProjectImporting({ name, projectId }: { name: string; proj
   );
 }
 
-/** Project has no screens left (all deleted). */
+/** Project has no screens left (all deleted by the team). */
 export function ProjectEmpty({ name }: { name: string }) {
   return (
     <PageShell>
       <div className="mx-auto mt-16 flex max-w-md flex-col items-start gap-4">
         <h1 className="text-xl font-semibold">{name}</h1>
-        <p className="text-muted-foreground">This project has no screens. Ask your team to import the designs again.</p>
+        <p className="text-muted-foreground">This project has no screens left. Ask your team to import the designs again.</p>
       </div>
     </PageShell>
   );

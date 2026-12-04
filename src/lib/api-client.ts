@@ -21,7 +21,8 @@ export async function requestJson<T = unknown>(
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
+    // GETs revalidate with the server's ETag (304 when nothing changed); writes never touch the cache.
+    cache: method === "GET" ? "no-cache" : "no-store",
     signal: init?.signal,
   });
   const data: unknown = await res.json().catch(() => null);

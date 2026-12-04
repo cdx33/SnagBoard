@@ -84,7 +84,7 @@ export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStat
           {rows.map((s) => (
             <li key={s.key} className="border-t first:border-t-0">
               <Link href={stepPath(slug, s.key)} className="flex items-center gap-2 py-1.5 text-sm hover:underline">
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 truncate" title={s.stateLabel ? `${s.displayName} · ${s.stateLabel}` : s.displayName}>
                   {s.displayName}
                   {s.stateLabel ? <span className="text-muted-foreground"> · {s.stateLabel}</span> : null}
                 </span>

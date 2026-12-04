@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { CameraIcon, CheckIcon, SearchIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import useSWR, { preload } from "swr";
 import { Segmented } from "@/components/app/segmented";
 import { MARKER_FILL } from "@/components/issues/issue-styles";
@@ -82,9 +82,22 @@ function MapBody({
   const [filter, setFilter] = useState<MapFilter>("all");
   const scroller = useRef<HTMLDivElement>(null);
 
-  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, query) : []), [data, filter, query]);
-  const shownKeys = useMemo(() => new Set(shown.map((s) => s.key)), [shown]);
-  const firstMatch = query.trim() ? shown[0] : undefined;
+  // Typing stays responsive with 150 cards: filtering follows the input at low priority.
+  const deferredQuery = useDeferredValue(query);
+  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, deferredQuery) : []), [data, filter, deferredQuery]);
+  const byCategory = useMemo(() => {
+    const m = new Map<string, MapScreen[]>();
+    for (const s of shown) m.set(s.cat, [...(m.get(s.cat) ?? []), s]);
+    return m;
+  }, [shown]);
+  const firstMatch = deferredQuery.trim() ? shown[0] : undefined;
+  // Stable callbacks so the memoised cards don't re-render on every keystroke.
+  const handlers = useRef({ onGo, onOpenIssue });
+  useEffect(() => {
+    handlers.current = { onGo, onOpenIssue };
+  });
+  const go = useCallback((key: string) => handlers.current.onGo(key), []);
+  const openIssue = useCallback((key: string, n: number) => handlers.current.onOpenIssue(key, n), []);
   const reviewed = data?.screens.filter((s) => s.reviewed).length ?? 0;
 
   // Bring the current screen into view once the cards are there.
@@ -98,10 +111,11 @@ function MapBody({
   }, [data]);
 
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && firstMatch) {
-      e.preventDefault();
-      onGo(firstMatch.key);
-    }
+    if (e.key !== "Enter" || !data || !query.trim()) return;
+    const match = visibleScreens(data.screens, filter, query)[0];
+    if (!match) return;
+    e.preventDefault();
+    onGo(match.key);
   };
 
   return (
@@ -175,8 +189,8 @@ function MapBody({
         ) : (
           <div className="flex min-w-min items-start gap-4">
             {data.categories.map((c) => {
-              const cards = data.screens.filter((s) => s.cat === c.key && shownKeys.has(s.key));
-              if (cards.length === 0) return null;
+              const cards = byCategory.get(c.key);
+              if (!cards) return null;
               return (
                 <section key={c.key} aria-label={c.name} className="flex shrink-0 flex-col gap-2" style={{ width: MAP_COLUMN_PX[size] }}>
                   <h3 className="px-0.5">
@@ -195,8 +209,8 @@ function MapBody({
                           screen={s}
                           current={s.key === currentKey}
                           firstMatch={s.key === firstMatch?.key}
-                          onGo={onGo}
-                          onOpenIssue={onOpenIssue}
+                          onGo={go}
+                          onOpenIssue={openIssue}
                         />
                       </li>
                     ))}
@@ -211,7 +225,7 @@ function MapBody({
   );
 }
 
-function ScreenCard({
+const ScreenCard = memo(function ScreenCard({
   screen: s,
   current,
   firstMatch,
@@ -239,7 +253,7 @@ function ScreenCard({
         aria-current={current ? "page" : undefined}
         aria-label={`${s.name}${s.state ? ` (${s.state})` : ""}`}
         onClick={() => onGo(s.key)}
-        className="flex flex-col text-left outline-none hover:bg-neutral-50 focus-visible:bg-indigo-50"
+        className="flex flex-col text-left outline-none hover:bg-neutral-50 focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
       >
         <div className="relative aspect-[3/5] w-full overflow-hidden bg-neutral-100">
           {/* Thumbs are cropped to the top for long screens; loaded lazily (SPEC §7). */}
@@ -247,8 +261,14 @@ function ScreenCard({
           <img src={s.thumb} alt="" width={s.tw} height={s.th} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover object-top" />
         </div>
         <div className="flex flex-col gap-1 px-2 pt-1.5 pb-1">
-          <span className="line-clamp-2 text-xs leading-tight font-medium">{s.name}</span>
-          {s.state ? <span className="text-muted-foreground truncate text-[11px]">{s.state}</span> : null}
+          <span className="line-clamp-2 text-xs leading-tight font-medium" title={s.name}>
+            {s.name}
+          </span>
+          {s.state ? (
+            <span className="text-muted-foreground truncate text-[11px]" title={s.state}>
+              {s.state}
+            </span>
+          ) : null}
           <span className="flex flex-wrap items-center gap-1">
             {s.open > 0 && s.sev ? (
               <span
@@ -262,7 +282,7 @@ function ScreenCard({
             {s.suggested > 0 ? (
               <span className={cn("rounded-full border px-1.5 text-[11px] leading-4 font-medium", MARKER_FILL.suggested)}>{s.suggested} suggested</span>
             ) : null}
-            {s.reviewed ? <CheckIcon className="size-3.5 text-emerald-600" aria-label="Reviewed" /> : null}
+            {s.reviewed ? <CheckIcon className="size-3.5 text-green-600" aria-label="Reviewed" /> : null}
             {s.shot ? <CameraIcon className="text-muted-foreground size-3.5" aria-label="Has a build shot" /> : null}
           </span>
         </div>
@@ -275,7 +295,7 @@ function ScreenCard({
                 type="button"
                 title={`#${l.n} ${l.e} — ${l.b}`}
                 onClick={() => onOpenIssue(s.key, l.n)}
-                className="block w-full truncate rounded px-1 py-0.5 text-left text-[11px] outline-none hover:bg-indigo-50 focus-visible:bg-indigo-50"
+                className="block w-full truncate rounded px-1 py-0.5 text-left text-[11px] outline-none hover:bg-indigo-50 focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
               >
                 <span className="font-semibold tabular-nums">#{l.n}</span> {l.e} <span className="text-muted-foreground">— {l.b}</span>
               </button>
@@ -286,7 +306,7 @@ function ScreenCard({
               <button
                 type="button"
                 onClick={() => onGo(s.key)}
-                className="text-muted-foreground block w-full rounded px-1 py-0.5 text-left text-[11px] outline-none hover:bg-neutral-100"
+                className="text-muted-foreground block w-full rounded px-1 py-0.5 text-left text-[11px] outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
               >
                 +{s.more} more
               </button>
@@ -296,4 +316,4 @@ function ScreenCard({
       ) : null}
     </div>
   );
-}
+});

@@ -8,7 +8,7 @@ import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ApiRequestError, getJson } from "@/lib/api-client";
-import { belongsTo, elementSuggestions, geometryCenter, matchesFilter, type CanvasFilter, type ListFilter } from "@/lib/issues/rules";
+import { belongsTo, elementSuggestions, geometryCenter, isActive, matchesFilter, type CanvasFilter, type ListFilter } from "@/lib/issues/rules";
 import { issueLink, issuePath, type IssueDto, type IssueGeometry, type IssueWithReplies } from "@/lib/issues/types";
 import type { Point } from "@/lib/step/coords";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
@@ -76,7 +76,12 @@ export function useIssueWorkspace({
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftValues = useRef<DraftValues>(EMPTY_DRAFT);
   const [openNumber, setOpenNumber] = useState<number | null>(null);
-  const [discard, setDiscard] = useState<{ then: () => void } | null>(null);
+  const [discard, setDiscard] = useState<{ then: () => void; what: "comment" | "changes" } | null>(null);
+  /** The open thread has unsaved edit/reply text. */
+  const threadDirty = useRef(false);
+  /** Element to give focus back to when a keyboard-opened thread closes. */
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const [focusThread, setFocusThread] = useState(false);
   /** Issue to scroll into the middle once it is on screen. */
   const centerOn = useRef<number | null>(null);
   const pendingOpen = useRef<number | null>(initial.open);
@@ -90,8 +95,25 @@ export function useIssueWorkspace({
 
   // ---------- leaving with an unsaved draft ----------
   const confirmLeave = useCallback((then: () => void) => {
-    if (isDirty(draftValues.current)) setDiscard({ then });
+    if (isDirty(draftValues.current)) setDiscard({ then, what: "comment" });
+    else if (threadDirty.current) setDiscard({ then, what: "changes" });
     else then();
+  }, []);
+  const onThreadDirty = useCallback((dirty: boolean) => {
+    threadDirty.current = dirty;
+  }, []);
+
+  /** Closes the thread; a keyboard user gets focus back on the pin or list row they came from. */
+  const closeThread = useCallback(() => {
+    threadDirty.current = false;
+    setOpenNumber(null);
+    const back = returnFocus.current;
+    returnFocus.current = null;
+    if (!back) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (back.isConnected && (!active || active === document.body)) back.focus({ preventScroll: true });
+    });
   }, []);
 
   const clearDraft = useCallback(() => {
@@ -125,6 +147,11 @@ export function useIssueWorkspace({
         }
       }
       centerOn.current = center ? issue.number : null;
+      // Opened with the keyboard (a focused pin or list row): focus goes into the thread and back after.
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const byKeyboard = active !== null && active !== document.body && active.matches(":focus-visible");
+      returnFocus.current = byKeyboard ? active : null;
+      setFocusThread(byKeyboard);
       setOpenNumber(issue.number);
     },
     [currentShotId, onViewShot, shownShotId, slug],
@@ -183,15 +210,15 @@ export function useIssueWorkspace({
   // ---------- create ----------
   const onPress = useCallback(() => {
     if (openNumber !== null) {
-      setOpenNumber(null);
+      confirmLeave(closeThread);
       return false;
     }
     if (draft && isDirty(draftValues.current)) {
-      setDiscard({ then: clearDraft });
+      setDiscard({ then: clearDraft, what: "comment" });
       return false;
     }
     return true;
-  }, [clearDraft, draft, openNumber]);
+  }, [clearDraft, closeThread, confirmLeave, draft, openNumber]);
 
   const onCreate = useCallback(
     (target: CanvasTarget, geometry: IssueGeometry, at: Point) => {
@@ -258,13 +285,19 @@ export function useIssueWorkspace({
     [slug],
   );
 
-  const select = useCallback((issue: IssueDto) => void open(issue, true), [open]);
+  const select = useCallback(
+    (issue: IssueDto) => (issue.number === openNumber ? void open(issue, true) : confirmLeave(() => void open(issue, true))),
+    [confirmLeave, open, openNumber],
+  );
   /** Opens issue `#n` wherever it is (this screen, or another one: the screen changes first). */
   const requestOpen = useCallback((n: number) => {
     pendingOpen.current = n;
     setOpenTick((t) => t + 1);
   }, []);
-  const onMarkerOpen = useCallback((issue: IssueDto) => void open(issue, false), [open]);
+  const onMarkerOpen = useCallback(
+    (issue: IssueDto) => (issue.number === openNumber ? void open(issue, false) : confirmLeave(() => void open(issue, false))),
+    [confirmLeave, open, openNumber],
+  );
   const onMove = useCallback((issue: IssueDto, g: IssueGeometry) => void actions.move(issue, g).catch(() => undefined), [actions]);
 
   // ---------- render pieces ----------
@@ -312,8 +345,10 @@ export function useIssueWorkspace({
             actions={actions}
             readOnly={readOnly}
             withName={withName}
-            onClose={() => setOpenNumber(null)}
+            onClose={() => confirmLeave(closeThread)}
             onCopyLink={copyLink}
+            autoFocus={focusThread}
+            onDirtyChange={onThreadDirty}
           />
         ) : null}
       </IssueLayer>
@@ -352,7 +387,7 @@ export function useIssueWorkspace({
       <Dialog open={discard !== null} onOpenChange={(o) => !o && setDiscard(null)}>
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>Discard this comment?</DialogTitle>
+            <DialogTitle>{discard?.what === "changes" ? "Discard your changes?" : "Discard this comment?"}</DialogTitle>
             <DialogDescription>What you typed will be lost.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -365,6 +400,7 @@ export function useIssueWorkspace({
                 const then = discard?.then;
                 setDiscard(null);
                 clearDraft();
+                threadDirty.current = false;
                 then?.();
               }}
             >
@@ -383,7 +419,8 @@ export function useIssueWorkspace({
     list,
     toolbarFilter,
     dialogs,
-    openCount: issues.filter((i) => i.status === "open").length,
+    /** Same rule as the list's "Open" filter: open + suggested (still need a decision). */
+    openCount: issues.filter(isActive).length,
     confirmLeave,
     /** This screen's issues and the write actions (re-check uses them). */
     screenIssues: actions,

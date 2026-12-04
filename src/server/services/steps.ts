@@ -4,12 +4,14 @@ import { buildShotPrefix, type AddBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
 import { blobStoreHost, isOwnBlobUrl } from "../blob";
 import { getDb } from "../db";
-import { buildShots, categories, events, projects, screens, type Project } from "../db/schema";
+import { buildShots, categories, events, issues, projects, screens, type Project } from "../db/schema";
 import { ApiError } from "../http";
 import { countFoundIssues } from "../stats";
 import { getProjectBySlug } from "./projects";
 
 /** Step view data + writes (SPEC §6, B04). */
+
+export const ARCHIVED_MESSAGE = "This project is archived — ask your team to restore it.";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -42,6 +44,13 @@ export async function requireViewableProject(slug: string): Promise<Project> {
   const project = await getProjectBySlug(slug);
   if (!project) throw new ApiError("not_found", "Project not found.");
   if (project.status === "importing") throw new ApiError("conflict", "This project is still importing.");
+  return project;
+}
+
+/** A project that accepts writes: viewable and not archived (archived = read-only, B08 decision). */
+export async function requireWritableProject(slug: string): Promise<Project> {
+  const project = await requireViewableProject(slug);
+  if (project.status === "archived") throw new ApiError("conflict", ARCHIVED_MESSAGE);
   return project;
 }
 
@@ -131,7 +140,7 @@ export async function requireScreen(projectId: string, key: string) {
 
 /** For the blob token route: build shots may go to a viewable project's existing screen. */
 export async function assertBuildShotTarget(slug: string, projectId: string, screenKey: string): Promise<void> {
-  const project = await requireViewableProject(slug);
+  const project = await requireWritableProject(slug);
   if (project.id !== projectId) throw new ApiError("forbidden", "Upload path and project don't match.");
   await requireScreen(project.id, screenKey);
 }
@@ -217,22 +226,11 @@ export async function setReviewed(
     by,
   });
 
-  if (reviewed && !project.firstPassCompletedAt) {
-    const [{ n } = { n: 1 }] = await db
-      .select({ n: count() })
-      .from(screens)
-      .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt), isNull(screens.reviewedAt)));
-    if (n === 0) {
-      const [done] = await db
-        .update(projects)
-        .set({ firstPassCompletedAt: sql`now()`, version: sql`${projects.version} + 1` })
-        .where(and(eq(projects.id, project.id), isNull(projects.firstPassCompletedAt)))
-        .returning({ at: projects.firstPassCompletedAt });
-      if (done) {
-        firstPassCompletedAt = iso(done.at);
-        firstPassJustCompleted = true;
-        await db.insert(events).values({ projectId: project.id, type: "first_pass_completed", by, data: { auto: true } });
-      }
+  if (reviewed) {
+    const done = await maybeCompleteFirstPass(project, by);
+    if (done) {
+      firstPassCompletedAt = done;
+      firstPassJustCompleted = true;
     }
   }
   return {
@@ -242,4 +240,67 @@ export async function setReviewed(
     firstPassJustCompleted,
     issueCount: firstPassJustCompleted ? await countFoundIssues(project.id) : null,
   };
+}
+
+/**
+ * SPEC §5: the first pass is complete when every non-deleted screen has `reviewedAt`. Sets
+ * `firstPassCompletedAt` once and logs `first_pass_completed` (`auto`). Returns the time when *this*
+ * call completed it, else null.
+ */
+async function maybeCompleteFirstPass(project: Project, by: string | null): Promise<string | null> {
+  if (project.firstPassCompletedAt) return null;
+  const db = getDb();
+  const [{ total, unreviewed } = { total: 0, unreviewed: 1 }] = await db
+    .select({ total: count(), unreviewed: sql<number>`count(*) filter (where ${screens.reviewedAt} is null)`.mapWith(Number) })
+    .from(screens)
+    .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)));
+  if (total === 0 || unreviewed > 0) return null;
+  const [done] = await db
+    .update(projects)
+    .set({ firstPassCompletedAt: sql`now()`, version: sql`${projects.version} + 1` })
+    .where(and(eq(projects.id, project.id), isNull(projects.firstPassCompletedAt)))
+    .returning({ at: projects.firstPassCompletedAt });
+  if (!done) return null;
+  await db.insert(events).values({ projectId: project.id, type: "first_pass_completed", by, data: { auto: true } });
+  return iso(done.at);
+}
+
+export interface DeleteScreenResult {
+  key: string;
+  /** Live issues on the screen (any status) that are now hidden with it. */
+  issueCount: number;
+  firstPassCompletedAt: string | null;
+}
+
+/**
+ * Team: soft-deletes a screen (SPEC §2 "delete screens"). Its issues stay in the DB but drop out of
+ * steps, map, counts and exports with it; undo = `restoreScreen`. Deleting the last unreviewed screen
+ * completes the first pass. No event (SPEC §4 has no screen-deleted type).
+ */
+export async function deleteScreen(project: Project, key: string, by: string | null): Promise<DeleteScreenResult> {
+  const screen = await requireScreen(project.id, key);
+  const db = getDb();
+  const [{ n } = { n: 0 }] = await db
+    .select({ n: count() })
+    .from(issues)
+    .where(and(eq(issues.screenId, screen.id), isNull(issues.deletedAt)));
+  const [row] = await db
+    .update(screens)
+    .set({ deletedAt: sql`now()`, version: sql`${screens.version} + 1` })
+    .where(and(eq(screens.id, screen.id), isNull(screens.deletedAt)))
+    .returning({ key: screens.key });
+  if (!row) throw new ApiError("not_found", "Screen not found.");
+  const done = await maybeCompleteFirstPass(project, by);
+  return { key: row.key, issueCount: n, firstPassCompletedAt: done ?? iso(project.firstPassCompletedAt) };
+}
+
+/** Team: undo of `deleteScreen` (the 8 s toast; also works later through the API). */
+export async function restoreScreen(project: Project, key: string): Promise<{ key: string }> {
+  const [row] = await getDb()
+    .update(screens)
+    .set({ deletedAt: null, version: sql`${screens.version} + 1` })
+    .where(and(eq(screens.projectId, project.id), eq(screens.key, key), isNotNull(screens.deletedAt)))
+    .returning({ key: screens.key });
+  if (!row) throw new ApiError("not_found", "No deleted screen with that key.");
+  return row;
 }

@@ -85,6 +85,9 @@ export function ReviewFooter({
   onReviewNext,
   onNext,
   onToggleReviewed,
+  unreviewedLeft,
+  onNextUnreviewed,
+  onDashboard,
 }: {
   reviewed: boolean;
   isLast: boolean;
@@ -92,6 +95,10 @@ export function ReviewFooter({
   onReviewNext: () => void;
   onNext: () => void;
   onToggleReviewed: () => void;
+  /** Other screens not reviewed yet (for the last screen's "what next"). */
+  unreviewedLeft: number;
+  onNextUnreviewed: () => void;
+  onDashboard: () => void;
 }) {
   if (readOnly) {
     return (
@@ -101,9 +108,21 @@ export function ReviewFooter({
     );
   }
   if (isLast) {
-    return (
-      <Button className="w-full" variant={reviewed ? "outline" : "default"} onClick={onToggleReviewed} disabled={reviewed}>
-        <CheckIcon /> {reviewed ? "Reviewed — this is the last screen" : "Mark reviewed"}
+    if (!reviewed) {
+      return (
+        <Button className="w-full" onClick={onToggleReviewed}>
+          <CheckIcon /> Mark reviewed
+        </Button>
+      );
+    }
+    // Last screen, reviewed: say what to do next (SPEC §11).
+    return unreviewedLeft > 0 ? (
+      <Button variant="outline" className="w-full" onClick={onNextUnreviewed}>
+        {unreviewedLeft === 1 ? "1 screen" : `${unreviewedLeft} screens`} not reviewed — go there <ArrowRightIcon />
+      </Button>
+    ) : (
+      <Button variant="outline" className="w-full" onClick={onDashboard}>
+        Every screen reviewed — open the dashboard <ArrowRightIcon />
       </Button>
     );
   }

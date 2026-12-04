@@ -78,19 +78,18 @@ so nothing is lost.
 | B07 Outputs | Sonnet 5.5 | medium | off | formats are fully specified |
 | B08 Hardening | Opus 5.5 | high | on | review first, then fix |
 
-## 4. Use it
-1. **Make a package** (Claude Code session on this repo): `Run prompts/USE-01-make-package.md for: <figma page link>`
-   → Claude replies with an **Import it** link (the package waits in the app's inbox).
-2. **Import**: open that link → unlock with the passcode → choose Full / Phone / Both for repeated screens → Import.
-   (You can also drop a `.snagpkg.zip` file on **New project**.)
-3. **Share** the project link. People enter their name once and can comment.
-4. **Review**: go step by step, paste build screenshots (Cmd/Ctrl+V), click to pin issues, name the element,
-   mark the screen Reviewed (`R`). `M` opens the map. The project reopens where you left it.
-5. **Dashboard** unlocks after the first pass: counts, rounds, re-check, exports.
-6. **Claude review** (optional): `prompts/USE-02-review-with-claude.md` → paste its suggestions in the dashboard →
-   accept/reject.
-7. **Jira**: CSV import, or `prompts/USE-03-jira-from-export.md` in Cursor/Claude → paste Jira keys back.
-8. **Next build**: Start new round → upload new build shots → Start re-check → Still there / Fixed.
+## 4. Use it (team flow)
+1. **Package**: in Claude Code on this repo, `Run prompts/USE-01-make-package.md for: <figma page link>` → it replies with an **Import it** link.
+2. **Import**: open the link → unlock with the team passcode → choose Full / Phone / Both for repeated screens → **Import**.
+   (Or drop a `.snagpkg.zip` on **New project**.)
+3. **Share** the project link (`/p/<slug>`). Everyone enters a name once; no accounts.
+4. **Review** each screen: paste a build screenshot (Cmd/Ctrl+V), click to pin an issue or drag a box, name the element, pick P1–P3.
+5. Press **R** (or "Mark reviewed & next") on each screen. **M** opens the map, **?** lists every shortcut.
+6. When every screen is reviewed the **dashboard** unlocks: counts, issue list with filters, exports.
+7. **Claude review** (optional): `prompts/USE-02-review-with-claude.md` → **Paste Claude suggestions** → accept or reject them.
+8. **Jira**: download `export.csv` (or run `prompts/USE-03-jira-from-export.md`) → **Paste Jira keys** back.
+9. **New build**: **Start new round** → upload new build shots → **Start re-check** → Still there / Fixed for each issue.
+10. Done with a project: **Archive** it on the start page (read-only, exports still work; Restore any time).
 
 ## 5. Develop locally
 Requires Node 24 (see `.nvmrc`; Node 22 also works).
@@ -111,3 +110,16 @@ If env vars are missing the app shows a "not set up yet" page listing them, and 
 a proxy that Node's `fetch` ignores by default, so prefix local commands that talk to Neon/Blob with
 `NODE_USE_ENV_PROXY=1` (e.g. `NODE_USE_ENV_PROXY=1 npm run db:migrate`); Playwright sets it for its dev server.
 WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.
+
+## 6. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| **Figma 403** when making a package | The `FIGMA_TOKEN` can't read that file: open the file in Figma with the token's account (it needs at least view access), or create a new personal access token with *File content: read* and update the environment variable. A 404 means the link or node id is wrong. |
+| **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to Blob — check `BLOB_READ_WRITE_TOKEN` is set in Vercel (all environments) and that the Blob store isn't full. API bodies over their limit get `413` (see `docs/API.md`). |
+| **Preview link asks for a Vercel login** | Preview deployments are protected by default. Test on the production URL, or turn off *Settings → Deployment Protection → Vercel Authentication* for previews. |
+| **Import stopped halfway** (tab closed, network) | The start page shows "Import incomplete — Resume". Choose the **same** package again; finished screens are skipped and it continues. Or delete the project and import again. |
+| **"This project is archived"** | Archived projects are read-only. A team member restores it from the start page (⋯ → Restore). |
+| **Wrong passcode, then "Try again in 10 minutes"** | Five wrong passcodes from one network lock it for 10 minutes. Wait, then use the right passcode. |
+| **"The app is not set up yet"** page | An environment variable is missing; the page lists which. Add it in Vercel and redeploy. |
+| **Someone else's change overwrote mine?** | It can't: every edit sends a version, and a stale one shows "Someone else changed this — updated to the latest" while keeping your text in the box. |

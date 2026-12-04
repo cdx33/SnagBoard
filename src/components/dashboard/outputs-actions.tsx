@@ -20,7 +20,18 @@ async function copy(path: string) {
 }
 
 /** The Outputs buttons (SPEC §8/§9): exports with the current filters, copy-link, paste suggestions, paste Jira keys. */
-export function OutputsActions({ slug, filters, isTeam }: { slug: string; filters: DashboardFilters; isTeam: boolean }) {
+export function OutputsActions({
+  slug,
+  filters,
+  isTeam,
+  readOnly = false,
+}: {
+  slug: string;
+  filters: DashboardFilters;
+  isTeam: boolean;
+  /** Archived project: exports only, no pasting. */
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [jiraOpen, setJiraOpen] = useState(false);
@@ -45,16 +56,18 @@ export function OutputsActions({ slug, filters, isTeam }: { slug: string; filter
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => setSuggestOpen(true)}>
-          Paste Claude suggestions
-        </Button>
-        {isTeam ? (
-          <Button variant="outline" onClick={() => setJiraOpen(true)}>
-            Paste Jira keys
+      {readOnly ? null : (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setSuggestOpen(true)}>
+            Paste Claude suggestions
           </Button>
-        ) : null}
-      </div>
+          {isTeam ? (
+            <Button variant="outline" onClick={() => setJiraOpen(true)}>
+              Paste Jira keys
+            </Button>
+          ) : null}
+        </div>
+      )}
       <PasteSuggestionsDialog
         open={suggestOpen}
         onOpenChange={setSuggestOpen}

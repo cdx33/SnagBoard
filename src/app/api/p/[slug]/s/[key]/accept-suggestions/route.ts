@@ -1,16 +1,20 @@
 import { NextResponse } from "next/server";
+import { bulkSuggestionsBodySchema } from "@/lib/issues/schemas";
 import { getDisplayName } from "@/server/auth/name";
 import { requireTeam } from "@/server/auth/team";
-import { handle } from "@/server/http";
+import { handle, parseJson } from "@/server/http";
 import { screenKeyParam, slugParam } from "@/server/route-params";
-import { requireViewableProject } from "@/server/services/steps";
-import { acceptSuggestionsOnScreen } from "@/server/services/suggestions";
+import { requireWritableProject } from "@/server/services/steps";
+import { decideSuggestionsOnScreen, undoSuggestionsOnScreen } from "@/server/services/suggestions";
 
-/** "Accept all on this screen" (team): every suggested issue of the screen becomes open. */
+/** "Accept all on this screen" (team): every suggested issue of the screen becomes open. `{ undo: [12, 13] }` reverts an earlier call (Undo toast). */
 export const POST = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/s/[key]/accept-suggestions">) => {
   await requireTeam(req);
   const { slug, key } = await params;
-  const project = await requireViewableProject(slugParam(slug));
-  const accepted = await acceptSuggestionsOnScreen(project, screenKeyParam(key), (await getDisplayName()) ?? "team");
-  return NextResponse.json({ accepted });
+  const project = await requireWritableProject(slugParam(slug));
+  const body = await parseJson(req, bulkSuggestionsBodySchema);
+  const by = (await getDisplayName()) ?? "team";
+  const screenKey = screenKeyParam(key);
+  if (body?.undo) return NextResponse.json({ restored: await undoSuggestionsOnScreen(project, screenKey, "accept", body.undo, by) });
+  return NextResponse.json({ accepted: await decideSuggestionsOnScreen(project, screenKey, "accept", by) });
 });

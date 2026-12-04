@@ -1,14 +1,25 @@
-import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { handleUpload } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { LIMITS } from "@shared/constants";
 import { BLOB_CONTENT_TYPES, BLOB_MAX_BYTES, parseProjectBlobPath, uploadClientPayloadSchema } from "@/lib/import/schemas";
 import { buildShotClientPayloadSchema, BUILD_SHOT_TYPES, parseBuildShotPath } from "@/lib/step/build-shot";
 import { getTeam } from "@/server/auth/team";
 import { assertSameOrigin } from "@/server/auth/request";
 import { blobToken } from "@/server/blob";
-import { ApiError, handle } from "@/server/http";
+import { ApiError, handle, parseJson } from "@/server/http";
 import { assertImporting } from "@/server/services/import";
 import { assertBuildShotTarget } from "@/server/services/steps";
+
+/** Only token requests are accepted (we never rely on `onUploadCompleted`, SPEC §3). */
+const tokenRequestSchema = z.object({
+  type: z.literal("blob.generate-client-token", { error: "Unsupported upload event." }),
+  payload: z.object({
+    pathname: z.string().min(1).max(300),
+    multipart: z.boolean(),
+    clientPayload: z.string().max(2000).nullable(),
+  }),
+});
 
 function parsePayload(clientPayload: string | null): unknown {
   try {
@@ -56,13 +67,7 @@ async function buildShotTokenOptions(pathname: string, clientPayload: string | n
 export const POST = handle(async (req: Request) => {
   assertSameOrigin(req);
 
-  let body: HandleUploadBody;
-  try {
-    body = (await req.json()) as HandleUploadBody;
-  } catch {
-    throw new ApiError("bad_request", "Request body must be JSON.");
-  }
-  if (body?.type !== "blob.generate-client-token") throw new ApiError("bad_request", "Unsupported upload event.");
+  const body = await parseJson(req, tokenRequestSchema);
 
   const result = await handleUpload({
     body,

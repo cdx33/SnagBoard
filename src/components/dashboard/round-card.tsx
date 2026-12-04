@@ -8,7 +8,20 @@ import { stepPath } from "@/lib/step/types";
 import { StartRoundButton } from "./start-round-button";
 
 /** Round card (SPEC §8): re-check progress, Start re-check, and (team) Start new round. */
-export function RoundCard({ slug, recheck, openCount, isTeam }: { slug: string; recheck: RecheckSummary; openCount: number; isTeam: boolean }) {
+export function RoundCard({
+  slug,
+  recheck,
+  openCount,
+  isTeam,
+  readOnly = false,
+}: {
+  slug: string;
+  recheck: RecheckSummary;
+  openCount: number;
+  isTeam: boolean;
+  /** Archived project: no re-check or new round. */
+  readOnly?: boolean;
+}) {
   const { round, total, done, pending } = recheck;
   const firstPending = pending[0];
   const left = pending.reduce((n, p) => n + p.count, 0);
@@ -29,7 +42,7 @@ export function RoundCard({ slug, recheck, openCount, isTeam }: { slug: string; 
               : `${plural(left, "issue")} from earlier rounds ${left === 1 ? "is" : "are"} waiting on ${plural(pending.length, "screen")}.`}
       </p>
       <div className="flex flex-wrap gap-2">
-        {firstPending ? (
+        {firstPending && !readOnly ? (
           <Button asChild>
             <Link href={`${stepPath(slug, firstPending.key)}${RECHECK_SEARCH}`}>Start re-check</Link>
           </Button>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isUnlockBlocked, recordUnlockAttempt } from "@/server/auth/rate-limit";
+import { beginUnlockAttempt, finishUnlockAttempt } from "@/server/auth/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/auth/request";
 import { isValidPasscode, setTeamCookie } from "@/server/auth/team";
 import { ApiError, handle, parseJson } from "@/server/http";
@@ -11,11 +11,10 @@ export const POST = handle(async (req: Request) => {
   assertSameOrigin(req);
   const { passcode } = await parseJson(req, bodySchema);
   const ip = clientIp(req);
-  if (await isUnlockBlocked(ip)) {
-    throw new ApiError("rate_limited", "Too many wrong passcodes. Try again in 10 minutes.");
-  }
+  const attempt = await beginUnlockAttempt(ip);
+  if (attempt.blocked) throw new ApiError("rate_limited", "Too many wrong passcodes. Try again in 10 minutes.");
   const ok = isValidPasscode(passcode);
-  await recordUnlockAttempt(ip, ok);
+  await finishUnlockAttempt(attempt.id, ok);
   if (!ok) throw new ApiError("unauthorized", "That passcode is not right.");
   await setTeamCookie();
   return NextResponse.json({ ok: true });

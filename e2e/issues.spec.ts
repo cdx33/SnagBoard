@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cleanup, importSample, passcode, SAMPLE_KEYS } from "./helpers";
+import { at, cleanup, drag, importSample, NAME, passcode, pasteImage, rememberName, SAMPLE_KEYS } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
-const NAME = "E2E Reviewer";
 const KEY = SAMPLE_KEYS[0]; // SPLASH SCREEN: 430 × 932 with a "Logo" text layer at (40, 388, 200 × 16)
 const LOGO = { x: 140 / 430, y: 396 / 932 };
 
@@ -13,26 +12,6 @@ const stepUrl = (key: string) => `/p/${slug}/s/${key}`;
 
 test.beforeAll(async ({ request }) => cleanup(request));
 test.afterAll(async ({ request }) => cleanup(request));
-
-/** Remember the reviewer's name in this browser context (skips the name gate). */
-async function rememberName(page: Page) {
-  await page.context().addCookies([{ name: "snag_name", value: encodeURIComponent(NAME), domain: "localhost", path: "/" }]);
-  await page.addInitScript((name) => window.localStorage.setItem("snag:name", name), NAME);
-}
-
-/** Client point at a normalised position on the design or build image. */
-async function at(page: Page, target: "design" | "build", nx: number, ny: number) {
-  const box = await page.locator(`[data-canvas-target="${target}"]`).boundingBox();
-  if (!box) throw new Error(`${target} image not visible`);
-  return { x: box.x + nx * box.width, y: box.y + ny * box.height };
-}
-
-async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 8 });
-  await page.mouse.up();
-}
 
 const marker = (page: Page, n: number) => page.getByRole("button", { name: new RegExp(`^Issue #${n}:`) }).first();
 const thread = (page: Page, n: number) => page.getByRole("dialog", { name: `Issue #${n}` });
@@ -43,21 +22,6 @@ async function apiIssue(page: Page, n: number) {
   return ((await res.json()) as { issue: { x: number; y: number; status: string; body: string } }).issue;
 }
 
-async function pasteImage(page: Page, width: number, height: number) {
-  await page.evaluate(
-    async ({ width, height }) => {
-      const canvas = new OffscreenCanvas(width, height);
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#b0b0b0";
-      ctx.fillRect(0, 0, width, height);
-      const blob = await canvas.convertToBlob({ type: "image/png" });
-      const dt = new DataTransfer();
-      dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
-      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    },
-    { width, height },
-  );
-}
 
 test("import the sample", async ({ page }) => {
   slug = await importSample(page, `E2E issues ${Date.now()}`);

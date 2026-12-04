@@ -13,7 +13,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B05-issues.md` | Issues: pins, boxes, threads, statuses | B04 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
-| [ ] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
+
+**The build is complete (B01–B08).** From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -191,6 +193,47 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-04 · B07 · **Bulk accept**: team-only `POST /api/p/[slug]/s/[key]/accept-suggestions` ("Accept all on this screen"), shown on the
   dashboard's Suggested list (tile → `?status=suggested`, grouped by screen). Single accept/reject stay link-holder (SPEC §5).
   The step view's ⋯ menu has "Paste Claude suggestions" too (hidden in the read-only layout).
+- 2026-12-04 · B08 · **Archived = read-only** (user decision; SPEC didn't say). `requireWritableProject` → 409 "This project is archived —
+  ask your team to restore it." on every write route (incl. team ones and build-shot upload tokens); all GETs and exports keep working.
+  Step view and dashboard show an "archived, read-only" note and hide write controls (re-check, new round, paste dialogs, bulk actions).
+- 2026-12-04 · B08 · **Delete screen** (SPEC §2, team, user approved): step ⋯ menu → confirm naming the issue count → soft delete
+  (`screens.deletedAt`) with an 8 s Undo (`POST …/s/[key]/restore`). Its issues stay in the DB but drop out of steps, map, counts, exports
+  and Jira-key pastes (every issue query now also checks `screens.deletedAt`). Deleting the last unreviewed screen completes the first
+  pass (`maybeCompleteFirstPass`, shared with Reviewed). No event: SPEC §4 has no screen-deleted type (same as reply deletes). No `version`
+  on delete/restore (idempotent: a second delete is a 404).
+- 2026-12-04 · B08 · **Bulk reject** (team, user approved): `POST …/s/[key]/reject-suggestions` next to the existing accept route; both take
+  `{undo:[numbers]}` for the 8 s Undo toast, which only reverts issues still exactly as the bulk action left them (claude source only).
+  Bulk decisions skip `version` checks (they only touch `suggested` rows). `acceptSuggestionsOnScreen` → `decideSuggestionsOnScreen`.
+- 2026-12-04 · B08 · **Body limits** (SPEC §12 413): `parseJson` reads through `readJsonLimited`, which counts real bytes (a missing or wrong
+  `Content-Length` can't skip it). 64 KB default, 1 MB for suggestions and project create, 2.5 MB for import screen batches. An empty body
+  parses as `undefined` (bulk routes accept it). Screen batches reject duplicate keys (400, was a raw 500); the upsert bumps `version`.
+  `/api/blob/upload` validates its body with zod (token requests only).
+- 2026-12-04 · B08 · **Unlock rate limit is race-free**: one `db.batch` transaction takes a per-IP advisory lock, records the attempt as a
+  failure, then counts; a right passcode flips the row to `ok`, a blocked try is removed. 8 parallel bad guesses → at most 5 compared.
+- 2026-12-04 · B08 · **Polling via ETags instead of slimmer payloads** (deviation from the review list item "slim screens poll"): one indexed
+  query (`projectRevision`: newest change + live counts of issues, screens, replies, build shots, events, plus project version/status and
+  the deploy SHA) gives a weak ETag on every polled GET (`screens`, `map`, `recheck`, issue list, one issue, new `GET …/revision`). The
+  client's GETs use `cache: "no-cache"`, so an unchanged poll is that one query + an empty 304 and no list/stats queries. The dashboard
+  checks `…/revision` every 10 s and only then calls `router.refresh()`. `getProjectBySlug` is wrapped in React `cache()`.
+- 2026-12-04 · B08 · **crop.png keeps its URL** (PACKAGE-FORMAT links stay as they are) but is `public, no-cache` with an ETag on the issue's
+  `version` instead of `max-age=300`, so a moved issue never shows an old crop; an unchanged one is a 304 without running sharp.
+- 2026-12-04 · B08 · **No `loading.tsx`**: it would stream a skeleton before the real page (SPEC §6: no spinner-only first paint). Instead
+  links that load a server page show a small spinner (`LinkPending`, Next's `useLinkStatus`) and the dashboard list dims while a filter loads.
+- 2026-12-04 · B08 · Keyboard/focus: a thread opened from the keyboard (focused list row or pin, `:focus-visible`) moves focus in and gives
+  it back on close; closing a thread (Esc, click outside, another pin, leaving the screen) with typed edit/reply text asks "Discard your
+  changes?". `Segmented` is a real radio group (one tab stop, arrows/Home/End, which no longer trigger ← → screen navigation). `?` also
+  opens the shortcut sheet on the dashboard. The Issues tab badge counts open + suggested (same rule as the "Open" filter).
+- 2026-12-04 · B08 · Polish: one green for done/resolved/reviewed (was emerald + green); "Still there" is neutral (was P2 amber), Jira chips
+  neutral mono (were P3 blue); `title` on truncated names; inset focus rings on list rows and map cards; archive has an Undo toast; the last
+  screen's footer says what's next (unreviewed screens left, or open the dashboard); clearer empty/not-found/error/import-unfinished copy.
+- 2026-12-04 · B08 · Tests: shared e2e helpers live in `e2e/helpers.ts`; `e2e/journey.spec.ts` runs the whole team flow on the sample;
+  `e2e/hardening.spec.ts` covers permissions (team-only routes → 401 for link holders, scripts without passcode → 403; it never sends a
+  wrong passcode, so it can't lock out the test IP), 413s, delete screen + Undo, archived read-only, focus and ←/→ on filters. The step
+  root carries `data-screen-key` so tests can wait for the new screen: the URL changes (`pushState`) a moment before the screen renders.
+- 2026-12-04 · B08 · Measured on the real 87-screen project (production build in the cloud session, remote Neon over HTTP): unchanged
+  polls answer 304 with 0 B (~215 ms, was a 69 KB screens list each time); step first load ~1.0–1.5 s, next screen 49 ms, map open with
+  87 cards 114 ms, typing in map search 78 ms, dashboard ~1.2 s. The first import of that package stopped on 3 uploads (network) and
+  finished on Resume as designed.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -214,3 +257,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-04 · B07 · PR (see hand-off) · Outputs: export.md / .csv / .json, brief.md, crop.png, compare.png, Paste Claude suggestions (dialog + `POST …/suggestions`),
   suggested list with bulk accept, Paste Jira keys + `jiraKey` PATCH, Outputs card with filters + copy link, `docs/API.md`; 54 new unit (228 total, incl. 7 against the DB)
   + 9 new e2e green.
+- 2026-12-04 · B08 · PR (see hand-off) · Hardening: archived = read-only (409), delete screen + Undo, bulk reject + Undo, JSON body limits (413),
+  race-free unlock rate limit, ETag/304 polling + revision-gated dashboard refresh, deleted screens hidden from stats/exports/Jira keys,
+  keyboard/focus fixes (thread focus, discard prompt, radio-group filters), empty/error copy, polish; README "Use it" + Troubleshooting;
+  15 new unit (243 total, incl. 21 against the DB) + 9 new e2e (47 total, incl. the full journey) green. **Build complete.**
