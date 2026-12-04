@@ -1,8 +1,7 @@
 import "server-only";
-import { list } from "@vercel/blob";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db";
-import { getEnv } from "../env";
+import { getStorage } from "../storage";
 
 export async function checkDb(): Promise<boolean> {
   try {
@@ -14,12 +13,12 @@ export async function checkDb(): Promise<boolean> {
   }
 }
 
-export async function checkBlob(): Promise<boolean> {
+export async function checkStorage(): Promise<boolean> {
   try {
-    await list({ limit: 1, token: getEnv().BLOB_READ_WRITE_TOKEN });
+    await getStorage().check();
     return true;
   } catch (err) {
-    console.error("health: blob check failed", err instanceof Error ? err.message : err);
+    console.error("health: storage check failed", err instanceof Error ? err.message : err);
     return false;
   }
 }

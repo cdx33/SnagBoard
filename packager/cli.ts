@@ -14,13 +14,15 @@ import { DEFAULT_LABEL_FRAME, DetectError } from "./detect";
 import { FigmaError } from "./figma-client";
 import { FigmaUrlError } from "./figma-url";
 import { packageFileName, scanFileName } from "./naming";
-import { publishToInbox } from "./publish";
+import { publishToInbox, PublishError } from "./publish";
 import { buildSample } from "./sample";
 import { runScan, UsageError } from "./scan";
 import { parseScanFile, ScanFileError } from "./scan-file";
 import { buildSummary, scanSummary } from "./summary";
 import { parseTokenNames } from "./tokens";
 import { PackageInvalidError } from "./zip";
+import { formatEnvProblems, parseStorageEnv } from "../src/server/env-schema";
+import { createStorage, storageConfigFromEnv } from "../src/server/storage/create";
 
 const PACKAGES_DIR = "packages";
 const CACHE_DIR = ".packager-cache";
@@ -151,15 +153,34 @@ async function build(values: ReturnType<typeof args>["values"]) {
   const names = new Map(result.manifest.screens.map((s) => [s.key, s.displayName]));
   log(buildSummary({ manifest: result.manifest, pairs: result.pairs, outPath, sizeBytes: result.zip.byteLength, seconds: (Date.now() - started) / 1000, names }));
 
-  const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
   if (values["no-publish"]) {
     log("Not published (--no-publish). Import it by choosing the file in the import wizard.");
-  } else if (!blobToken) {
-    log("Not published: BLOB_READ_WRITE_TOKEN is not set. Import it by choosing the file in the import wizard.");
-  } else {
-    log("Publishing to the Snagboard inbox…");
-    const published = await publishToInbox({ zip: result.zip, fileName, manifest: result.manifest, blobToken, appUrl: process.env.SNAGBOARD_URL?.trim() });
-    log(published.importUrl ? `Import it: ${published.importUrl}` : `Published as ${result.manifest.packageId}. Set SNAGBOARD_URL to get the import link.`);
+    return;
+  }
+  const appUrl = process.env.SNAGBOARD_URL?.trim();
+  const passcode = process.env.TEAM_PASSCODE?.trim();
+  // Default driver r2: packages go to the production app. STORAGE_DRIVER=local publishes to a local dev app.
+  const storageEnv = parseStorageEnv(process.env, "r2");
+  const missing = [...(appUrl ? [] : ["SNAGBOARD_URL"]), ...(passcode ? [] : ["TEAM_PASSCODE"])];
+  if (!appUrl || !passcode || !storageEnv.ok) {
+    const problems = [...missing.map((name) => ({ name, message: "is missing" })), ...(storageEnv.ok ? [] : storageEnv.problems)];
+    log(`Not published to the inbox:\n${formatEnvProblems(problems)}\nImport it by choosing the file in the import wizard.`);
+    return;
+  }
+  log(`Publishing to the Snagboard inbox at ${appUrl}…`);
+  try {
+    const published = await publishToInbox({
+      zip: result.zip,
+      fileName,
+      manifest: result.manifest,
+      storage: createStorage(storageConfigFromEnv(storageEnv.env)),
+      appUrl,
+      passcode,
+    });
+    log(`Import it: ${published.importUrl}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new PublishError(`Not published: ${message}\nThe package is saved at ${outPath} — you can also choose that file in the import wizard.`);
   }
 }
 
@@ -187,7 +208,7 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  const known = [UsageError, FigmaError, FigmaUrlError, StaleScanError, PackageInvalidError, DetectError, ScanFileError].some((E) => err instanceof E);
+  const known = [UsageError, PublishError, FigmaError, FigmaUrlError, StaleScanError, PackageInvalidError, DetectError, ScanFileError].some((E) => err instanceof E);
   console.error(`\n✖ ${err instanceof Error ? (known ? err.message : (err.stack ?? err.message)) : String(err)}`);
   process.exit(1);
 });

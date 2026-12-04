@@ -13,7 +13,7 @@ import { decideSuggestionsOnScreen, addSuggestions, planSuggestions } from "@/se
 import { getProjectStats } from "@/server/stats";
 
 /** Real database (DATABASE_URL, the dev branch), throw-away project, hard-deleted afterwards. Skipped without it. */
-const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE && process.env.BLOB_READ_WRITE_TOKEN);
+const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE);
 
 describe.skipIf(!hasDb)("outputs: suggestions, Jira keys, exports (database)", () => {
   let project: Project;

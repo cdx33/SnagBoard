@@ -61,7 +61,7 @@ describe("sample package round-trip", () => {
 describe("inbox info", () => {
   it("matches the shared inbox schema", async () => {
     const { manifest } = await buildSample();
-    const info = buildInboxInfo(manifest, "sample-app-20261203-1200.snagpkg.zip", 44000, "https://x.public.blob.vercel-storage.com/inbox/pkg_sample0001/sample.snagpkg.zip");
+    const info = buildInboxInfo(manifest, "sample-app-20261203-1200.snagpkg.zip", 44000, "https://files.example.com/inbox/pkg_sample0001/sample.snagpkg.zip");
     expect(inboxInfoSchema.parse(info)).toEqual(info);
     expect(info).toMatchObject({ packageId: "pkg_sample0001", name: "Sample app — App Design", screens: 6, size: 44000 });
     expect(importUrl("https://snag.example.com/", "pkg_1")).toBe("https://snag.example.com/import?inbox=pkg_1");

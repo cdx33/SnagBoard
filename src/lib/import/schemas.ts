@@ -83,18 +83,18 @@ export interface PackageLookup {
   ready: { id: string; slug: string; name: string } | null;
 }
 
-// ---------- Blob paths ----------
+// ---------- Storage paths ----------
 
-export const BLOB_KINDS = ["screens", "thumbs", "annotations"] as const;
-export type BlobKind = (typeof BLOB_KINDS)[number];
+export const FILE_KINDS = ["screens", "thumbs", "annotations"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
 
-export const BLOB_CONTENT_TYPES: Record<BlobKind, string[]> = {
+export const FILE_CONTENT_TYPES: Record<FileKind, string[]> = {
   screens: ["image/webp", "image/png"],
   thumbs: ["image/webp"],
   annotations: ["application/json"],
 };
 
-export const BLOB_MAX_BYTES: Record<BlobKind, number> = {
+export const FILE_MAX_BYTES: Record<FileKind, number> = {
   screens: 50 * 1024 * 1024,
   thumbs: 2 * 1024 * 1024,
   annotations: 10 * 1024 * 1024,
@@ -105,23 +105,23 @@ const projectFilePattern = new RegExp(
   `^projects/(${UUID})/(screens/\\d+-\\d+\\.(?:webp|png)|thumbs/\\d+-\\d+\\.webp|annotations/\\d+-\\d+\\.json)$`,
 );
 
-export function projectBlobPrefix(projectId: string): string {
+export function projectFilePrefix(projectId: string): string {
   return `projects/${projectId}/`;
 }
 
 /** `projects/<id>/<kind>/<key>.<ext>` — same layout as inside the package. */
-export function projectBlobPath(projectId: string, packagePath: string): string {
-  return `${projectBlobPrefix(projectId)}${packagePath}`;
+export function projectFilePath(projectId: string, packagePath: string): string {
+  return `${projectFilePrefix(projectId)}${packagePath}`;
 }
 
 /** Parses an upload pathname; null when it is not a project file path we accept. */
-export function parseProjectBlobPath(pathname: string): { projectId: string; kind: BlobKind } | null {
+export function parseProjectFilePath(pathname: string): { projectId: string; kind: FileKind } | null {
   const m = projectFilePattern.exec(pathname);
   if (!m) return null;
-  return { projectId: m[1]!, kind: m[2]!.split("/")[0] as BlobKind };
+  return { projectId: m[1]!, kind: m[2]!.split("/")[0] as FileKind };
 }
 
-/** Client token request payload (`upload()` → `clientPayload`). */
+/** Upload-URL request payload (`clientPayload`) for import files. */
 export const uploadClientPayloadSchema = z.object({ projectId: z.uuid() });
 
 // ---------- Register screens ----------

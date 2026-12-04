@@ -19,7 +19,7 @@ import {
  * Runs against the real database (DATABASE_URL, the dev branch) with a throw-away project that is
  * hard-deleted afterwards. Skipped when no database is configured.
  */
-const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE && process.env.BLOB_READ_WRITE_TOKEN);
+const hasDb = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET && process.env.TEAM_PASSCODE);
 
 describe.skipIf(!hasDb)("issues service (database)", () => {
   let project: Project;

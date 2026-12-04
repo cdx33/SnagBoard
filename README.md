@@ -21,14 +21,37 @@ Figma link ──(packager, Claude Code)──► .snagpkg.zip ──(import wiz
    Commit to `main`.
 3. Clone it locally and open a terminal in the folder.
 
-## 2. Set up Vercel (once, ~10 minutes)
+## 2. Set up Vercel and Cloudflare R2 (once, ~15 minutes)
 1. vercel.com → **Add New → Project** → import the GitHub repo (framework: Next.js). The first deploy may fail
    until B01 has run — that's expected.
 2. Project → **Storage** → add **Neon** (Postgres) → connect to the project (all environments). This sets `DATABASE_URL`.
-3. Project → **Storage** → add **Blob** → connect. This sets `BLOB_READ_WRITE_TOKEN`.
+3. **Files go to Cloudflare R2** (dash.cloudflare.com → **R2 Object Storage**):
+   1. **Create bucket**, e.g. `snagboard-files` → that name is `R2_BUCKET`.
+   2. Bucket → **Settings → Public access**: turn on the **r2.dev subdomain** (or connect a custom domain). The URL it
+      shows, e.g. `https://pub-xxxx.r2.dev`, is `R2_PUBLIC_URL` (no trailing slash).
+   3. Bucket → **Settings → CORS policy → Add/Edit** and paste [`docs/r2-cors.json`](docs/r2-cors.json):
+      ```json
+      [
+        {
+          "AllowedOrigins": ["*"],
+          "AllowedMethods": ["GET", "HEAD", "PUT"],
+          "AllowedHeaders": ["content-type", "if-none-match"],
+          "ExposeHeaders": ["ETag"],
+          "MaxAgeSeconds": 3600
+        }
+      ]
+      ```
+      Browsers upload straight to R2 with short-lived signed URLs and read inbox zips/annotations from the public URL;
+      `*` keeps production, every preview URL and localhost working (the signature, not CORS, protects uploads).
+      With an admin token, `npm run storage:cors` applies and reads back the same rule.
+   4. R2 overview → **Manage API tokens → Create API token**: permission **Object Read & Write**, *Apply to specific
+      buckets only* → your bucket. Copy the **Access Key ID** (`R2_ACCESS_KEY_ID`) and **Secret Access Key**
+      (`R2_SECRET_ACCESS_KEY`). Your **Account ID** (R2 overview, right side) is `R2_ACCOUNT_ID`.
 4. Project → **Settings → Environment Variables**, add for all environments:
    - `TEAM_PASSCODE` — the team passcode (share privately).
    - `SESSION_SECRET` — 32+ random characters (e.g. `openssl rand -base64 32`).
+   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` — from step 3.
+     (`STORAGE_DRIVER` is not needed: production defaults to `r2`.)
    - optional `NEXT_PUBLIC_JIRA_BASE_URL` — e.g. `https://yourco.atlassian.net`.
 5. **Function region**: Settings → Functions → London (lhr1), next to the database.
 
@@ -38,11 +61,14 @@ Share the **production** URL (`<project>.vercel.app` or your domain). Preview UR
 Each build prompt is one focused chunk. Run them in order, **one prompt per new session**.
 
 **Once — set up the Claude Code cloud environment** for this repo (environment settings):
-- Environment variables: `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` (copy the values
-  from Vercel), `SNAGBOARD_URL` (your production URL), and `FIGMA_TOKEN` when you have it (needed from B02).
+- Environment variables: `DATABASE_URL`, `TEAM_PASSCODE`, `SESSION_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (copy the values from Vercel), `SNAGBOARD_URL` (your production URL),
+  and `FIGMA_TOKEN` when you have it (needed from B02). The packager publishes to the inbox through the production app
+  (`SNAGBOARD_URL` + `TEAM_PASSCODE`) and uploads the zip to R2; the dev server and tests use local files.
   Tip: in Neon, create a `dev` branch and use *its* connection string here, so builds and tests never touch real data.
-- Network access: allow at least the npm registry, your Neon host (`*.neon.tech`), `*.blob.vercel-storage.com`,
-  `vercel.com`, `api.figma.com` and Figma's image host (`*.figma.com` / `figma-alpha-api.s3.us-west-2.amazonaws.com`) —
+- Network access: allow at least the npm registry, your Neon host (`*.neon.tech`), the R2 API host
+  (`<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`), your `R2_PUBLIC_URL` host (e.g. `pub-xxxx.r2.dev`), your production app
+  host, `vercel.com`, `api.figma.com` and Figma's image host (`*.figma.com` / `figma-alpha-api.s3.us-west-2.amazonaws.com`) —
   or choose full access.
 
 **Every time:**
@@ -99,6 +125,8 @@ cp .env.example .env.local   # fill in values (use a Neon dev branch for DATABAS
 npm run db:migrate           # applies committed migrations in drizzle/ (safe to re-run)
 npm run dev                  # http://localhost:3000
 ```
+Files: in dev and tests `STORAGE_DRIVER` defaults to `local` — uploads go to `./.storage/` (git-ignored) through
+`/api/storage/*`, no R2 needed. Set `STORAGE_DRIVER=r2` and the `R2_*` vars to try the real bucket locally.
 Checks: `npm run lint` · `npm run typecheck` · `npm test` (Vitest) · `npm run test:e2e` (Playwright; starts its own
 dev server on port 3100 and needs `TEAM_PASSCODE` + a reachable database).
 
@@ -107,7 +135,7 @@ Vercel runs `npm run db:migrate && next build` (`vercel-build`), so merged migra
 If env vars are missing the app shows a "not set up yet" page listing them, and Vercel builds fail with the same list.
 
 **Claude Code on the web:** env vars come from the cloud environment, not `.env.local`. Outbound HTTPS goes through
-a proxy that Node's `fetch` ignores by default, so prefix local commands that talk to Neon/Blob with
+a proxy that Node's `fetch` ignores by default, so prefix local commands that talk to Neon/R2 with
 `NODE_USE_ENV_PROXY=1` (e.g. `NODE_USE_ENV_PROXY=1 npm run db:migrate`); Playwright sets it for its dev server.
 WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.
 
@@ -116,7 +144,7 @@ WebSockets don't pass that proxy, which is why the app uses Neon's HTTP driver.
 | Problem | What to do |
 |---|---|
 | **Figma 403** when making a package | The `FIGMA_TOKEN` can't read that file: open the file in Figma with the token's account (it needs at least view access), or create a new personal access token with *File content: read* and update the environment variable. A 404 means the link or node id is wrong. |
-| **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to Blob — check `BLOB_READ_WRITE_TOKEN` is set in Vercel (all environments) and that the Blob store isn't full. API bodies over their limit get `413` (see `docs/API.md`). |
+| **Upload fails / "too large"** | Build shots: PNG, JPG or WebP up to 15 MB. Vercel functions accept at most 4.5 MB per request, so files go straight from the browser to R2 with a signed URL — check the `R2_*` variables are set in Vercel (all environments), the API token has *Object Read & Write* on the bucket, and the bucket's CORS policy matches `docs/r2-cors.json` (a CORS error in the browser console means it's missing). API bodies over their limit get `413` (see `docs/API.md`). |
 | **Preview link asks for a Vercel login** | Preview deployments are protected by default. Test on the production URL, or turn off *Settings → Deployment Protection → Vercel Authentication* for previews. |
 | **Import stopped halfway** (tab closed, network) | The start page shows "Import incomplete — Resume". Choose the **same** package again; finished screens are skipped and it continues. Or delete the project and import again. |
 | **"This project is archived"** | Archived projects are read-only. A team member restores it from the start page (⋯ → Restore). |

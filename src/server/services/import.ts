@@ -4,7 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { newProjectSlug } from "@shared/slug";
 import {
   importPlanSchema,
-  projectBlobPrefix,
+  projectFilePrefix,
   type CreateProjectBody,
   type CreateProjectResult,
   type ImportPlan,
@@ -12,7 +12,7 @@ import {
   type PackageLookup,
   type RegisterScreen,
 } from "@/lib/import/schemas";
-import { blobStoreHost, isOwnBlobUrl } from "../blob";
+import { getStorage } from "../storage";
 import { getDb } from "../db";
 import { categories, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
@@ -109,7 +109,7 @@ async function getProjectRow(projectId: string) {
   return row;
 }
 
-/** For the blob token route: the project must exist and still be importing. */
+/** For the upload-URL route: the project must exist and still be importing. */
 export async function assertImporting(projectId: string): Promise<void> {
   const row = await getProjectRow(projectId);
   if (row.status !== "importing") throw new ApiError("conflict", "This project has finished importing.");
@@ -146,12 +146,12 @@ export async function registerScreens(projectId: string, items: RegisterScreen[]
   if (!plan.success) throw new ApiError("conflict", "This import has no screen list. Delete it and import again.");
 
   const planByKey = new Map(plan.data.screens.map((s) => [s.key, s]));
-  const prefix = projectBlobPrefix(projectId);
-  const host = blobStoreHost();
+  const prefix = projectFilePrefix(projectId);
+  const storage = getStorage();
   for (const s of items) {
     if (!planByKey.has(s.key)) throw new ApiError("unprocessable", `Screen ${s.key} is not part of this import.`);
     for (const url of [s.imageUrl, s.thumbUrl, s.annotationsUrl]) {
-      if (!isOwnBlobUrl(url, prefix, host)) throw new ApiError("unprocessable", `Screen ${s.key}: file URL is not in this project's storage.`);
+      if (!storage.keyFromUrl(url)?.startsWith(prefix)) throw new ApiError("unprocessable", `Screen ${s.key}: file URL is not in this project's storage.`);
     }
   }
 

@@ -1,14 +1,14 @@
-import { upload } from "@vercel/blob/client";
 import { LIMITS } from "@shared/constants";
 import type { Manifest, ManifestScreen } from "@shared/package-schema";
 import { postJson } from "@/lib/api-client";
 import { splitIntoBatches } from "@/lib/import/batches";
 import { withRetry } from "@/lib/retry";
-import { projectBlobPath, type ImportPlan, type RegisterScreen } from "@/lib/import/schemas";
+import { uploadToStorage } from "@/lib/storage-upload";
+import { projectFilePath, type ImportPlan, type RegisterScreen } from "@/lib/import/schemas";
 
 /**
  * Browser upload loop (SPEC §10 step 6): per screen upload image, thumb and annotations straight to
- * Blob (4 screens at a time, 3 retries with backoff), register finished screens in batches, then finish.
+ * storage with signed URLs (4 screens at a time, 3 retries with backoff), register finished screens in batches, then finish.
  * Idempotent: screens already registered are skipped; paths are fixed and overwritable.
  */
 
@@ -29,7 +29,6 @@ export interface RunImportOptions {
 }
 
 const REGISTER_EVERY = 10;
-const MULTIPART_FROM_BYTES = 8 * 1024 * 1024;
 
 function contentTypeFor(path: string): string {
   if (path.endsWith(".png")) return "image/png";
@@ -40,19 +39,17 @@ function contentTypeFor(path: string): string {
 async function uploadFile(projectId: string, packagePath: string, opts: RunImportOptions): Promise<string> {
   const bytes = await opts.read(packagePath);
   const contentType = contentTypeFor(packagePath);
-  const result = await withRetry(
+  return withRetry(
     () =>
-      upload(projectBlobPath(projectId, packagePath), new Blob([bytes], { type: contentType }), {
-        access: "public",
-        handleUploadUrl: "/api/blob/upload",
-        clientPayload: JSON.stringify({ projectId }),
+      uploadToStorage({
+        pathname: projectFilePath(projectId, packagePath),
+        body: new Blob([bytes], { type: contentType }),
         contentType,
-        multipart: bytes.byteLength >= MULTIPART_FROM_BYTES,
-        abortSignal: opts.signal,
+        clientPayload: { projectId },
+        signal: opts.signal,
       }),
     opts.signal,
   );
-  return result.url;
 }
 
 async function uploadScreen(s: ManifestScreen, opts: RunImportOptions): Promise<RegisterScreen> {

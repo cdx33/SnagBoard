@@ -14,8 +14,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B06-map-dashboard.md` | Map modal, dashboard, rounds, re-check | B05 | Sonnet 5.5 | high | off |
 | [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
+| [~] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
 
-**The build is complete (B01–B08).** From here on, use the usage prompts below.
+**The build is complete (B01–B08).** B0R (R2 storage) is code-complete; its live R2 check is blocked (see Decisions). From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -234,6 +235,30 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   polls answer 304 with 0 B (~215 ms, was a 69 KB screens list each time); step first load ~1.0–1.5 s, next screen 49 ms, map open with
   87 cards 114 ms, typing in map search 78 ms, dashboard ~1.2 s. The first import of that package stopped on 3 uploads (network) and
   finished on Resume as designed.
+- 2026-12-04 · B0R · **Files moved from Vercel Blob to Cloudflare R2** (user request; SPEC §3 updated). Adapter `src/server/storage`
+  (`types.ts` interface, `r2.ts`, `local.ts`, pure `create.ts` shared with the packager, `server-only` `index.ts` → `getStorage()`).
+  `STORAGE_DRIVER` defaults to `local` unless `NODE_ENV=production`; `local` is refused when `VERCEL` is set. Keys and layout are
+  unchanged (`projects/<id>/{screens,thumbs,annotations,build}/…`, `inbox/<packageId>/<file>`); DB rows keep absolute public URLs and
+  `keyFromUrl` replaces the Blob host check. Server-side reads (exports) still `fetch` the public URL.
+- 2026-12-04 · B0R · **Uploads = presigned PUT** from `POST /api/uploads` (replaces `/api/blob/upload`, same auth branches). The SDK
+  client uses path-style URLs (one host to allow) and `requestChecksumCalculation: WHEN_REQUIRED` (otherwise it adds CRC32 query
+  params a browser PUT can't satisfy). `content-type` + `content-length` are signed headers, so R2 enforces type and exact size;
+  build shots also sign `If-None-Match: *` (was `allowOverwrite: false`). Uploads ≥ 8 MB no longer use multipart (one PUT handles
+  up to 5 GB; limits stay 50 MB / 15 MB). New error code `precondition_failed` (412) for the local driver's no-overwrite case.
+- 2026-12-04 · B0R · **Local driver**: files in `./.storage` (git-ignored), `GET/PUT /api/storage/[...key]` (404 unless local). PUTs carry
+  an HMAC (SESSION_SECRET) over key, type, size, overwrite flag and a 10-min expiry, mirroring R2. Public base `STORAGE_LOCAL_URL`
+  (default `http://localhost:3000/api/storage`; Playwright sets its port). e2e no longer proxies Chromium (no external uploads).
+- 2026-12-04 · B0R · **Inbox in the DB**: table `inbox_packages` (migration `0003`, applied to the dev branch). The packager (user decision:
+  the session DB is the dev branch, so it must go through the production app) checks `GET <SNAGBOARD_URL>/api/inbox` with the passcode,
+  uploads the zip via the adapter (default driver `r2`), then `POST /api/inbox` (new, team/passcode), which checks the URL is this store's
+  `inbox/<id>/<file>` and the stored size matches; on failure the zip is removed. Unreachable app / 401 / 429 → exit 1 with a clear message.
+  Delete = row + prefix. `info.json` is gone. Packages published to Blob before this are not listed (no real data yet — user).
+- 2026-12-04 · B0R · Health JSON is `{ok, db, storage}` (was `blob`); R2 check = 1-key ListObjects (works with an object-scoped token).
+  CORS rule lives in `docs/r2-cors.json` (`*`, GET/HEAD/PUT, `content-type`/`if-none-match`); `npm run storage:cors` applies it with
+  an admin token (the session token can't — paste it in the dashboard). Historical prompts B01–B03 still mention Blob (left as written).
+- 2026-12-04 · B0R · **Blocked: live R2 check.** From this session every R2 call (Put/Get/Head/Delete/List on `R2_BUCKET`) returns
+  `AccessDenied` (credentials are recognised — no signature or unknown-key error), so the R2 driver was verified offline only (presigned
+  URL shape) and all tests ran on the local driver. Fix the token (Object Read & Write, applied to this bucket) and re-run the smoke check.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -261,3 +286,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
   race-free unlock rate limit, ETag/304 polling + revision-gated dashboard refresh, deleted screens hidden from stats/exports/Jira keys,
   keyboard/focus fixes (thread focus, discard prompt, radio-group filters), empty/error copy, polish; README "Use it" + Troubleshooting;
   15 new unit (243 total, incl. 21 against the DB) + 9 new e2e (47 total, incl. the full journey) green. **Build complete.**
+- 2026-12-04 · B0R · PR (see hand-off) · Storage moved to Cloudflare R2 behind `src/server/storage` (r2 + local drivers), presigned
+  browser PUTs via `POST /api/uploads`, inbox in the DB (`inbox_packages`, `POST /api/inbox`), packager publishes through the app with
+  the passcode, `@vercel/blob` + `BLOB_READ_WRITE_TOKEN` removed; 21 new unit (264 total) + 47 e2e green on the local driver.
+  Live R2 check blocked: the session's R2 token gets AccessDenied on the bucket.

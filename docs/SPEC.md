@@ -50,14 +50,14 @@ Rules:
 - Next.js (latest stable, App Router, TypeScript strict), React Server Components for first render.
 - Tailwind CSS + shadcn/ui (Radix) components. Font: Inter. Icons: lucide-react.
 - Database: **Neon Postgres** via Vercel Marketplace (`DATABASE_URL`), **Drizzle ORM** + drizzle-kit migrations, `@neondatabase/serverless` driver.
-- Files: **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`). Large files are uploaded **from the browser directly to Blob** with `@vercel/blob/client` `upload()` + a `handleUpload` route (Vercel functions accept at most 4.5 MB request bodies). Do not rely on `onUploadCompleted` (it does not fire on localhost); the client posts metadata after each upload.
+- Files: **Cloudflare R2** (S3 API, `@aws-sdk/client-s3`) behind a small storage adapter (`src/server/storage`, drivers `r2` and `local`, chosen by `STORAGE_DRIVER`; default `local` in dev/test, `r2` in production). Every file is publicly readable at `R2_PUBLIC_URL/<key>`. Large files are uploaded **from the browser directly to storage** with short-lived **presigned PUT URLs** from `POST /api/uploads` (Vercel functions accept at most 4.5 MB request bodies); the signature binds path, content type and exact size. The client posts metadata to our API after each upload. The `local` driver keeps files under `./.storage`, served and signed by `/api/storage/*` (dev and tests only; unit tests and e2e always use it).
 - Validation: **zod**. The package schema lives in `shared/package-schema.ts` and is used by both the app and the packager.
 - Data fetching on the client: SWR. Live-ish sync = polling every 10 s while the tab is visible + revalidate on focus. No websockets.
 - `sharp` for server-side image work (crops, compare images) and in the packager.
 - Tests: Vitest (unit), Playwright (e2e against `npm run dev` with a generated sample package).
 
 Env vars (document all in `.env.example`):
-`DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`), and for the packager only: `FIGMA_TOKEN`, `SNAGBOARD_URL` (e.g. `https://snagboard-six.vercel.app`).
+`DATABASE_URL`, `TEAM_PASSCODE`, `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_NAME` (default "Snagboard"), `NEXT_PUBLIC_JIRA_BASE_URL` (optional, e.g. `https://yourco.atlassian.net`); storage: `STORAGE_DRIVER` (`r2` | `local`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (all required for `r2`), optional `STORAGE_LOCAL_URL` / `STORAGE_LOCAL_DIR` (local driver); and for the packager only: `FIGMA_TOKEN`, `SNAGBOARD_URL` (e.g. `https://snagboard-six.vercel.app`; it also uses `TEAM_PASSCODE` and the R2 vars to publish).
 Validate env at startup with zod and show a clear error page listing what is missing.
 
 ## 4. Data model (Postgres)
@@ -72,10 +72,11 @@ All ids are text. Timestamps `timestamptz` default now. Every mutable row has `u
 - **replies**: `id`, `issueId`, `authorName`, `body`, `createdAt`, `deletedAt`.
 - **events** (audit + undo + dashboard): `id`, `projectId`, `issueId` (nullable), `screenId` (nullable), `type` (`issue_created` | `issue_edited` | `issue_moved` | `status_changed` | `issue_deleted` | `issue_restored` | `reply_added` | `screen_reviewed` | `screen_unreviewed` | `build_shot_added` | `round_started` | `first_pass_completed` | `suggestions_imported` | `jira_keys_set`), `by`, `data` (jsonb, e.g. `{from, to}`), `createdAt`.
 - **auth_attempts**: `ip`, `createdAt`, `ok` (bool).
+- **inbox_packages** (packages waiting to import, SPEC §10): `packageId` (pk), `name`, `fileName`, `createdAt` (package build time), `screens`, `size`, `figmaUrl`, `url` (public zip URL), `publishedAt`.
 
 Indexes: `screens(projectId, position)`, `issues(projectId, status)`, `issues(screenId)`, unique `issues(projectId, number)` — get the next number inside a transaction (`select max(number)+1 … for update` on the project row).
 
-Annotations are **not** stored in the DB: they are JSON files in Blob (`annotationsUrl`), fetched on demand and cached.
+Annotations are **not** stored in the DB: they are JSON files in storage (`annotationsUrl`), fetched on demand and cached.
 
 ## 5. Statuses, rounds and numbers (exact rules)
 
@@ -186,15 +187,16 @@ All exports default to `status=open` and accept filters `status, severity, categ
 
 ## 10. Import (wizard, team only)
 
-1. **Choose package**: either pick one from **Packages waiting to import** (the *inbox*: zips the packager published
-   to Blob under `inbox/<packageId>/`, listed newest first with name, date, size, screen count; `/import?inbox=<packageId>`
-   preselects one) or drop/choose a `.snagpkg.zip` file. Inbox zips are downloaded by the browser from their Blob URL.
-   After a successful import the inbox zip is deleted; the list also has a Delete button per package. Parsed in the browser (JSZip). Validate `manifest.json` with the shared zod schema; check every referenced file exists and image sizes match the manifest. Errors are shown as a readable list; nothing is uploaded until the package is valid.
+1. **Choose package**: either pick one from **Packages waiting to import** (the *inbox*: zips the packager uploaded
+   to storage under `inbox/<packageId>/` and registered in `inbox_packages` via `POST /api/inbox`; the list comes from the
+   database, never from listing the bucket), listed newest first with name, date, size, screen count; `/import?inbox=<packageId>`
+   preselects one) or drop/choose a `.snagpkg.zip` file. Inbox zips are downloaded by the browser from their public storage URL.
+   After a successful import the inbox entry and its zip are deleted; the list also has a Delete button per package. Parsed in the browser (JSZip). Validate `manifest.json` with the shared zod schema; check every referenced file exists and image sizes match the manifest. Errors are shown as a readable list; nothing is uploaded until the package is valid.
 2. **Summary**: project name (prefilled `<figmaFileName> — <rootNodeName>`), Figma link, counts per category, package warnings.
 3. **Phone vs full length — step 1 of 2** (only if `variantGroups` is not empty): "We found N screens that exist twice: as a phone view and as a full-length view." Choice: **Full length only (recommended — no double work)** · **Phone view only** · **Both**.
 4. **Phone vs full length — step 2 of 2**: grid of the pairs (both thumbnails side by side, similarity %, names). Each pair has a segmented control `Full | Phone | Both | Not the same screen` preset from step 1. "Not the same screen" keeps both as separate normal screens. Also lists **identical duplicates** (`duplicateGroups`) with "keep first" preselected.
 5. **Screens**: categories as collapsible lists with checkboxes per screen (all on), category rename, category reorder (up/down). Counter "Importing 84 screens".
-6. **Import**: creates the project (`status=importing`), uploads images/thumbs/annotations to Blob (`projects/<projectId>/…`, concurrency 4, 3 retries with backoff), then registers screens in batches (≤ 2.5 MB per request). Progress bar with counts. Import is **idempotent and resumable**: screens are unique by `(projectId, key)`; if the tab closes, the project list shows "Import incomplete — Resume" which asks for the same package again (checked by `packageId`) and continues. On success → `status=ready` → open the first step.
+6. **Import**: creates the project (`status=importing`), uploads images/thumbs/annotations to storage (`projects/<projectId>/…`, concurrency 4, 3 retries with backoff), then registers screens in batches (≤ 2.5 MB per request). Progress bar with counts. Import is **idempotent and resumable**: screens are unique by `(projectId, key)`; if the tab closes, the project list shows "Import incomplete — Resume" which asks for the same package again (checked by `packageId`) and continues. On success → `status=ready` → open the first step.
 
 ## 11. UI style
 

@@ -15,7 +15,7 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
   return NextResponse.json({ buildShots: await listBuildShots(project, screenKeyParam(key)) });
 });
 
-/** Records a build shot the browser uploaded to Blob (link holders allowed). */
+/** Records a build shot the browser uploaded to storage (link holders allowed). */
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   assertSameOrigin(req);
   const { slug, key } = await params;

@@ -244,3 +244,24 @@ export type BuildShot = typeof buildShots.$inferSelect;
 export type Issue = typeof issues.$inferSelect;
 export type Reply = typeof replies.$inferSelect;
 export type Event = typeof events.$inferSelect;
+
+/**
+ * Packages waiting to import (SPEC §10 "inbox"). The packager uploads the zip to storage
+ * (`inbox/<packageId>/<fileName>`) and registers it here through `POST /api/inbox`.
+ */
+export const inboxPackages = pgTable(
+  "inbox_packages",
+  {
+    packageId: text().primaryKey(),
+    name: text().notNull(),
+    fileName: text().notNull(),
+    /** When the package was built (manifest `createdAt`); the list is newest first. */
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    screens: integer().notNull(),
+    size: integer().notNull(),
+    figmaUrl: text().notNull(),
+    url: text().notNull(),
+    publishedAt: createdAt(),
+  },
+  (t) => [index("inbox_packages_created_idx").on(t.createdAt)],
+);
