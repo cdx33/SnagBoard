@@ -300,3 +300,4 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 - 2026-12-04 · B0R · PR #9 + docs PR · Production (merge `8d3df8a`): `/api/health` → `{"ok":true,"db":true,"storage":true}`; real round trip
   via production: presigned PUT 200 → public GET 200 (bytes match) → `POST /api/inbox` 201 (production HEAD) → `DELETE /api/inbox/:id` 200
   (production delete) → object gone, inbox empty. **B0R done.**
+- 2026-12-04 · UX · **Import step 1 shows the pairs** (grid + preview modal, live Kept/Left out, counts, identical copies row); step 2 uses the same Kept/Left out styling. SPEC §10 step 3 wording otherwise unchanged.

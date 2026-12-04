@@ -3,7 +3,7 @@
 import type { Manifest } from "@shared/package-schema";
 import { Segmented, type SegmentedOption } from "@/components/app/segmented";
 import type { DuplicateChoice, ImportChoices, PairChoice } from "@/lib/import/plan";
-import { ScreenThumb } from "./screen-thumb";
+import { categoryName, FateTile, PairSides } from "./pair-parts";
 
 const PAIR_OPTIONS: SegmentedOption<PairChoice>[] = [
   { value: "full", label: "Full" },
@@ -39,26 +39,14 @@ export function StepPairs({
           </h2>
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {manifest.variantGroups.map((g) => {
-              const phone = byKey.get(g.phoneKey)!;
               const full = byKey.get(g.fullKey)!;
               return (
                 <li key={g.key} className="flex flex-col gap-3 rounded-xl border bg-white p-4" aria-label={`Pair ${full.displayName}`}>
-                  <div className="flex gap-4">
-                    {[
-                      { s: phone, kind: "Phone" },
-                      { s: full, kind: "Full" },
-                    ].map(({ s, kind }) => (
-                      <figure key={s.key} className="flex min-w-0 flex-col gap-1">
-                        <ScreenThumb src={thumbs[s.key]} alt={s.displayName} width={96} />
-                        <figcaption className="text-xs">
-                          <span className="text-muted-foreground">{kind}</span>
-                          <span className="block truncate" title={s.displayName}>
-                            {s.displayName}
-                          </span>
-                        </figcaption>
-                      </figure>
-                    ))}
-                    <p className="text-muted-foreground ml-auto text-xs">{Math.round(g.similarity * 100)}% similar</p>
+                  <div className="flex items-start gap-4">
+                    <PairSides manifest={manifest} thumbs={thumbs} group={g} choice={choices.pairs[g.key] ?? "full"} width={96} />
+                    <p className="text-muted-foreground ml-auto text-xs">
+                      {categoryName(manifest, full)} · {Math.round(g.similarity * 100)}% similar
+                    </p>
                   </div>
                   <Segmented
                     label={`Keep for ${full.displayName}`}
@@ -83,17 +71,18 @@ export function StepPairs({
             {manifest.duplicateGroups.map((g) => (
               <li key={g.key} className="flex flex-col gap-3 rounded-xl border bg-white p-4" aria-label={`Duplicates ${byKey.get(g.screenKeys[0]!)?.displayName ?? g.key}`}>
                 <div className="flex flex-wrap gap-4">
-                  {g.screenKeys.map((k) => {
-                    const s = byKey.get(k)!;
-                    return (
-                      <figure key={k} className="flex w-24 flex-col gap-1">
-                        <ScreenThumb src={thumbs[k]} alt={s.displayName} width={96} />
-                        <figcaption className="truncate text-xs" title={s.displayName}>
-                          {s.displayName}
-                        </figcaption>
-                      </figure>
-                    );
-                  })}
+                  {g.screenKeys
+                    .map((k) => byKey.get(k)!)
+                    .sort((x, y) => x.order - y.order)
+                    .map((sc, i) => (
+                      <FateTile
+                        key={sc.key}
+                        screen={sc}
+                        src={thumbs[sc.key]}
+                        fate={i === 0 || (choices.duplicates[g.key] ?? "keepFirst") === "keepAll" ? "kept" : "left-out"}
+                        width={96}
+                      />
+                    ))}
                 </div>
                 <Segmented
                   label="Duplicates to keep"
