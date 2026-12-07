@@ -77,6 +77,11 @@ export async function walkWizard(page: Page, name: string, platforms: readonly P
   await expect(page.getByRole("heading", { name: "Choose screens" })).toBeVisible();
   // 6 screens − phone PDP − second CART duplicate.
   await expect(page.getByText("Importing 4 screens")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+
+  // B11: what the catalogue finds on the chosen screens (skippable).
+  await expect(page.getByRole("heading", { name: "Features on these screens" })).toBeVisible();
+  await expect(page.getByTestId("features-detected")).toBeVisible({ timeout: 20_000 });
 }
 
 /** Screen keys of the sample after "Full length only" + "Keep first", in project order. */

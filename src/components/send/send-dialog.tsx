@@ -11,7 +11,7 @@ import { getJson, postJson } from "@/lib/api-client";
 import { copyText } from "@/lib/clipboard";
 import { plural } from "@/lib/format";
 import { chunks, sendApiPath, sendDownloadPath, sendLinkPath, type SendScope } from "@/lib/send/scope";
-import type { SendTemplateId, SendTemplateInfo } from "@/lib/send/types";
+import { isFeatureData, type SendTemplateId, type SendTemplateInfo } from "@/lib/send/types";
 
 interface Prepared {
   key: string;
@@ -60,6 +60,7 @@ export function SendDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState<SendTemplateId | null>(initialTemplate ?? null);
   const [onlyNewChoice, setOnlyNewChoice] = useState<Record<string, boolean>>({});
+  const [groupByFeature, setGroupByFeature] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
 
@@ -80,7 +81,9 @@ export function SendDialog({
 
   const template = templates?.find((t) => t.id === templateId) ?? null;
   const onlyNew = template ? template.track && (onlyNewChoice[template.id] ?? template.onlyNew) : false;
-  const path = template ? sendApiPath(slug, scope, template.id, onlyNew) : null;
+  const featureData = template ? isFeatureData(template) : false;
+  const grouped = Boolean(template?.groupByFeature && groupByFeature);
+  const path = template ? sendApiPath(slug, scope, template.id, onlyNew, grouped) : null;
   const ready = prepared !== null && prepared.key === path ? prepared : null;
   const prepError = failed !== null && failed.key === path ? failed.message : null;
 
@@ -99,7 +102,7 @@ export function SendDialog({
   const record = async (how: string) => {
     if (!template || !ready) return;
     const n = ready.numbers.length;
-    const what = `${plural(n, "issue")} for ${template.title}`;
+    const what = featureData ? `the ${template.title.toLowerCase()}` : `${plural(n, "issue")} for ${template.title}`;
     if (!template.track || readOnly || n === 0) {
       toast.success(`${how} ${what}`);
       return;
@@ -138,7 +141,7 @@ export function SendDialog({
 
   const count = ready?.numbers.length ?? null;
   const preview = useMemo(() => (ready ? ready.text.split("\n").slice(0, 40).join("\n") : ""), [ready]);
-  const empty = count === 0;
+  const empty = count === 0 && !featureData;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -146,8 +149,14 @@ export function SendDialog({
         <DialogHeader>
           <DialogTitle>Send to…</DialogTitle>
           <DialogDescription data-testid="send-scope">
-            {scopeLine(scope)}
-            {count !== null ? ` · ${plural(count, "issue")} to send` : ""}. Suggestions are never sent.
+            {featureData ? (
+              "Covers all features of the project (the issue scope doesn't apply)."
+            ) : (
+              <>
+                {scopeLine(scope)}
+                {count !== null ? ` · ${plural(count, "issue")} to send` : ""}. Suggestions are never sent.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -184,6 +193,13 @@ export function SendDialog({
           </label>
         ) : null}
 
+        {template?.groupByFeature ? (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={groupByFeature} onCheckedChange={(v) => setGroupByFeature(v === true)} aria-label="Group by feature" />
+            Group by feature
+          </label>
+        ) : null}
+
         {template ? (
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground text-xs" aria-live="polite">
@@ -202,7 +218,7 @@ export function SendDialog({
             <Button variant="outline" size="sm" disabled={!ready || empty} onClick={onDownloadMd}>
               <DownloadIcon /> .md
             </Button>
-            {(["csv", "json"] as const).map((f) => (
+            {(featureData ? [] : (["csv", "json"] as const)).map((f) => (
               <Button key={f} variant="outline" size="sm" disabled={!ready || empty} asChild={Boolean(ready && !empty && template)}>
                 {ready && !empty && template ? (
                   <a href={sendDownloadPath(slug, scope, f, onlyNew, ready.numbers)} download onClick={() => void record("Downloaded")}>

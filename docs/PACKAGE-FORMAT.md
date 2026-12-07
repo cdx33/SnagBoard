@@ -1,6 +1,6 @@
 # Formats: package, snag report, suggestions
 
-Three file formats connect Snagboard to the outside world. They are contracts: change them only
+Four file formats connect Snagboard to the outside world (package, exports, suggestions, feature catalogue). They are contracts: change them only
 by bumping the version and keeping the app able to read the previous version.
 The zod schemas live in `shared/` and are the code version of this document.
 
@@ -109,6 +109,10 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
     }
   ],
   "layers": [ { "nodeId": "101:536", "name": "image-VGallery", "box": { "x": 0, "y": 65, "w": 430, "h": 500 } } ],
+  "components": [                                           // optional (packages made before B11 have none)
+    { "nodeId": "I101:540;12:3", "name": "GWP cell", "componentName": "SuperListCell-GWP",
+      "variant": "Type=Reached", "box": { "x": 16, "y": 820, "w": 398, "h": 96 } }
+  ],
   "colors": [ { "hex": "#C5587A", "name": "Raspberry", "uses": 12, "kinds": ["text", "fill", "stroke"] } ],
   "fonts":  [ { "family": "Gotham", "style": "Medium", "weight": 500, "size": 14, "lineHeightPx": 14,
                 "letterSpacingPx": 1, "name": "Font Group/Fonts/Bold", "uses": 9 } ]
@@ -116,6 +120,13 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 ```
 
 - `layers` = visible named frames/instances/components up to depth 4 (for element-name suggestions); skip auto names matching `/^(Frame|Group|Rectangle|Vector|Ellipse|Line) ?\d*$/i`.
+- `components` (optional, additive — the package stays version 1 and older apps ignore the key) = visible **INSTANCE** nodes
+  from depth 1 to 6 (the screen frame is depth 0), with the same visibility, ignored-subtree (status bar, home indicator,
+  keyboard) and inside-the-frame rules as `layers`, not filtered by auto names. `name` = the instance's layer name;
+  `componentName` = the main component's **component set** name when the component is a variant, else the component's own
+  name (from the `components` / `componentSets` maps of Figma's nodes response; `null` when Figma doesn't return it);
+  `variant` = the variant's own name (e.g. `Type=Reached`) or `null`. No feature matching happens in the packager — the app
+  matches these names against its feature catalogue (SPEC §8.3).
 - Colours include solid fills and strokes of visible nodes (hex uppercase `#RRGGBB`; opacity separate). Gradients/images are not listed.
 
 ### Image rules
@@ -125,7 +136,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@3`)
+## 2. Snag report — `export.md` (format `snag-report@4`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -136,7 +147,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@3 -->
+<!-- snag-report@4 -->
 
 ## <Category name>
 
@@ -148,6 +159,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Assignee:** Ben            (only when set)
 - **Element:** Price
 - **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
+- **Feature:** GWP (feature) · label feature-gwp            (only when set: name, kind and its Jira label `feature-<key>`)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (the issue's stored Expected; else a text layer under the pin)
 - **Description:**
@@ -159,6 +171,8 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 
 Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element> — <first line of body, max 80 chars>`.
 
+Changes from `@3`: new **Feature** line (SPEC §6.2); a `feature` filter shows in the header's Filter.
+
 Changes from `@2`: new **Type** line; **Expected** comes from the issue's stored `expectedSpecs` (the element it was
 created over, SPEC §6.2) — a layer reads `image-VGallery · 430×500` — and falls back to the text layer under the
 pin/box centre as before; letter spacing (`· ls 1`) is included when it isn't 0.
@@ -168,7 +182,7 @@ is on, with its own status and last confirmed round); new **Assignee** line; lin
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@2` (Send to… → fix-in-cursor)
+### 2.1 Developer tasks — `snag-tasks@3` (Send to… → fix-in-cursor)
 
 Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
 
@@ -179,13 +193,14 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 - Platforms: iOS, Android
 - Tasks: 12
 
-<!-- snag-tasks@2 -->
+<!-- snag-tasks@3 -->
 
 ## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Platform:** iOS (open), Android (resolved)
 - **Element:** Price
 - **Type:** Colour            (only when set)
+- **Feature:** GWP (feature) · label feature-gwp            (only when set; `@3` adds this line)
 - **Where:** design pin at 41% / 12%
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
 - **Problem:**
@@ -199,13 +214,43 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 
 ### 2.2 Jira CSV and JSON export
 
-- `export.csv` columns: `Summary, Description, Priority, Component, Labels, Labels, Labels, Snag ID, Platform, Screen,
-  Figma link, Snag link, Image link`. `Component` is the issue type label (`Colour`, `Font`…; empty when none). The
-  three `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it).
-- `export.json` is `snag-export@3` (schema in `shared/export-schema.ts`). `@3` adds issues' `type` (`colour`, `font`,
+- `export.csv` columns: `Summary, Description, Priority, Component, Labels, Labels, Labels, Labels, Snag ID, Platform,
+  Feature, Screen, Figma link, Snag link, Image link`. `Component` is the issue type label (`Colour`, `Font`…; empty when
+  none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
+  without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
+- `export.json` is `snag-export@4` (schema in `shared/export-schema.ts`). `@4` adds issues' `feature` (`{key, name, kind}`
+  or `null`) and a top-level `features[]`: `{key, name, kind, vendor, platforms: {ios?, android?: {status, statesChecked,
+  statesTotal, checked[]}}, statesToCheck[], screens[] (keys), openIssues[] (numbers), assignee, notes}` (one per project feature, enabled platforms only). `@3` adds issues' `type` (`colour`, `font`,
   `spacing`, `missing`, `copy`, `layout`, `behaviour` or `null`) and `expectedSpecs` (the stored element, see SPEC §4,
   or `null`). `@2` added project `platforms`, screens' `buildShots`/`reviewed` per platform, issues' `platforms[]`,
   `assignee`, `lastSentAt`, `lastSentTo`, and `counts.byPlatform`.
+
+### 2.3 Feature checklist — `features.md` (format `snag-features@1`)
+
+Data for the **feature-checklist** Send template and `GET /api/p/<slug>/features.md`. Status per feature and platform:
+
+````markdown
+# Feature checklist — <project name>
+- Project: <app url>/p/<slug>
+- Exported: 2026-12-03 14:20 UTC · Round 2
+- Platforms: iOS, Android
+- Coverage: iOS 31 / 38 checked · Android 12 / 38 checked
+
+<!-- snag-features@1 -->
+
+## Integrations
+
+### Recharge (Recharge)
+- **Status:** iOS Works · Android Has issues
+- **States:** iOS 4 / 4 · Android 2 / 4 (not checked: Skip, Cancel)
+- **Screens:** 3 — ACCOUNT - RECHARGE, PDP - SUBSCRIPTION, …            (first 5 names; "not detected on a screen" when 0)
+- **Open issues:** SNAG-12, SNAG-15            (open on any platform; "none" when 0)
+- **Assignee:** Ben            (only when set)
+- **Notes:** Test with a paused subscription too.            (only when set; first line)
+````
+
+Kinds in the order Features, Modules, Flows, Integrations (only those present), features by name. `(Vendor)` after the
+name only when a vendor is set. Coverage: checked = any status but Not checked.
 
 ---
 
@@ -238,3 +283,44 @@ Optional `type`: one of `colour`, `font`, `spacing`, `missing`, `copy`, `layout`
 Optional `platform`: `"ios"`, `"android"` or `"both"`. Default: the project's only platform; on a two-platform project
 `both` for design targets. A **build** target on a two-platform project must name `ios` or `android` (that platform
 needs a current build shot).
+
+---
+
+## 4. Feature catalogue — `snag-catalogue@1` (Export catalogue, seed file) and Excel/CSV import
+
+The team-wide catalogue (SPEC §8.2). `shared/feature-catalogue.seed.json` (the first-run seed) and the **Export catalogue**
+download use this shape; `id`, timestamps and version are not part of it:
+
+```json
+{
+  "format": "snag-catalogue@1",
+  "features": [
+    { "key": "gwp", "name": "GWP", "kind": "feature", "vendor": null,
+      "matchRules": ["gwp"],
+      "statesToCheck": ["Not reached", "Reached", "Options", "Redeemed", "Out of stock"],
+      "notes": null, "active": true }
+  ]
+}
+```
+
+- `kind`: `feature` | `module` | `flow` | `integration`. `matchRules`: keywords or `/regex/` (SPEC §8.3). `key`: kebab of
+  the name, unique; kept when the name changes.
+
+### Excel / CSV import columns
+
+One row per feature, headers in the first row, any sheet (picked in the dialog). The dialog guesses the mapping from the
+headers (case and spacing ignored; aliases in brackets) and lets you change it:
+
+| Column | Required | Aliases | Value |
+|---|---|---|---|
+| **Name** | yes | feature, feature name, integration | Merge key (case-insensitive). Rows without a name are skipped. |
+| **Kind** | no | type, category | `feature`, `module`, `flow`, `integration` (also `integrations`, `modules`, `flows`, `features`; case ignored). Empty = `feature` for new rows. Anything else → the row is skipped with a reason. |
+| **Vendor** | no | provider, partner, app | Free text. |
+| **Match keywords** | no | keywords, match, rules, figma names, components | Several values separated by `;` or line breaks. Each is a keyword or `/regex/`. Empty for a new row = the name itself. |
+| **States to check** | no | states, checklist, states to test | Several values separated by `;` or line breaks. |
+| **Notes** | no | note, comments, description | Free text. |
+| **Active** | no | enabled | `yes`/`no`, `true`/`false`, `1`/`0`; empty = unchanged (new rows active). |
+
+Merge by name: a new name creates a feature; an existing one gets non-empty text cells replaced and list cells (keywords,
+states) **added** to its lists (duplicates ignored, case-insensitive). Nothing is deleted. CSV: UTF-8 (BOM allowed),
+comma or semicolon delimiter (detected from the header line), RFC 4180 quoting.

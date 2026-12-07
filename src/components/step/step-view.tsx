@@ -43,6 +43,12 @@ import { InspectLayer } from "./inspect-layer";
 import { InspectorCard } from "./inspector-card";
 import { PickerLayer } from "./picker-layer";
 import { SpecsLayer } from "./specs-layer";
+import { FeatureChips } from "@/components/features/feature-chips";
+import { FeatureLayer, type ScreenFeatureBox } from "@/components/features/feature-layer";
+import { useProjectFeatures } from "@/components/features/use-project-features";
+import type { FeatureChoice } from "@/components/issues/feature-select";
+import { useDisplayName } from "@/hooks/use-display-name";
+import type { PlacedFeature } from "@shared/feature-match";
 import { SpecsList, type InspectedSpecs } from "./specs-list";
 import { useInspector } from "./use-inspector";
 import { useOverlayAlign } from "./use-overlay-align";
@@ -327,6 +333,43 @@ export function StepView({
     },
     [],
   );
+  // ---------- features on this screen (SPEC §6.1): chips, outlines (F, `?feature=`), issue auto-link ----------
+  const [displayName] = useDisplayName();
+  const featuresApi = useProjectFeatures(slug, undefined, displayName);
+  const featureData = featuresApi.data;
+  const urlFeatureKey = searchParams.get("feature");
+  const urlFeature = featureData?.features.find((f) => f.key === urlFeatureKey)?.id ?? null;
+  const [drawerFeature, setDrawerFeature] = useState<string | null>(null);
+  const highlightFeature = drawerFeature ?? urlFeature;
+  const outlinesOn = prefs.featureOutlines || urlFeature !== null;
+  const screenFeatures = useMemo(() => {
+    const placed: PlacedFeature[] = [];
+    const boxes: ScreenFeatureBox[] = [];
+    const choices: FeatureChoice[] = [];
+    if (!featureData || !screen) return { placed, boxes, choices };
+    const byId = new Map(featureData.features.map((f) => [f.id, f]));
+    const onScreen = new Set<string>();
+    for (const o of featureData.occurrences) {
+      const f = byId.get(o.featureId);
+      if (o.screenKey !== screen.key || !f) continue;
+      onScreen.add(f.id);
+      placed.push({ featureId: f.id, box: o.box, kind: f.kind, name: f.name });
+      if (o.box) boxes.push({ id: o.id, featureId: f.id, name: f.name, box: o.box });
+    }
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+    const project = featureData.features.filter((f) => f.active).sort(byName);
+    choices.push(...project.filter((f) => onScreen.has(f.id)).map((f) => ({ id: f.id, name: f.name, onScreen: true })));
+    choices.push(...project.filter((f) => !onScreen.has(f.id)).map((f) => ({ id: f.id, name: f.name, onScreen: false })));
+    const inProject = new Set(project.map((f) => f.id));
+    choices.push(...[...featureData.options].sort(byName).filter((o) => !inProject.has(o.id) && !byId.has(o.id)).map((o) => ({ id: o.id, name: o.name, onScreen: false })));
+    return { placed, boxes, choices };
+  }, [featureData, screen]);
+  const refreshFeatures = featuresApi.refresh;
+  const issueFeatures = useMemo(
+    () => ({ placed: screenFeatures.placed, choices: screenFeatures.choices, onLinked: () => void refreshFeatures() }),
+    [refreshFeatures, screenFeatures],
+  );
+
   const issues = useIssueWorkspace({
     slug,
     screen,
@@ -344,6 +387,7 @@ export function StepView({
     platforms: project.platforms,
     onPlatform: switchPlatform,
     assignees: initial.assignees,
+    features: issueFeatures,
     onSend: (issue) => setSendIssue(issue.number),
   });
   useEffect(() => {
@@ -636,11 +680,31 @@ export function StepView({
           setPrefs={setPrefs}
           legend={specsList("compact")}
           designLayer={
-            annotations.data ? (
-              <>
-                <SpecsLayer annotations={annotations.data} overlayOn={prefs.specsOverlay} selection={selection} />
-                <InspectLayer hover={inspector.hover} measurement={inspector.measurement} frame={frame} />
-              </>
+            <>
+              {annotations.data ? (
+                <>
+                  <SpecsLayer annotations={annotations.data} overlayOn={prefs.specsOverlay} selection={selection} />
+                  <InspectLayer hover={inspector.hover} measurement={inspector.measurement} frame={frame} />
+                </>
+              ) : null}
+              {outlinesOn ? <FeatureLayer boxes={screenFeatures.boxes} frame={frame} highlight={highlightFeature} /> : null}
+            </>
+          }
+          designHeader={
+            featureData ? (
+              <FeatureChips
+                slug={slug}
+                screenKey={screen.key}
+                platform={platform}
+                multi={multi}
+                data={featureData}
+                api={featuresApi}
+                readOnly={readOnly}
+                isTeam={isTeam}
+                highlight={highlightFeature}
+                onHighlight={setDrawerFeature}
+                onOpenIssue={(n) => leaveGuard.current(() => issues.requestOpen(n))}
+              />
             ) : null
           }
           renderLayer={issues.renderLayer}

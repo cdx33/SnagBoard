@@ -1,8 +1,10 @@
 import { cn } from "cn";
 import Link from "next/link";
-import { ISSUE_TYPE_LABEL, ISSUE_TYPES, SEVERITIES } from "@shared/constants";
+import { ISSUE_TYPE_LABEL, ISSUE_TYPES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
+import { compareFeatures, statusOn } from "@shared/features";
 import { SEVERITY_CHIP } from "@/components/issues/issue-styles";
 import { dashboardHref } from "@/lib/dashboard/filters";
+import type { ProjectFeaturesData } from "@/lib/features/types";
 import type { ProjectStats } from "@/lib/stats-types";
 import { stepPath } from "@/lib/step/types";
 
@@ -118,6 +120,99 @@ export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStat
           ))}
         </ol>
       )}
+    </section>
+  );
+}
+
+/**
+ * Features (SPEC §8 item 7): coverage per platform (checked = any status but Not checked), features not checked yet
+ * and the ones with most open issues. Platforms = the filter's one, or all enabled.
+ */
+export function FeaturesCard({ slug, data, platforms }: { slug: string; data: ProjectFeaturesData; platforms: readonly Platform[] }) {
+  const features = [...data.features].sort(compareFeatures);
+  const featuresHref = `/p/${slug}/features`;
+  if (features.length === 0) {
+    return (
+      <section aria-label="Features" className={card}>
+        <h2 className="font-medium">Features</h2>
+        <p className="text-muted-foreground text-sm">
+          No features found yet.{" "}
+          <Link href={featuresHref} className="font-medium text-indigo-700 hover:underline">
+            Add features
+          </Link>{" "}
+          to check integrations and states across screens.
+        </p>
+      </section>
+    );
+  }
+  const notChecked = features.filter((f) => platforms.some((p) => statusOn(f.platformState, p) === "not_checked"));
+  const withIssues = features
+    .map((f) => ({ f, open: data.issues.filter((i) => i.featureId === f.id && i.status === "open" && platforms.some((p) => i.openOn.includes(p))).length }))
+    .filter((r) => r.open > 0)
+    .sort((a, b) => b.open - a.open || a.f.name.localeCompare(b.f.name))
+    .slice(0, 5);
+  return (
+    <section aria-label="Features" className={card} data-testid="features-card">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-medium">Features</h2>
+        <Link href={featuresHref} className="text-xs font-medium text-indigo-700 hover:underline">
+          Open checklist
+        </Link>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {platforms.map((p) => {
+          const checked = features.filter((f) => statusOn(f.platformState, p) !== "not_checked").length;
+          return (
+            <li key={p} className="flex flex-col gap-1">
+              <span className="flex justify-between text-sm">
+                <span>{PLATFORM_LABEL[p]}</span>
+                <span className="tabular-nums">
+                  {checked} / {features.length} checked
+                </span>
+              </span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-neutral-100" aria-hidden>
+                <span className="block h-full rounded-full bg-teal-500" style={{ width: `${(checked / features.length) * 100}%` }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {notChecked.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-xs font-medium text-neutral-600">Not checked yet · {notChecked.length}</h3>
+          <ul className="flex flex-wrap gap-1">
+            {notChecked.slice(0, 8).map((f) => (
+              <li key={f.id}>
+                <Link href={`${featuresHref}?show=not_checked#feature-${f.key}`} className="block rounded-full border px-2 py-0.5 text-xs hover:bg-neutral-50">
+                  {f.name}
+                </Link>
+              </li>
+            ))}
+            {notChecked.length > 8 ? (
+              <li>
+                <Link href={`${featuresHref}?show=not_checked`} className="block px-1 py-0.5 text-xs text-indigo-700 hover:underline">
+                  +{notChecked.length - 8} more
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+      {withIssues.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-xs font-medium text-neutral-600">Most open issues</h3>
+          <ul className="flex flex-col text-sm">
+            {withIssues.map(({ f, open }) => (
+              <li key={f.id}>
+                <Link href={dashboardHref(slug, { status: "open", feature: f.key })} className="flex justify-between rounded px-1 py-0.5 hover:bg-neutral-50">
+                  <span className="truncate">{f.name}</span>
+                  <span className="tabular-nums">{open}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

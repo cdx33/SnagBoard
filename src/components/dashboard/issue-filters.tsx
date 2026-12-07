@@ -39,6 +39,7 @@ export function IssueFilters({
   round,
   platforms,
   assignees,
+  features = [],
 }: {
   filters: DashboardFilters;
   categories: { key: string; name: string }[];
@@ -47,6 +48,8 @@ export function IssueFilters({
   platforms: readonly Platform[];
   /** Assignee names used in the project (suggestions for the Assignee field). */
   assignees: readonly string[];
+  /** The project's features (key + name) for the Feature filter. */
+  features?: readonly { key: string; name: string }[];
 }) {
   const [me] = useDisplayName();
   const [who, setWho] = useState(filters.assignee ?? "");
@@ -192,6 +195,22 @@ export function IssueFilters({
           <option value="false">No key yet</option>
         </select>
       </Field>
+      {features.length > 0 || filters.feature ? (
+        <Field label="Feature">
+          <select className={selectClass} aria-label="Feature" value={filters.feature ?? ""} onChange={onSelect("feature", (v) => v || null)}>
+            <option value="">Any</option>
+            {features.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.name}
+              </option>
+            ))}
+            {filters.feature && filters.feature !== "none" && !features.some((f) => f.key === filters.feature) ? (
+              <option value={filters.feature}>{filters.feature}</option>
+            ) : null}
+            <option value="none">No feature</option>
+          </select>
+        </Field>
+      ) : null}
       <Field label="Assignee">
         <span className="flex items-center gap-1">
           <Input

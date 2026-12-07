@@ -1,6 +1,7 @@
 import type { IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
 import type { StatCounts } from "@/lib/stats-types";
+import type { FeatureKind, FeatureStatus } from "@shared/features";
 
 /** The data every export is rendered from (SPEC §9). Plain values only, so the renderers are pure. */
 
@@ -13,6 +14,19 @@ export interface ExportShot {
   round: number;
   uploadedBy: string | null;
   createdAt: string;
+}
+
+/** One project feature (SPEC §8.1) with its checklist per enabled platform. */
+export interface ExportFeature extends ExportFeatureRef {
+  vendor: string | null;
+  statesToCheck: string[];
+  platforms: Partial<Record<Platform, { status: FeatureStatus; statesChecked: string[] }>>;
+  /** Screen keys where it appears, in project order. */
+  screens: string[];
+  /** Numbers of linked issues that are open (on any platform). */
+  openIssues: number[];
+  assignee: string | null;
+  notes: string | null;
 }
 
 export interface ExportScreen {
@@ -39,7 +53,11 @@ export interface ExportScreen {
 
 export type ExportReply = Pick<ReplyDto, "authorName" | "body" | "createdAt">;
 
-export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount"> & {
+export type ExportFeatureRef = { key: string; name: string; kind: FeatureKind };
+
+export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "featureId"> & {
+  /** The linked catalogue feature (SPEC §6.2), or null. */
+  feature: ExportFeatureRef | null;
   replies: ExportReply[];
   /** "Gotham Medium 14/14 · #542338 (Cherry Cocoa)" when a text layer sits under the pin/box centre. */
   expected: string | null;
@@ -56,6 +74,8 @@ export interface ExportFilter {
   hasJira: boolean | null;
   platform: Platform | null;
   assignee: string | null;
+  /** Feature keys; `none` = issues without a feature. */
+  feature: string[] | null;
   numbers: number[] | null;
 }
 
@@ -97,4 +117,6 @@ export interface ExportDataset {
   screens: ExportScreen[];
   /** Ordered: category, screen position, issue number. */
   issues: ExportIssue[];
+  /** Project features (kind order, then name); not narrowed by the issue filter. */
+  features: ExportFeature[];
 }

@@ -63,6 +63,7 @@ All of these are optional query parameters and combine with AND:
 | `screen` | screen key, e.g. `101-530` (issue list, exports and brief) | any |
 | `platform` | `ios` or `android`: issues on that platform; `status` then matches **that platform's** status | any (an issue matches if any platform does) |
 | `assignee` | a name (case-insensitive, exact) | anyone |
+| `feature` | comma list of feature keys (`gwp,recharge`); `none` = issues without a feature | any |
 | `numbers` | comma list of issue numbers (a selection, or what a Send copied) | any |
 
 **Suggested issues are never exported** (`status=all` means open + resolved + won't fix; `status=suggested`
@@ -75,9 +76,9 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@3`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@4`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
-text layer of the design contains the centre of the pin/box. "Type" appears when the issue has one.
+text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one.
 
 ```bash
 curl "<app>/api/p/<slug>/export.md?status=open&severity=P1,P2"
@@ -92,17 +93,18 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@3 -->
+<!-- snag-report@4 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
 Jira CSV import file, UTF-8 **with BOM**, CRLF line ends, delivered as a download (`snag-issues-<slug>.csv`).
-Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link, Snag link, Image link`.
+Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, Labels, Labels, Snag ID, Platform, Feature, Screen, Figma link, Snag link, Image link`.
 
 - `Priority`: P1 → High, P2 → Medium, P3 → Low.
 - `Component`: the issue type label (`Colour`, `Font`, `Spacing`, `Missing`, `Copy`, `Layout`, `Behaviour`), empty when none.
-- `Labels` ×3: `snag-<slug>-<number>`, then `ios` and `android` (empty when the issue isn't on it). Jira imports
-  repeated `Labels` columns as several labels.
+- `Labels` ×4: `snag-<slug>-<number>`, then `ios` and `android` (empty when the issue isn't on it), then
+  `feature-<key>` (empty when the issue has no feature). Jira imports repeated `Labels` columns as several labels.
+- `Feature`: the linked feature's name, empty when none.
 - `Platform`: `iOS`, `Android` or `iOS, Android`. The description lists each platform's status.
 - `Snag ID`: `SNAG-<number>`. `Image link` is the issue's `crop.png`.
 - `Description` is plain text and starts with `Element: …`; cells that would start with `= + - @` get a leading `'`.
@@ -113,15 +115,20 @@ team-managed projects) → choose the file → pick the project → map `Summary
 Afterwards paste the new issue keys back with *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@3` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
-`categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs) and the
-filtered `issues` with replies, links and the "expected" specs. `@3` adds issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+Everything as `snag-export@4` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+`categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
+filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
+platform, screens, open issues). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
 ```bash
 curl "<app>/api/p/<slug>/export.json?status=all" | jq '.counts, (.issues | length)'
 ```
+
+### `GET /api/p/<slug>/features.md`
+Feature checklist (`snag-features@1`, `PACKAGE-FORMAT.md` §2.3): coverage per platform, then per kind and feature the
+status and states per platform, screens, open issues, assignee and notes. Takes no filters.
 
 ### `GET /p/<slug>/brief.md`
 Data-only Markdown brief for AI tools: project facts, counts, a short "About this data" note, then per category and
@@ -145,8 +152,9 @@ build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shor
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@3`, or `snag-tasks@2` for
-`fix-in-cursor`, or the JSON export). `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@4`, `snag-tasks@3` for
+`fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), or the JSON export).
+`groupByFeature=true` (dev-handoff) adds one line asking to group the work by feature instead of by screen. `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
 is this template and that has no edit, move, status change or reply since `lastSentAt` is left out.
 `GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew`).
 
@@ -218,7 +226,7 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 |---|---|---|
 | `GET /api/p/<slug>/issues` | Link | List with the filters above. `{ "issues": [ … ] }`, ordered by number. |
 | `GET /api/p/<slug>/issues/<number>` | Link | One issue and its replies: `{ "issue": …, "replies": [ … ] }`. |
-| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?, type?, expectedSpecs?`). `platform` is required when the project checks both platforms. `type` is optional (`null` = none); `expectedSpecs` is the annotated element the issue was created over (`{kind: "text", nodeId, name, box, font, color, colorName, styleName}` or `{kind: "layer", nodeId, name, box}`, frame px). `201 { "issue": … }`. |
+| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?, type?, expectedSpecs?, featureId?`). `featureId` is an active catalogue feature's id (`422` otherwise); linking one sets the feature's status to Has issues on the issue's platform when it was Not checked or Works. `platform` is required when the project checks both platforms. `type` is optional (`null` = none); `expectedSpecs` is the annotated element the issue was created over (`{kind: "text", nodeId, name, box, font, color, colorName, styleName}` or `{kind: "layer", nodeId, name, box}`, frame px). `201 { "issue": … }`. |
 | `PATCH /api/p/<slug>/issues/<number>` | Browser **or Passcode** | Change an issue — see below. |
 | `DELETE /api/p/<slug>/issues/<number>` | Browser | Soft delete `{ "version" }` (undo = PATCH `{ "version", "restore": true }`). |
 | `POST /api/p/<slug>/issues/<number>/replies` | Browser + name | `{ "body" }`. `DELETE`/`PATCH {restore:true}` on `…/replies/<id>` undo it. |
@@ -228,7 +236,7 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
 (`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`,
 `alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
-`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears).
+`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `featureId` (catalogue feature id, `null` unlinks).
 
 - **`platform`** scopes `status` and `geometry` to one platform. Without it, `status` applies to every platform of the
   issue where the move is allowed. `geometry` + `platform` + `buildShotId` on a build issue's other platform moves the
@@ -260,6 +268,26 @@ come back in `missing` and are skipped.
 ```json
 { "updated": [ { "number": 12, "jiraKey": "ABC-123" } ], "missing": [99] }
 ```
+
+---
+
+## Features (SPEC §8.1–8.3)
+
+| Method and path | Auth | What it does |
+|---|---|---|
+| `GET /api/p/<slug>/features` | Link | The checklist: `{ features, occurrences, issues, options, detection }` (polled; ETag). |
+| `POST /api/p/<slug>/features` | Browser | Add a catalogue feature to the project `{ "featureId" }`. Returns the checklist. |
+| `PATCH /api/p/<slug>/features/<featureId>` | Browser | `{ platform, status }` (`not_checked`, `works`, `has_issues`, `not_in_build`, `out_of_scope`) · `{ platform, state, checked }` (tick a state; `422` for an unknown state) — both idempotent, last write wins · `{ version, notes?, assignee? }` (`409` with `latest` when stale). |
+| `POST /api/p/<slug>/features/occurrences` | Browser | Attach a feature to a screen (whole screen, `source: manual`) `{ featureId, screenKey }`. Idempotent. |
+| `DELETE /api/p/<slug>/features/occurrences/<id>` | Browser | Remove a manual occurrence (`404` for detected ones). |
+| `POST /api/p/<slug>/features/detect` | Team | Re-detect: replaces detected occurrences, keeps statuses, ticks, notes and manual ones. Returns the summary. |
+| `GET /api/p/<slug>/features/unmapped` | Team | Component names on this project's screens that match no feature and aren't ignored (reads every annotations file). |
+| `POST /api/p/<slug>/design-data` | Team | Refresh design data: `{ screens: [{ key, annotationsUrl, imageUrl?, …, thumbUrl? }] }` with URLs uploaded under this project's storage prefix (`projects/<id>/<kind>/<key>.r<ms>.<ext>`, uploaded through `POST /api/uploads` like import files). Updates matching screens only, then re-detects. Issues, build shots and reviews are untouched. |
+| `GET` · `POST /api/catalogue` | Team | The feature catalogue (seeded on first use) and ignored names · create a feature `{ name, kind?, vendor?, matchRules?, statesToCheck?, notes? }`. |
+| `PATCH /api/catalogue/<id>` | Team | Edit `{ version, …fields }` (`409` with `latest`), deactivate with `active: false`, or `{ addRule }` (Map to existing: adds an exact name). |
+| `POST /api/catalogue/import` | Team | Excel/CSV import (parsed in the browser): `{ rows, skipped, dryRun }` → the merge plan (`create`, `update`, `unchanged`, `skipped`); without `dryRun` it is applied. Never deletes or deactivates. |
+| `GET /api/catalogue/export.json` | Team | The catalogue as `snag-catalogue@1` (download). |
+| `GET` · `POST` · `DELETE /api/catalogue/ignored` | Team | Component names detection ignores everywhere: `{ name }`. |
 
 ---
 

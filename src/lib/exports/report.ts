@@ -1,6 +1,7 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
 import { firstLine } from "@/lib/issues/rules";
 import {
+  featureText,
   countsLine,
   cropUrl,
   filteredStatus,
@@ -17,9 +18,9 @@ import {
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@3" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@4" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@3";
+export const REPORT_FORMAT = "snag-report@4";
 
 function quote(text: string): string {
   return text
@@ -46,6 +47,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
     ...(i.assignee ? [`- **Assignee:** ${i.assignee}`] : []),
     `- **Element:** ${i.elementName}`,
     ...(i.type ? [`- **Type:** ${ISSUE_TYPE_LABEL[i.type]}`] : []),
+    ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,
   ];
   if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);

@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
 import { expectedSpecsSchema } from "./expected-specs";
+import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
-/** Machine-readable export — `snag-export@3` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10). Served by `GET /api/p/[slug]/export.json`. */
-export const EXPORT_FORMAT = "snag-export@3";
+/**
+ * Machine-readable export — `snag-export@4` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * @4 = issue `feature` + project `features[]`, B11). Served by `GET /api/p/[slug]/export.json`.
+ */
+export const EXPORT_FORMAT = "snag-export@4";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -87,6 +91,8 @@ export const exportIssueSchema = z.object({
   expectedSpecs: expectedSpecsSchema.nullable(),
   /** B10: optional issue type. */
   type: z.enum(ISSUE_TYPES).nullable(),
+  /** B11: the linked catalogue feature. */
+  feature: z.object({ key: z.string(), name: z.string(), kind: z.enum(FEATURE_KINDS) }).nullable(),
   roundCreated: z.number().int().positive(),
   jiraKey: z.string().nullable(),
   assignee: z.string().nullable(),
@@ -126,6 +132,30 @@ const counts = z.object({
   byPlatform: z.object({ ios: statCounts.optional(), android: statCounts.optional() }),
 });
 
+const featurePlatform = z.object({
+  status: z.enum(FEATURE_STATUSES),
+  statesChecked: z.number().int().nonnegative(),
+  statesTotal: z.number().int().nonnegative(),
+  /** Names of the ticked states. */
+  checked: z.array(z.string()),
+});
+
+/** B11: a project feature and its checklist per enabled platform (SPEC §8.1). */
+export const exportFeatureSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  kind: z.enum(FEATURE_KINDS),
+  vendor: z.string().nullable(),
+  platforms: z.object({ ios: featurePlatform.optional(), android: featurePlatform.optional() }),
+  statesToCheck: z.array(z.string()),
+  /** Screen keys where it appears. */
+  screens: z.array(z.string()),
+  /** Numbers of linked open issues. */
+  openIssues: z.array(z.number().int().positive()),
+  assignee: z.string().nullable(),
+  notes: z.string().nullable(),
+});
+
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   exportedAt: z.iso.datetime(),
@@ -140,6 +170,7 @@ export const exportSchema = z.object({
     hasJira: z.boolean().nullable(),
     platform: platform.nullable(),
     assignee: z.string().nullable(),
+    feature: z.array(z.string()).nullable(),
     numbers: z.array(z.number().int().positive()).nullable(),
   }),
   project: z.object({
@@ -158,6 +189,8 @@ export const exportSchema = z.object({
   categories: z.array(z.object({ key: z.string(), name: z.string(), position: z.number().int().positive() })),
   screens: z.array(exportScreenSchema),
   issues: z.array(exportIssueSchema),
+  /** B11: every project feature (not narrowed by the filter). */
+  features: z.array(exportFeatureSchema),
 });
 
 export type SnagExport = z.infer<typeof exportSchema>;

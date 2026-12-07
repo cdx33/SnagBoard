@@ -3,7 +3,7 @@ import type { Manifest } from "@shared/package-schema";
 import { validManifest } from "../../../tests/unit/fixtures";
 import { splitIntoBatches } from "./batches";
 import { applyGlobalChoice, candidateScreens, defaultChoices, resolvePlan, type GlobalChoice, type PairChoice } from "./plan";
-import { parseProjectFilePath, projectFilePath } from "./schemas";
+import { parseProjectFilePath, projectFilePath, refreshFilePath } from "./schemas";
 
 /**
  * 3 categories, 6 screens: pair v1 (phone 101-3, full 101-4), duplicates d1 (101-5, 101-6) —
@@ -153,10 +153,18 @@ describe("splitIntoBatches", () => {
 describe("project file paths", () => {
   const id = "0b5b6f2e-3c1d-4a8e-9f00-1234567890ab";
   it("accepts the package layout under the project prefix", () => {
-    expect(parseProjectFilePath(projectFilePath(id, "screens/101-530.webp"))).toEqual({ projectId: id, kind: "screens" });
-    expect(parseProjectFilePath(projectFilePath(id, "screens/101-530.png"))).toEqual({ projectId: id, kind: "screens" });
-    expect(parseProjectFilePath(projectFilePath(id, "thumbs/101-530.webp"))).toEqual({ projectId: id, kind: "thumbs" });
-    expect(parseProjectFilePath(projectFilePath(id, "annotations/101-530.json"))).toEqual({ projectId: id, kind: "annotations" });
+    expect(parseProjectFilePath(projectFilePath(id, "screens/101-530.webp"))).toEqual({ projectId: id, kind: "screens", refresh: false });
+    expect(parseProjectFilePath(projectFilePath(id, "screens/101-530.png"))).toEqual({ projectId: id, kind: "screens", refresh: false });
+    expect(parseProjectFilePath(projectFilePath(id, "thumbs/101-530.webp"))).toEqual({ projectId: id, kind: "thumbs", refresh: false });
+    expect(parseProjectFilePath(projectFilePath(id, "annotations/101-530.json"))).toEqual({ projectId: id, kind: "annotations", refresh: false });
+  });
+
+  it("accepts Refresh design data paths with a revision stamp", () => {
+    const path = refreshFilePath(id, "annotations/101-530.json", 1765000000000);
+    expect(path).toBe(`projects/${id}/annotations/101-530.r1765000000000.json`);
+    expect(parseProjectFilePath(path)).toEqual({ projectId: id, kind: "annotations", refresh: true });
+    expect(parseProjectFilePath(refreshFilePath(id, "screens/101-530.webp", 1765000000000))).toMatchObject({ kind: "screens", refresh: true });
+    expect(parseProjectFilePath(`projects/${id}/thumbs/101-530.rabc.webp`)).toBeNull();
   });
 
   it("rejects anything else", () => {

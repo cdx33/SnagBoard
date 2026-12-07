@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   HandIcon,
   LinkIcon,
+  ListChecksIcon,
   MessageSquarePlusIcon,
   MinusIcon,
   MoveIcon,
@@ -248,6 +249,9 @@ export function CanvasToolbar({
       <Group label="Panels">
         <ToolButton pressed={prefs.specsOverlay} onClick={() => setPrefs({ specsOverlay: !prefs.specsOverlay })} label="Specs outlines" shortcut="S">
           <TypeIcon />
+        </ToolButton>
+        <ToolButton pressed={prefs.featureOutlines} onClick={() => setPrefs({ featureOutlines: !prefs.featureOutlines })} label="Feature outlines" shortcut="F">
+          <ListChecksIcon />
         </ToolButton>
         {narrow ? null : (
           <ToolButton pressed={prefs.legend} onClick={() => setPrefs({ legend: !prefs.legend })} label="Specs legend">

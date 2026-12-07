@@ -25,6 +25,7 @@ export interface IssueChange {
   removeFrom?: Platform;
   assignee?: string | null;
   type?: IssueType | null;
+  featureId?: string | null;
 }
 
 /** True when a geometry change on `p` moves the issue's own place there instead of its base position. */

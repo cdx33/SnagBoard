@@ -313,6 +313,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     "-": () => applyZoom(stepZoom(zoomRef.current, -1)),
     "0": () => applyZoom("fit"),
     s: () => setPrefs({ specsOverlay: !prefs.specsOverlay }),
+    f: () => setPrefs({ featureOutlines: !prefs.featureOutlines }),
     o: () => {
       if (build && !narrow) setPrefs({ overlay: !prefs.overlay });
     },

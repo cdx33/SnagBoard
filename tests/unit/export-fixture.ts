@@ -1,6 +1,6 @@
 import type { Platform } from "@shared/constants";
 import type { IssuePlatformDto } from "@/lib/issues/platforms";
-import type { ExportDataset, ExportIssue, ExportScreen, ExportShot } from "@/lib/exports/types";
+import type { ExportDataset, ExportFeature, ExportIssue, ExportScreen, ExportShot } from "@/lib/exports/types";
 
 /** A fixed dataset for the export snapshot tests: 2 categories, 3 screens, 4 issues. */
 export const APP = "https://snag.example.com";
@@ -64,6 +64,7 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  feature: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Anna",
@@ -80,6 +81,7 @@ export const issues: ExportIssue[] = [
     platforms: [on("ios", "open", 2), on("android", "resolved", null, { at: "2026-12-02T12:00:00.000Z", by: "Ben" })],
     assignee: "Ben",
     type: "colour",
+    feature: { key: "sale-price", name: "Sale price", kind: "feature" },
     expectedSpecs: {
       kind: "text",
       nodeId: "1:2",
@@ -116,11 +118,50 @@ export const issues: ExportIssue[] = [
   issue(20, { screenKey: "101-3", elementName: "Checkout button", body: "Button label is missing", severity: "P1", roundCreated: 2, platforms: [on("ios", "open", null), on("android", "open", null)] }),
 ];
 
+export const features: ExportFeature[] = [
+  {
+    key: "sale-price",
+    name: "Sale price",
+    kind: "feature",
+    vendor: null,
+    statesToCheck: [],
+    platforms: { ios: { status: "has_issues", statesChecked: [] }, android: { status: "works", statesChecked: [] } },
+    screens: ["101-2"],
+    openIssues: [12],
+    assignee: null,
+    notes: null,
+  },
+  {
+    key: "gwp",
+    name: "GWP",
+    kind: "feature",
+    vendor: null,
+    statesToCheck: ["Not reached", "Reached", "Redeemed"],
+    platforms: { ios: { status: "works", statesChecked: ["Not reached", "Reached", "Redeemed"] }, android: { status: "not_checked", statesChecked: ["Reached"] } },
+    screens: ["101-3"],
+    openIssues: [],
+    assignee: "Ben",
+    notes: "Test with an empty cart too.\nSecond line",
+  },
+  {
+    key: "recharge",
+    name: "Recharge",
+    kind: "integration",
+    vendor: "Recharge",
+    statesToCheck: ["One-time purchase", "Subscribe"],
+    platforms: { ios: { status: "not_in_build", statesChecked: [] }, android: { status: "not_checked", statesChecked: [] } },
+    screens: [],
+    openIssues: [],
+    assignee: null,
+    notes: null,
+  },
+];
+
 export function dataset(over: Partial<ExportDataset> = {}): ExportDataset {
   return {
     exportedAt: new Date("2026-12-03T14:20:00.000Z"),
     appUrl: APP,
-    filter: { status: ["open"], severity: null, type: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, numbers: null },
+    filter: { status: ["open"], severity: null, type: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, feature: null, numbers: null },
     project: {
       slug: "abc234defghj",
       name: "Sample app — App Design",
@@ -154,6 +195,7 @@ export function dataset(over: Partial<ExportDataset> = {}): ExportDataset {
     ],
     screens,
     issues,
+    features,
     ...over,
   };
 }

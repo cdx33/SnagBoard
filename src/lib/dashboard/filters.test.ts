@@ -33,6 +33,7 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  featureId: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Ann",
@@ -64,6 +65,7 @@ describe("dashboard filters", () => {
       group: "new",
       q: " price ",
       type: "colour",
+      feature: "gwp",
     });
     expect(f).toMatchObject({
       status: "all",
@@ -77,6 +79,7 @@ describe("dashboard filters", () => {
       group: "new",
       q: "price",
       type: "colour",
+      feature: "gwp",
     });
     expect(parseDashboardFilters(Object.fromEntries(new URLSearchParams(filtersToSearch(f))))).toEqual(f);
   });
@@ -93,6 +96,8 @@ describe("dashboard filters", () => {
     expect(toApiQuery({ ...DEFAULT_FILTERS, platform: "ios", assignee: "Ben" })).toMatchObject({ platform: "ios", assignee: "Ben" });
     expect(toApiQuery({ ...DEFAULT_FILTERS, type: "none" })).toMatchObject({ type: ["none"] });
     expect(parseDashboardFilters({ type: "colours" }).type).toBeNull();
+    expect(toApiQuery({ ...DEFAULT_FILTERS, feature: "gwp" })).toMatchObject({ feature: ["gwp"] });
+    expect(parseDashboardFilters({ feature: "GWP Bar!" }).feature).toBeNull();
   });
 
   it("applies the round groups and the search box", () => {

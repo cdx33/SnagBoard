@@ -20,8 +20,8 @@ export function scopeSearch(scope: SendScope, numbers?: readonly number[]): stri
 }
 
 /** `GET /api/p/<slug>/send` for the dialog's preview and Copy text. */
-export function sendApiPath(slug: string, scope: SendScope, template: SendTemplateId, onlyNew: boolean): string {
-  return `/api/p/${slug}/send${scopeSearch(scope)}&template=${template}&onlyNew=${onlyNew}`;
+export function sendApiPath(slug: string, scope: SendScope, template: SendTemplateId, onlyNew: boolean, groupByFeature = false): string {
+  return `/api/p/${slug}/send${scopeSearch(scope)}&template=${template}&onlyNew=${onlyNew}${groupByFeature ? "&groupByFeature=true" : ""}`;
 }
 
 /**
@@ -36,6 +36,7 @@ export function linkNumbers(scope: SendScope, onlyNew: boolean, numbers: readonl
 
 /** "Copy link": the filtered data-only export URL for the template's data (report and tasks → Markdown report). */
 export function sendLinkPath(slug: string, scope: SendScope, data: SendDataKind, onlyNew: boolean, numbers: readonly number[]): string {
+  if (data === "features") return `/api/p/${slug}/features.md`;
   const file = data === "json" ? "export.json" : "export.md";
   return `/api/p/${slug}/${file}${scopeSearch(scope, linkNumbers(scope, onlyNew, numbers))}`;
 }

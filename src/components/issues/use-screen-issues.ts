@@ -152,6 +152,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         assignee: null,
         type: body.type ?? null,
         expectedSpecs: body.expectedSpecs ?? null,
+        featureId: body.featureId ?? null,
         lastSentAt: null,
         lastSentTo: null,
         authorName,
@@ -270,6 +271,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
 
   const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity }), [patch]);
   const setType = useCallback((issue: IssueDto, type: IssueType | null) => patch(issue, { type }), [patch]);
+  const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
 
   const edit = useCallback(
     (issue: IssueDto, fields: { elementName: string; body: string }) => patch(issue, fields),
@@ -342,6 +344,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     setAssignee,
     stillThere,
     setSeverity,
+    setFeature,
     setType,
     edit,
     remove,

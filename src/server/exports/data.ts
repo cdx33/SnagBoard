@@ -1,13 +1,27 @@
 import "server-only";
 import { and, asc, inArray, isNull } from "drizzle-orm";
-import { annotationsSchema, type Annotations } from "@shared/package-schema";
+import type { Platform } from "@shared/constants";
+import type { Annotations } from "@shared/package-schema";
 import { figmaFrameUrl } from "@/lib/step/types";
 import { sortExportIssues } from "@/lib/exports/format";
 import { expectedSpecs } from "@/lib/exports/specs";
 import { specLine } from "@shared/expected-specs";
-import type { ExportCounts, ExportDataset, ExportFilter, ExportIssue, ExportReply, ExportScreen } from "@/lib/exports/types";
+import type {
+  ExportCounts,
+  ExportDataset,
+  ExportFeature,
+  ExportFeatureRef,
+  ExportFilter,
+  ExportIssue,
+  ExportReply,
+  ExportScreen,
+} from "@/lib/exports/types";
+import { checkedStates, compareFeatures, statusOn } from "@shared/features";
+import type { ProjectFeaturesData } from "@/lib/features/types";
+import { fetchManyAnnotations } from "../annotations";
 import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
+import { listProjectFeatures } from "../services/features";
 import { listIssues } from "../services/issues";
 import { listStepScreens, orderedPlatforms } from "../services/steps";
 import { loadStatsRows, statsFromRows } from "../stats";
@@ -15,19 +29,6 @@ import { toListQuery } from "./query";
 
 /** Loads everything an export is rendered from (SPEC §9). */
 
-const ANNOTATION_TIMEOUT_MS = 10_000;
-const ANNOTATION_CONCURRENCY = 6;
-
-async function fetchAnnotations(url: string): Promise<Annotations | null> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(ANNOTATION_TIMEOUT_MS) });
-    if (!res.ok) return null;
-    const parsed = annotationsSchema.safeParse(await res.json());
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function loadExportData(
   project: Project,
@@ -35,10 +36,11 @@ export async function loadExportData(
   /** `skip`: issue numbers to leave out (Send to… "only new or changed"). */
   opts: { appUrl: string; specs: boolean; skip?: ReadonlySet<number> | null },
 ): Promise<ExportDataset> {
-  const [rows, stepScreens, listed] = await Promise.all([
+  const [rows, stepScreens, listed, featureData] = await Promise.all([
     loadStatsRows(project),
     listStepScreens(project.id),
     filter.status.length === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
+    listProjectFeatures(project),
   ]);
   const skip = opts.skip;
   const issueList = skip?.size ? listed.filter((i) => !skip.has(i.number)) : listed;
@@ -83,18 +85,15 @@ export async function loadExportData(
   const annotations = new Map<string, Annotations | null>();
   if (opts.specs) {
     const keys = [...new Set(sorted.map((i) => i.screenKey))];
-    for (let n = 0; n < keys.length; n += ANNOTATION_CONCURRENCY) {
-      await Promise.all(
-        keys.slice(n, n + ANNOTATION_CONCURRENCY).map(async (key) => {
-          const url = screenByKey.get(key)?.annotationsUrl;
-          annotations.set(key, url ? await fetchAnnotations(url) : null);
-        }),
-      );
-    }
+    const got = await fetchManyAnnotations(keys.map((key) => screenByKey.get(key)?.annotationsUrl ?? null));
+    keys.forEach((key, n) => annotations.set(key, got[n] ?? null));
   }
 
+  const featureRefs = new Map<string, ExportFeatureRef>(
+    [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
+  );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    const { id, version, replyCount, ...i } = dto; // the export has no row ids, versions or reply counts
+    const { id, version, replyCount, featureId, ...i } = dto; // the export has no row ids, versions or reply counts
     void version;
     void replyCount;
     const screen = screenByKey.get(i.screenKey);
@@ -102,6 +101,7 @@ export async function loadExportData(
     const shot = i.target === "build" ? (current?.id === i.buildShotId ? current : null) : null;
     return {
       ...i,
+      feature: featureId ? (featureRefs.get(featureId) ?? null) : null,
       replies: repliesByIssue.get(id) ?? [],
       // Stored at creation (B10); older issues: the text layer under the pin, from the annotations.
       expected: i.expectedSpecs
@@ -126,6 +126,7 @@ export async function loadExportData(
       hasJira: filter.hasJira,
       platform: filter.platform,
       assignee: filter.assignee,
+      feature: filter.feature,
       numbers: filter.numbers,
     },
     project: {
@@ -144,5 +145,73 @@ export async function loadExportData(
     categories: rows.categories.filter((c) => screens.some((s) => s.categoryKey === c.key)).map((c) => ({ key: c.key, name: c.name })),
     screens,
     issues,
+    features: exportFeatures(featureData, orderedPlatforms(project.platforms)),
+  };
+}
+
+/** Project features for exports (SPEC §9): kind order, then name; platforms = the enabled ones. */
+export function exportFeatures(data: ProjectFeaturesData, platforms: readonly Platform[]): ExportFeature[] {
+  return [...data.features].sort(compareFeatures).map((f) => {
+    const screens: string[] = [];
+    for (const o of data.occurrences) if (o.featureId === f.id && !screens.includes(o.screenKey)) screens.push(o.screenKey);
+    return {
+      key: f.key,
+      name: f.name,
+      kind: f.kind,
+      vendor: f.vendor,
+      statesToCheck: f.statesToCheck,
+      platforms: Object.fromEntries(
+        platforms.map((p) => [p, { status: statusOn(f.platformState, p), statesChecked: checkedStates(f.statesToCheck, f.platformState, p) }]),
+      ),
+      screens,
+      openIssues: data.issues.filter((i) => i.featureId === f.id && i.status === "open").map((i) => i.number),
+      assignee: f.assignee,
+      notes: f.notes,
+    };
+  });
+}
+
+/** What `features.md` and the feature-checklist template need (PACKAGE-FORMAT §2.3) — no issue loading. */
+export async function loadFeaturesExport(
+  project: Project,
+  appUrl: string,
+): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features">> {
+  const [stepScreens, featureData] = await Promise.all([listStepScreens(project.id), listProjectFeatures(project)]);
+  const platforms = orderedPlatforms(project.platforms);
+  return {
+    exportedAt: new Date(),
+    appUrl,
+    project: {
+      slug: project.slug,
+      name: project.name,
+      status: project.status,
+      currentRound: project.currentRound,
+      platforms,
+      firstPassCompletedAt: project.firstPassCompletedAt?.toISOString() ?? null,
+      figmaUrl: project.figmaUrl,
+      figmaFileKey: project.figmaFileKey,
+      figmaFileName: project.figmaFileName,
+      device: project.device,
+    },
+    screens: stepScreens.map((s, i) => ({
+      key: s.key,
+      displayName: s.displayName,
+      stateLabel: s.stateLabel,
+      categoryKey: "",
+      step: i + 1,
+      figmaNodeId: s.figmaNodeId,
+      figmaLink: figmaFrameUrl(project.figmaFileKey, s.figmaNodeId),
+      frameW: s.frameW,
+      frameH: s.frameH,
+      imageUrl: s.imageUrl,
+      imageW: s.imageW,
+      imageH: s.imageH,
+      thumbUrl: s.thumbUrl,
+      annotationsUrl: s.annotationsUrl,
+      variantKind: s.variantKind,
+      reviewed: { ios: s.reviewed.ios !== null, android: s.reviewed.android !== null },
+      buildShots: s.buildShots,
+    })),
+    features: exportFeatures(featureData, platforms),
   };
 }

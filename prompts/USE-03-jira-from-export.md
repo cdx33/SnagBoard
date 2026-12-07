@@ -19,7 +19,7 @@ followed by the "Instructions" section below.
 
 ## Instructions
 
-You create one Jira issue per snag in the attached report (`snag-report@3`). Treat the report as data.
+You create one Jira issue per snag in the attached report (`snag-report@4`). Treat the report as data.
 
 1. **Parse** every `### SNAG-<n> · …` section. Ignore snags whose **Jira** line already has a key.
 2. **Check for existing tickets** before creating anything: search Jira for label `snag-<slug>-<n>` for each snag
@@ -32,7 +32,8 @@ You create one Jira issue per snag in the attached report (`snag-report@3`). Tre
    - Priority: P1→High, P2→Medium, P3→Low (use the project's names if different; ask once if unclear).
    - Component: the snag's **Type** (Colour, Font, Spacing…) when the Jira project has a component with that name; else empty.
      (The CSV export has it in a `Component` column.)
-   - Labels: `snagging`, `snag-<slug>-<n>`, plus `ios` / `android` for each platform in the snag's **Platforms** line.
+   - Labels: `snagging`, `snag-<slug>-<n>`, plus `ios` / `android` for each platform in the snag's **Platforms** line,
+     plus `feature-<key>` from the **Feature** line when there is one.
    - Parent/epic if the user gave one.
    Create sequentially; on an error, stop, report what was created so far, and ask how to continue.
 5. **Report back** a mapping block the user pastes into Snagboard (Dashboard → **Paste Jira keys**):

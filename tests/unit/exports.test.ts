@@ -8,13 +8,14 @@ import { CSV_COLUMNS, csvCell, renderCsv } from "@/lib/exports/csv";
 import { countsLine, filterText, sortExportIssues, whereText } from "@/lib/exports/format";
 import { buildExportJson } from "@/lib/exports/json";
 import { exportSearch } from "@/lib/exports/links";
+import { renderFeatures } from "@/lib/exports/features";
 import { renderReport } from "@/lib/exports/report";
 import { expectedSpecs } from "@/lib/exports/specs";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@3)", () => {
+describe("export.md (snag-report@4)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -24,7 +25,7 @@ describe("export.md (snag-report@3)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@3 -->");
+    expect(md).toContain("<!-- snag-report@4 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -82,16 +83,18 @@ describe("export.csv (Jira)", () => {
       "Labels",
       "Labels",
       "Labels",
+      "Labels",
       "Snag ID",
       "Platform",
+      "Feature",
       "Screen",
       "Figma link",
       "Snag link",
       "Image link",
     ]);
-    expect(csv).toContain(",High,,snag-abc234defghj-14,ios,,SNAG-14,iOS,");
-    expect(csv).toContain(',Medium,Colour,snag-abc234defghj-12,ios,android,SNAG-12,"iOS, Android",');
-    expect(csv).toContain(",Low,,snag-abc234defghj-3,ios,,SNAG-3,iOS,");
+    expect(csv).toContain(",High,,snag-abc234defghj-14,ios,,,SNAG-14,iOS,,");
+    expect(csv).toContain(',Medium,Colour,snag-abc234defghj-12,ios,android,feature-sale-price,SNAG-12,"iOS, Android",Sale price,');
+    expect(csv).toContain(",Low,,snag-abc234defghj-3,ios,,,SNAG-3,iOS,,");
   });
 
   it("escapes quotes, commas and line breaks", () => {
@@ -107,7 +110,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@3)", () => {
+describe("export.json (snag-export@4)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -118,7 +121,7 @@ describe("export.json (snag-export@3)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@3");
+    expect(json.format).toBe("snag-export@4");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -136,6 +139,36 @@ describe("export.json (snag-export@3)", () => {
     expect(json.counts.byPlatform.android?.open).toBe(1);
     expect(json.issues.find((i) => i.number === 14)!.buildShotUrl).toContain("/build/");
     expect(json.counts.suggested).toBe(2);
+    expect(i12.feature).toEqual({ key: "sale-price", name: "Sale price", kind: "feature" });
+    expect(json.issues.find((i) => i.number === 3)!.feature).toBeNull();
+    const gwp = json.features.find((f) => f.key === "gwp")!;
+    expect(gwp.platforms.ios).toEqual({ status: "works", statesChecked: 3, statesTotal: 3, checked: ["Not reached", "Reached", "Redeemed"] });
+    expect(gwp.platforms.android).toMatchObject({ status: "not_checked", statesChecked: 1, statesTotal: 3 });
+  });
+});
+
+describe("features.md (snag-features@1)", () => {
+  it("matches the snapshot on a fixed dataset", () => {
+    expect(renderFeatures(dataset())).toMatchSnapshot();
+  });
+
+  it("shows coverage, groups by kind and lists open issues and missing states", () => {
+    const md = renderFeatures(dataset());
+    expect(md).toContain("<!-- snag-features@1 -->");
+    expect(md).toContain("- Coverage: iOS 3 / 3 checked · Android 1 / 3 checked");
+    expect(md.indexOf("## Features")).toBeLessThan(md.indexOf("## Integrations"));
+    expect(md).toContain("- **States:** iOS 3 / 3 · Android 1 / 3 (not checked: Not reached, Redeemed)");
+    expect(md).toContain("- **Open issues:** SNAG-12");
+    expect(md).toContain("### Recharge (Recharge)");
+    expect(md).toContain("- **Screens:** not detected on a screen");
+    expect(md).toContain("- **Notes:** Test with an empty cart too.");
+    expect(renderFeatures({ ...dataset(), features: [] })).toContain("No features in this project yet.");
+  });
+});
+
+describe("report and tasks feature line", () => {
+  it("prints the feature with its Jira label", () => {
+    expect(renderReport(dataset())).toContain("- **Feature:** Sale price (feature) · label feature-sale-price");
   });
 });
 
@@ -173,9 +206,12 @@ describe("helpers", () => {
         hasJira: false,
         platform: "android",
         assignee: "Ben",
+        feature: ["gwp", "none"],
         numbers: [3, 12],
       }),
-    ).toBe("status=open,resolved · severity=P1 · type=colour,none · category=c2 · round=2 · source=claude · hasJira=false · platform=android · assignee=Ben · numbers=3,12");
+    ).toBe(
+      "status=open,resolved · severity=P1 · type=colour,none · category=c2 · round=2 · source=claude · hasJira=false · platform=android · assignee=Ben · feature=gwp,none · numbers=3,12",
+    );
   });
 
   it("builds export links from the dashboard filters (never exporting suggestions)", () => {

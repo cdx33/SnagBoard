@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { LinkPending } from "@/components/app/link-pending";
@@ -216,6 +216,16 @@ export function StepTopBar({
             <span className="hidden lg:inline">Dashboard</span>
           </Link>
         </Button>
+        </Hint>
+        <Hint label="Features checklist">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/p/${project.slug}/features`} aria-label="Features">
+              <LinkPending>
+                <ListChecksIcon />
+              </LinkPending>{" "}
+              <span className="hidden xl:inline">Features</span>
+            </Link>
+          </Button>
         </Hint>
         <Hint label="Copy a link to this screen">
           <Button variant="ghost" size="sm" onClick={copyLink} aria-label="Share">

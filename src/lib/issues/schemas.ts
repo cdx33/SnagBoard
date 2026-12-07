@@ -57,6 +57,9 @@ export function geometryProblem(shape: IssueShape, g: GeometryInput): string | n
   return null;
 }
 
+/** A catalogue feature id (uuid). */
+export const featureIdSchema = z.uuid("Unknown feature.");
+
 export const createIssueBodySchema = z
   .object({
     screenKey: screenKeySchema,
@@ -76,6 +79,8 @@ export const createIssueBodySchema = z
     type: issueTypeSchema.nullable().optional(),
     /** The annotated element the issue was created over (SPEC §6.2 "Expected"). */
     expectedSpecs: expectedSpecsSchema.nullable().optional(),
+    /** The catalogue feature the issue belongs to (SPEC §6.2 "Feature"). */
+    featureId: featureIdSchema.nullable().optional(),
   })
   .superRefine((v, ctx) => {
     const problem = geometryProblem(v.shape, { x: v.x, y: v.y, w: v.w ?? null, h: v.h ?? null });
@@ -107,6 +112,8 @@ export const patchIssueBodySchema = z
     /** `null` clears the type. */
     type: issueTypeSchema.nullable().optional(),
     restore: z.literal(true).optional(),
+    /** `null` unlinks the feature. */
+    featureId: featureIdSchema.nullable().optional(),
     /** Team only. `null` clears the key. */
     jiraKey: jiraKeySchema.nullable().optional(),
   })
@@ -123,6 +130,7 @@ export const patchIssueBodySchema = z
       v.assignee !== undefined ||
       v.type !== undefined ||
       v.restore !== undefined ||
+      v.featureId !== undefined ||
       v.jiraKey !== undefined,
     "Nothing to change.",
   )
@@ -139,7 +147,8 @@ export const patchIssueBodySchema = z
         v.removeFrom === undefined &&
         v.assignee === undefined &&
         v.type === undefined &&
-        v.restore === undefined),
+        v.restore === undefined &&
+        v.featureId === undefined),
     { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
@@ -183,6 +192,12 @@ export const listIssuesQuerySchema = z.object({
   platform: platformSchema.optional(),
   /** Case-insensitive exact name. */
   assignee: z.string().trim().min(1).max(LIMITS.assignee.max).optional(),
+  /** Comma list of feature keys (SPEC §9); `none` = issues without a feature. */
+  feature: z
+    .string()
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^[a-z0-9-]{1,80}$/, "Feature keys look like gwp")).min(1).max(100))
+    .optional(),
   /** Comma list of issue numbers (a selection, or a Send's "only new"). */
   numbers: z
     .string()

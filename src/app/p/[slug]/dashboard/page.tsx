@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { ListChecksIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
-import { CategoryCard, SeverityCard, TopScreensCard, TypeCard } from "@/components/dashboard/breakdowns";
+import { CategoryCard, FeaturesCard, SeverityCard, TopScreensCard, TypeCard } from "@/components/dashboard/breakdowns";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { FirstPassCard } from "@/components/dashboard/first-pass-card";
 import { IssueFilters } from "@/components/dashboard/issue-filters";
@@ -22,6 +23,7 @@ import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQu
 import { decideEntry } from "@/lib/step/entry";
 import { stepPath } from "@/lib/step/types";
 import { getTeam } from "@/server/auth/team";
+import { listProjectFeatures } from "@/server/services/features";
 import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
 import { projectRevision } from "@/server/revision";
@@ -38,12 +40,13 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
 
   const filters = parseDashboardFilters(await searchParams);
-  const [rows, issues, team, revision, assignees] = await Promise.all([
+  const [rows, issues, team, revision, assignees, featureData] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
     getTeam(),
     projectRevision(project),
     listAssignees(project.id),
+    listProjectFeatures(project),
   ]);
   if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
@@ -78,6 +81,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     filters.hasJira === null &&
     !filters.platform &&
     !filters.assignee &&
+    !filters.feature &&
     !filters.group &&
     !filters.q;
   const emptyText = hasActiveFilters(filters) ? (
@@ -110,8 +114,13 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         </h1>
         {archived ? <Badge variant="secondary">Archived</Badge> : null}
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
+        <Button asChild variant="outline" size="sm" className="ml-auto">
+          <Link href={`/p/${slug}/features`}>
+            <ListChecksIcon /> Features
+          </Link>
+        </Button>
         {firstPassDone && continueHref ? (
-          <Button asChild variant="outline" size="sm" className="ml-auto">
+          <Button asChild variant="outline" size="sm">
             <Link href={continueHref}>
               <LinkPending /> Open the screens
             </Link>
@@ -173,6 +182,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             <div className="grid gap-4 lg:grid-cols-3">
               <CategoryCard slug={slug} rows={stats.byCategory} />
               <TopScreensCard slug={slug} rows={stats.topScreens} />
+              <FeaturesCard slug={slug} data={featureData} platforms={filters.platform ? [filters.platform] : platforms} />
             </div>
             <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
               <h2 className="font-medium">Issues</h2>
@@ -183,6 +193,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                   round={project.currentRound}
                   platforms={platforms}
                   assignees={assignees}
+                  features={[...featureData.features].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ key: f.key, name: f.name }))}
                 />
                 <PendingContent>
                   {filters.status === "suggested" && shown.length > 0 ? (

@@ -13,13 +13,14 @@ import { StepChoose } from "./step-choose";
 import { StepPairs } from "./step-pairs";
 import { StepPhoneFull } from "./step-phone-full";
 import { StepProgress } from "./step-progress";
+import { StepFeatures } from "./step-features";
 import { StepScreens } from "./step-screens";
 import { StepSummary } from "./step-summary";
 import { DEFAULT_PLATFORMS, PLATFORMS, type Platform } from "@shared/constants";
 import { disposePackage, type LoadedPackage, type ResumeTarget } from "./types";
 import { useImportRun, type ImportJob } from "./use-import-run";
 
-type StepId = "choose" | "summary" | "phoneFull" | "pairs" | "screens" | "import";
+type StepId = "choose" | "summary" | "phoneFull" | "pairs" | "screens" | "features" | "import";
 
 const STEP_LABELS: Record<StepId, string> = {
   choose: "Package",
@@ -27,6 +28,7 @@ const STEP_LABELS: Record<StepId, string> = {
   phoneFull: "Phone / full",
   pairs: "Pairs",
   screens: "Screens",
+  features: "Features",
   import: "Import",
 };
 
@@ -36,6 +38,7 @@ const STEP_TITLES: Record<StepId, string> = {
   phoneFull: "Phone vs full length — step 1 of 2",
   pairs: "Phone vs full length — step 2 of 2",
   screens: "Choose screens",
+  features: "Features on these screens",
   import: "Importing",
 };
 
@@ -70,11 +73,13 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
       ...(hasPairs ? (["phoneFull"] as const) : []),
       ...(hasPairs || hasDupes ? (["pairs"] as const) : []),
       "screens",
+      "features",
       "import",
     ];
   }, [pkg, resume]);
 
   const plan = useMemo(() => (pkg && choices ? resolvePlan(pkg.manifest, choices) : null), [pkg, choices]);
+  const planKeys = useMemo(() => plan?.screens.map((s) => s.key) ?? [], [plan]);
 
   const run = useCallback(
     (job: ImportJob) => {
@@ -216,6 +221,8 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
         <StepScreens manifest={pkg.manifest} thumbs={pkg.thumbs} choices={choices} onChange={setChoices} />
       ) : null}
 
+      {step === "features" && pkg ? <StepFeatures pkg={pkg} screenKeys={planKeys} /> : null}
+
       {importing ? <StepProgress state={state} onCancel={cancel} onRetry={retry} /> : null}
 
       {!importing && step !== "choose" ? (
@@ -224,14 +231,17 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
             Back
           </Button>
           <span className="text-muted-foreground ml-auto text-sm">
-            {step === "screens" ? `Importing ${plural(screenCount, "screen")}` : null}
+            {step === "screens" || step === "features" ? `Importing ${plural(screenCount, "screen")}` : null}
           </span>
-          {step === "screens" ? (
+          {step === "features" ? (
             <Button onClick={startImport} disabled={!nameOk || !categoriesOk || screenCount === 0}>
               Import
             </Button>
           ) : (
-            <Button onClick={() => go(1)} disabled={step === "summary" && !nameOk}>
+            <Button
+              onClick={() => go(1)}
+              disabled={(step === "summary" && !nameOk) || (step === "screens" && (!nameOk || !categoriesOk || screenCount === 0))}
+            >
               Next
             </Button>
           )}

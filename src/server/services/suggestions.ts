@@ -8,6 +8,7 @@ import type { IssueDto } from "@/lib/issues/types";
 import { getDb } from "../db";
 import { events, issues, projects, screens, type Project } from "../db/schema";
 import { ApiError } from "../http";
+import { syncHasIssues } from "./features";
 import { listIssuesByIds } from "./issues";
 import { listStepScreens } from "./steps";
 
@@ -221,7 +222,8 @@ export async function decideSuggestionsOnScreen(
         : { deletedAt: new Date(), version: sql`${issues.version} + 1` },
     )
     .where(where)
-    .returning({ id: issues.id, number: issues.number });
+    .returning({ id: issues.id, number: issues.number, featureId: issues.featureId });
+  if (decision === "accept") await syncHasIssues(project.id, rows.map((r) => r.featureId), by ?? "api");
   if (rows.length > 0) {
     await db.insert(events).values(
       rows.map((r) => ({

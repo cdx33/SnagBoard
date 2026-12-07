@@ -100,6 +100,54 @@ describe("buildAnnotations", () => {
   });
 });
 
+describe("buildAnnotations components (B11)", () => {
+  const deep = (depth: number): FigmaNode => {
+    let node: FigmaNode = { id: `9:${depth}`, name: `Level ${depth}`, type: "INSTANCE", componentId: "c:deep", absoluteBoundingBox: box(0, 0, 10, 10) };
+    for (let d = depth - 1; d >= 1; d--) {
+      node = { id: `9:${d}`, name: `Level ${d}`, type: "FRAME", absoluteBoundingBox: box(0, 0, 20, 20), children: [node] };
+    }
+    return node;
+  };
+  const tree: FigmaNode = {
+    id: "101:1",
+    name: "CART - GWP",
+    type: "FRAME",
+    absoluteBoundingBox: box(0, 0, 430, 932),
+    children: [
+      { id: "1:1", name: "Status Bar", type: "INSTANCE", componentId: "c:status", absoluteBoundingBox: box(0, 0, 430, 44) },
+      { id: "1:2", name: "GWP cell", type: "INSTANCE", componentId: "c:gwp-reached", absoluteBoundingBox: box(16, 820, 398, 96) },
+      { id: "1:3", name: "Hidden", type: "INSTANCE", componentId: "c:gwp-reached", visible: false, absoluteBoundingBox: box(0, 0, 10, 10) },
+      { id: "1:4", name: "Badge", type: "INSTANCE", componentId: "c:unknown", absoluteBoundingBox: box(20, 20, 30, 12) },
+      { id: "1:5", name: "Plain frame", type: "FRAME", absoluteBoundingBox: box(0, 100, 50, 50) },
+      deep(6),
+      { ...deep(7), id: "8:1" },
+    ],
+  };
+  const a = buildAnnotations(tree, {}, undefined, {
+    components: { "c:gwp-reached": { name: "Type=Reached", componentSetId: "s:gwp" }, "c:deep": { name: "Deep" } },
+    componentSets: { "s:gwp": { name: "SuperListCell-GWP" } },
+  });
+  const byId = new Map((a.components ?? []).map((c) => [c.nodeId, c]));
+
+  it("lists visible instances with the set name and variant", () => {
+    expect(byId.get("1:2")).toEqual({ nodeId: "1:2", name: "GWP cell", componentName: "SuperListCell-GWP", variant: "Type=Reached", box: { x: 16, y: 820, w: 398, h: 96 } });
+    expect(byId.has("1:3")).toBe(false);
+    expect(byId.has("1:1")).toBe(false); // status bar subtree is ignored
+  });
+  it("uses the component name when it is not a variant, null when Figma has no entry", () => {
+    expect(byId.get("9:6")).toMatchObject({ componentName: "Deep", variant: null });
+    expect(byId.get("1:4")).toMatchObject({ name: "Badge", componentName: null, variant: null });
+  });
+  it("stops at depth 6 and never lists plain frames", () => {
+    expect(byId.has("9:6")).toBe(true);
+    expect(byId.has("9:7")).toBe(false);
+    expect(byId.has("1:5")).toBe(false);
+  });
+  it("validates against the annotations schema", () => {
+    expect(annotationsSchema.safeParse(a).success).toBe(true);
+  });
+});
+
 describe("parseTokenNames", () => {
   it("reads colours and fonts", () => {
     const t = parseTokenNames({ Raspberry: "#c5587a", "Font Group/Fonts/Bold": 'Font(family: "Gotham", style: Medium, size: 14, weight: 500)', x: 3 });

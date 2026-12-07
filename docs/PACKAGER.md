@@ -122,6 +122,12 @@ outside the frame. Ignore by default: subtrees named `/^(status bar|home indicat
 - **Colours**: solid fills/strokes of all visible nodes, counted; names from `node.styles.fill`/`stroke`
   style names, then from `--token-names`.
 - **Fonts**: unique combinations of family/style/size/lineHeight/letterSpacing, counted, named from text styles.
+- **Components** (B11, optional key, package `version` stays 1) → `components[]`: visible `INSTANCE` nodes at depth
+  1–6 (screen = 0), same visibility / ignored-subtree / frame-intersection rules as layers, not filtered by auto names.
+  `componentName` comes from the nodes response's `components` map via `componentId`; when that component belongs to a
+  set (`componentSetId` → `componentSets` map) it is the **set** name and `variant` is the component's own name
+  (`Type=Reached`), else `variant` is null. The app matches these names against the feature catalogue
+  (SPEC §8.3) — the packager never knows about features.
 
 ### Optional token-name enrichment (`--token-names tokens.json`)
 

@@ -4,6 +4,7 @@ description: A clear note for the developers: what to fix, grouped by screen and
 data: report
 track: true
 onlyNew: false
+groupByFeature: true
 ---
 # Write a developer handoff from these snags
 

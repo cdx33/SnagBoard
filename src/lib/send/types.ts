@@ -2,11 +2,19 @@ import { z } from "zod";
 
 /** Send to… (SPEC §9.1): templates live in `prompts/send/<id>.md`. Shared by the routes and the dialog. */
 
-export const SEND_TEMPLATE_IDS = ["create-jira", "fix-in-cursor", "dev-handoff", "duplicates", "standup-summary", "client-summary"] as const;
+export const SEND_TEMPLATE_IDS = [
+  "create-jira",
+  "fix-in-cursor",
+  "dev-handoff",
+  "duplicates",
+  "standup-summary",
+  "client-summary",
+  "feature-checklist",
+] as const;
 export type SendTemplateId = (typeof SEND_TEMPLATE_IDS)[number];
 
 /** What data follows a template's instructions. */
-export const SEND_DATA_KINDS = ["report", "tasks", "json"] as const;
+export const SEND_DATA_KINDS = ["report", "tasks", "json", "features"] as const;
 export type SendDataKind = (typeof SEND_DATA_KINDS)[number];
 
 export const sendTemplateMetaSchema = z.object({
@@ -17,6 +25,8 @@ export const sendTemplateMetaSchema = z.object({
   track: z.boolean(),
   /** Default of "Only new or changed since last send". */
   onlyNew: z.boolean(),
+  /** B11: offers a "Group by feature" checkbox (adds one instruction line). */
+  groupByFeature: z.boolean().default(false),
 });
 
 export interface SendTemplateInfo extends z.infer<typeof sendTemplateMetaSchema> {
@@ -54,7 +64,15 @@ export function parseFrontMatter(text: string): { meta: Record<string, string | 
   return { meta, body: m[2]!.trim() };
 }
 
+/** The line "Group by feature" adds to a template's instructions (SPEC §9.1). */
+export const GROUP_BY_FEATURE_LINE =
+  "- **Group by feature instead of by screen**: one section per **Feature** line value (feature name), issues without a feature last under \"Other\"; keep the platform split and the order inside each group.";
+
 /** "Copy" text: the template's instructions, then the data. */
-export function sendText(template: Pick<SendTemplate, "body">, data: string): string {
-  return `${template.body}\n\n---\n\n${data.trimEnd()}\n`;
+export function sendText(template: Pick<SendTemplate, "body">, data: string, opts: { groupByFeature?: boolean } = {}): string {
+  const body = opts.groupByFeature ? `${template.body}\n${GROUP_BY_FEATURE_LINE}` : template.body;
+  return `${body}\n\n---\n\n${data.trimEnd()}\n`;
 }
+
+/** Templates whose data is the feature checklist: issue scope and "only new" don't apply, nothing is recorded. */
+export const isFeatureData = (t: Pick<SendTemplateInfo, "data">) => t.data === "features";
