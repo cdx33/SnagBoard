@@ -145,7 +145,7 @@ build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shor
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@3`, or `snag-tasks@2` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@3`, or `snag-tasks@3` for
 `fix-in-cursor`, or the JSON export). `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
 is this template and that has no edit, move, status change or reply since `lastSentAt` is left out.
 `GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew`).

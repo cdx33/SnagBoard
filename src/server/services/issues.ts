@@ -15,8 +15,21 @@ import { STATUS_LABEL } from "@/lib/issues/rules";
 import { geometryProblem, type CreateIssueBody, type ListIssuesQuery, type PatchIssueBody } from "@/lib/issues/schemas";
 import type { IssueDto, IssueGeometry, IssueWithReplies, ReplyDto } from "@/lib/issues/types";
 import { getDb } from "../db";
-import { buildShots, categories, events, issues, projects, replies, screens, type Issue, type Project, type Reply } from "../db/schema";
+import {
+  buildShots,
+  categories,
+  events,
+  featureCatalogue,
+  issues,
+  projects,
+  replies,
+  screens,
+  type Issue,
+  type Project,
+  type Reply,
+} from "../db/schema";
 import { ApiError } from "../http";
+import { prepareIssueFeature, syncHasIssues } from "./features";
 import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
 
@@ -59,6 +72,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     assignee: r.assignee,
     type: r.type,
     expectedSpecs: r.expectedSpecs,
+    featureId: r.featureId,
     lastSentAt: iso(r.lastSentAt),
     lastSentTo: r.lastSentTo,
     authorName: r.authorName,
@@ -113,6 +127,17 @@ async function logEvents(
 
 // ---------- read ----------
 
+/** `feature` filter (SPEC §9): comma list of catalogue keys; `none` = issues without a feature. */
+export function featureFilter(keys: readonly string[]): SQL | undefined {
+  const named = keys.filter((k) => k !== "none");
+  const parts: SQL[] = [];
+  if (named.length > 0) {
+    parts.push(inArray(issues.featureId, getDb().select({ id: featureCatalogue.id }).from(featureCatalogue).where(inArray(featureCatalogue.key, named))));
+  }
+  if (keys.includes("none")) parts.push(isNull(issues.featureId));
+  return or(...parts);
+}
+
 export async function listIssues(project: Project, q: ListIssuesQuery): Promise<IssueDto[]> {
   const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)];
   if (q.screen) where.push(eq(screens.key, q.screen));
@@ -134,6 +159,7 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
     if (q.type.includes("none")) parts.push(isNull(issues.type));
     where.push(or(...parts));
   }
+  if (q.feature) where.push(featureFilter(q.feature));
   if (q.round) where.push(eq(issues.roundCreated, q.round));
   if (q.source) where.push(eq(issues.source, q.source));
   if (q.hasJira !== undefined) where.push(q.hasJira ? isNotNull(issues.jiraKey) : isNull(issues.jiraKey));
@@ -212,6 +238,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const w = input.shape === "box" ? (input.w ?? null) : null;
   const h = input.shape === "box" ? (input.h ?? null) : null;
   const expected = input.expectedSpecs ? JSON.stringify(input.expectedSpecs) : null;
+  const featureId = await prepareIssueFeature(project.id, input.featureId);
 
   const result = await getDb().execute<{ id: string }>(sql`
     with n as (
@@ -221,12 +248,12 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs)
+       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs, feature_id)
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
        ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
-       ${input.type ?? null}, ${expected}::jsonb)
+       ${input.type ?? null}, ${expected}::jsonb, ${featureId})
     returning id`);
   const id = result.rows[0]?.id;
   if (!id) throw new ApiError("internal", "Couldn't save the issue. Try again.");
@@ -234,6 +261,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const [row] = await selectIssues(eq(issues.id, id)).limit(1);
   if (!row) throw new ApiError("internal", "Couldn't save the issue. Try again.");
   await logEvents(project, row, [{ type: "issue_created", data: { number: row.number, target: row.target, shape: row.shape, platform } }], author);
+  await syncHasIssues(project.id, [featureId], author);
   return toIssueDto(row);
 }
 
@@ -280,6 +308,11 @@ export async function updateIssue(project: Project, number: number, change: Patc
   if (change.type !== undefined && change.type !== current.type) {
     set.type = change.type;
     log.push({ type: "issue_edited", data: { from: { type: current.type }, to: { type: change.type } } });
+  }
+
+  if (change.featureId !== undefined && change.featureId !== current.featureId) {
+    set.featureId = await prepareIssueFeature(project.id, change.featureId);
+    log.push({ type: "issue_edited", data: { from: { featureId: current.featureId }, to: { featureId: set.featureId } } });
   }
 
   if (change.alsoOn && !state[change.alsoOn]) {
@@ -366,6 +399,11 @@ export async function updateIssue(project: Project, number: number, change: Patc
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(project, row, log, by);
+  // A linked issue that becomes open on a platform (linked, accepted, reopened, also-on, restored) turns that
+  // feature's Not checked / Works into Has issues there (SPEC §8.1). Plain edits don't, so a "Works anyway" sticks.
+  const opened =
+    change.featureId !== undefined || change.alsoOn !== undefined || change.restore !== undefined || change.status === "open";
+  if (opened && row.featureId && !row.deletedAt) await syncHasIssues(project.id, [row.featureId], by ?? "api");
   return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
 }
 

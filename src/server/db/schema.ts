@@ -26,6 +26,7 @@ import {
 import type { ImportPlan } from "@/lib/import/schemas";
 import type { PlatformState } from "@/lib/issues/platforms";
 import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
+import { FEATURE_KINDS, FEATURE_SOURCES, type FeaturePlatformStates } from "@shared/features";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -39,6 +40,8 @@ export const issueSourceEnum = pgEnum("issue_source", ISSUE_SOURCES);
 export const eventTypeEnum = pgEnum("event_type", EVENT_TYPES);
 export const platformEnum = pgEnum("platform", PLATFORMS);
 export const issueTypeEnum = pgEnum("issue_type", ISSUE_TYPES);
+export const featureKindEnum = pgEnum("feature_kind", FEATURE_KINDS);
+export const featureSourceEnum = pgEnum("feature_source", FEATURE_SOURCES);
 
 const id = () => text().primaryKey().default(sql`gen_random_uuid()::text`);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -51,6 +54,9 @@ const version = () => integer().notNull().default(1);
 const deletedAt = () => timestamp({ withTimezone: true });
 
 export type Device = { width: number; viewportHeight: number };
+/** SPEC §4 `projects.featureDetection`: the last detection run (B11). */
+export type FeatureDetection = { at: string; screens: number; screensWithComponents: number };
+export type FrameBox = { x: number; y: number; w: number; h: number };
 
 export const projects = pgTable(
   "projects",
@@ -78,6 +84,8 @@ export const projects = pgTable(
     /** Not in SPEC §4: last issue number handed out. Bumped in the same statement that inserts an issue (B05). */
     lastIssueNumber: integer().notNull().default(0),
     firstPassCompletedAt: timestamp({ withTimezone: true }),
+    /** B11: last feature detection run (SPEC §4); null = never ran. */
+    featureDetection: jsonb().$type<FeatureDetection>(),
     createdBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -215,6 +223,8 @@ export const issues = pgTable(
     expectedSpecs: jsonb().$type<ExpectedSpecs>(),
     lastSentAt: timestamp({ withTimezone: true }),
     lastSentTo: text(),
+    /** B11: the feature this issue is about (SPEC §6.2). */
+    featureId: text().references(() => featureCatalogue.id, { onDelete: "set null" }),
     authorName: text().notNull(),
     /** @deprecated B09: moved into `platformState`. Not read or written; dropped later. */
     resolvedAt: timestamp({ withTimezone: true }),
@@ -229,6 +239,7 @@ export const issues = pgTable(
     uniqueIndex("issues_project_number_uq").on(t.projectId, t.number),
     index("issues_project_status_idx").on(t.projectId, t.status),
     index("issues_screen_idx").on(t.screenId),
+    index("issues_feature_idx").on(t.featureId),
   ],
 );
 
@@ -303,3 +314,81 @@ export const inboxPackages = pgTable(
   },
   (t) => [index("inbox_packages_created_idx").on(t.createdAt)],
 );
+
+// ---------- B11: features, integrations & states checklist (SPEC §4, §8.1–§8.3) ----------
+
+/** Team-wide catalogue. Never deleted (deactivate). */
+export const featureCatalogue = pgTable(
+  "feature_catalogue",
+  {
+    id: id(),
+    /** Kebab of the name at creation; never changes (Jira label `feature-<key>`, URLs). */
+    key: text().notNull(),
+    name: text().notNull(),
+    kind: featureKindEnum().notNull().default("feature"),
+    vendor: text(),
+    matchRules: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    statesToCheck: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    notes: text(),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    version: version(),
+  },
+  (t) => [uniqueIndex("feature_catalogue_key_uq").on(t.key), uniqueIndex("feature_catalogue_name_uq").on(sql`lower(${t.name})`)],
+);
+
+/** Unmapped component names the team chose to ignore (normalised, SPEC §8.3). */
+export const featureIgnoredNames = pgTable("feature_ignored_names", {
+  name: text().primaryKey(),
+  displayName: text().notNull(),
+  createdBy: text(),
+  createdAt: createdAt(),
+});
+
+/** A feature in a project: per-platform status + state ticks, notes, assignee. */
+export const projectFeatures = pgTable(
+  "project_features",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    featureId: text()
+      .notNull()
+      .references(() => featureCatalogue.id),
+    platformState: jsonb().$type<FeaturePlatformStates>().notNull().default(sql`'{}'::jsonb`),
+    notes: text(),
+    assignee: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    version: version(),
+  },
+  (t) => [uniqueIndex("project_features_project_feature_uq").on(t.projectId, t.featureId)],
+);
+
+/** Where a feature appears: a screen + box (frame px) or the whole screen (box null). */
+export const featureOccurrences = pgTable(
+  "feature_occurrences",
+  {
+    id: id(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    featureId: text()
+      .notNull()
+      .references(() => featureCatalogue.id),
+    screenId: text()
+      .notNull()
+      .references(() => screens.id, { onDelete: "cascade" }),
+    box: jsonb().$type<FrameBox>(),
+    source: featureSourceEnum().notNull(),
+    matchedName: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feature_occurrences_project_idx").on(t.projectId), index("feature_occurrences_screen_idx").on(t.screenId)],
+);
+
+export type CatalogueRow = typeof featureCatalogue.$inferSelect;
+export type ProjectFeatureRow = typeof projectFeatures.$inferSelect;
+export type FeatureOccurrenceRow = typeof featureOccurrences.$inferSelect;

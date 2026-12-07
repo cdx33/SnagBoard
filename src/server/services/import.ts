@@ -14,21 +14,13 @@ import {
 } from "@/lib/import/schemas";
 import { getStorage } from "../storage";
 import { getDb } from "../db";
+import { uniqueViolation } from "../db/errors";
 import { categories, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
+import { detectFeatures } from "./features";
 import { deleteInboxPackage } from "./inbox";
 
 /** Postgres constraint name of a unique violation (drizzle wraps the driver error in `cause`). */
-function uniqueViolation(err: unknown): string | null {
-  let e: unknown = err;
-  for (let i = 0; i < 4 && e; i++) {
-    const rec = e as { code?: unknown; constraint?: unknown; cause?: unknown };
-    if (rec.code === "23505") return typeof rec.constraint === "string" ? rec.constraint : "";
-    e = rec.cause;
-  }
-  return null;
-}
-
 async function registeredKeys(projectId: string): Promise<string[]> {
   const rows = await getDb()
     .select({ key: screens.key })
@@ -108,6 +100,12 @@ async function getProjectRow(projectId: string) {
     .limit(1);
   if (!row) throw new ApiError("not_found", "Project not found.");
   return row;
+}
+
+/** For the upload-URL route (Refresh design data, SPEC §10): the project must exist and be ready. */
+export async function assertReady(projectId: string): Promise<void> {
+  const row = await getProjectRow(projectId);
+  if (row.status !== "ready") throw new ApiError("conflict", "Finish the import first.");
 }
 
 /** For the upload-URL route: the project must exist and still be importing. */
@@ -228,6 +226,14 @@ export async function finishImport(projectId: string): Promise<{ slug: string }>
     .update(projects)
     .set({ status: "ready", importPlan: null, version: sql`${projects.version} + 1` })
     .where(and(eq(projects.id, projectId), eq(projects.status, "importing")));
+
+  // Feature detection (SPEC §10 step 7, §8.3). A failure doesn't fail the import: Re-detect is on the Features page.
+  try {
+    const [ready] = await getDb().select().from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (ready) await detectFeatures(ready);
+  } catch (err) {
+    console.error("finish: feature detection failed", err instanceof Error ? err.message : err);
+  }
 
   try {
     await deleteInboxPackage(row.packageId);

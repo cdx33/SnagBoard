@@ -9,7 +9,7 @@ import { getSendTemplate, templateInfo } from "@/server/send/templates";
 import { requireViewableProject } from "@/server/services/steps";
 
 /**
- * Send to… text (SPEC §9.1): `?template=<id>&onlyNew=true|false` + the export filters (platform, status, …, numbers).
+ * Send to… text (SPEC §9.1): `?template=<id>&onlyNew=true|false[&groupByFeature=true]` + the export filters (platform, status, …, numbers).
  * Returns `{ template, text, numbers }`: text = the template's instructions + the data, numbers = the issues in it.
  * Reading it records nothing; the dialog posts to `/sends` after Copy / Copy link / Download.
  */
@@ -22,6 +22,7 @@ export const GET = handle(async (req: Request, { params }: RouteContext<"/api/p/
   const raw = search.get("onlyNew");
   const onlyNew = raw === null || raw === "" ? template.onlyNew : raw === "true";
   const filter = parseExportFilter(search);
-  const { text, numbers } = await buildSend(project, template, filter, onlyNew, appOrigin(req));
+  const groupByFeature = search.get("groupByFeature") === "true";
+  const { text, numbers } = await buildSend(project, template, filter, onlyNew, appOrigin(req), { groupByFeature });
   return NextResponse.json({ template: templateInfo(template), onlyNew, text, numbers }, { headers: { "cache-control": "no-store" } });
 });

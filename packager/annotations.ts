@@ -3,13 +3,15 @@
  * All coordinates are in frame units (origin = top-left of the screen frame).
  */
 import type { Annotations, AnnotationText } from "@shared/package-schema";
-import type { FigmaBox, FigmaColor, FigmaNode, FigmaPaint, FigmaStyleMeta, FigmaTypeStyle } from "./figma-types";
+import type { ComponentIndex, FigmaBox, FigmaColor, FigmaNode, FigmaPaint, FigmaStyleMeta, FigmaTypeStyle } from "./figma-types";
 import { EMPTY_TOKENS, fontTokenName, type TokenNames } from "./tokens";
 
 const IGNORED_SUBTREES = /^(status bar|home indicator|keyboard)$/i;
 const AUTO_NAME = /^(Frame|Group|Rectangle|Vector|Ellipse|Line) ?\d*$/i;
 const LAYER_TYPES = new Set(["FRAME", "INSTANCE", "COMPONENT"]);
 const MAX_LAYER_DEPTH = 4;
+/** PACKAGE-FORMAT §1 `components`: visible instances up to this depth (screen frame = 0). */
+const MAX_COMPONENT_DEPTH = 6;
 const MAX_TEXT = 120;
 
 type Kind = "text" | "fill" | "stroke";
@@ -57,6 +59,7 @@ export function buildAnnotations(
   screen: FigmaNode,
   styles: Record<string, FigmaStyleMeta> = {},
   tokens: TokenNames = EMPTY_TOKENS,
+  index: ComponentIndex = {},
 ): Annotations {
   const origin = screen.absoluteBoundingBox;
   if (!origin) throw new Error(`Screen ${screen.id} has no bounding box`);
@@ -66,6 +69,13 @@ export function buildAnnotations(
 
   const texts: AnnotationText[] = [];
   const layers: Annotations["layers"] = [];
+  const components: NonNullable<Annotations["components"]> = [];
+  const componentInfo = (id: string | undefined): { componentName: string | null; variant: string | null } => {
+    const meta = id ? index.components?.[id] : undefined;
+    if (!meta) return { componentName: null, variant: null };
+    const set = meta.componentSetId ? index.componentSets?.[meta.componentSetId] : undefined;
+    return set ? { componentName: set.name.trim(), variant: meta.name.trim() } : { componentName: meta.name.trim(), variant: null };
+  };
   const colors = new Map<string, { hex: string; name: string | null; uses: number; kinds: Set<Kind> }>();
   const fonts = new Map<string, FontSpec & { name: string | null; uses: number }>();
 
@@ -107,6 +117,9 @@ export function buildAnnotations(
 
     if (depth > 0 && depth <= MAX_LAYER_DEPTH && b && LAYER_TYPES.has(node.type) && !AUTO_NAME.test(node.name.trim())) {
       layers.push({ nodeId: node.id, name: node.name.trim(), box: b });
+    }
+    if (depth > 0 && depth <= MAX_COMPONENT_DEPTH && b && node.type === "INSTANCE") {
+      components.push({ nodeId: node.id, name: node.name.trim(), ...componentInfo(node.componentId), box: b });
     }
     for (const child of node.children ?? []) visit(child, depth + 1);
   };
@@ -152,6 +165,7 @@ export function buildAnnotations(
     frame,
     texts,
     layers,
+    components,
     colors: [...colors.values()]
       .sort((a, b) => b.uses - a.uses || a.hex.localeCompare(b.hex))
       .map((c) => ({ hex: c.hex, name: c.name, uses: c.uses, kinds: (["text", "fill", "stroke"] as const).filter((k) => c.kinds.has(k)) })),

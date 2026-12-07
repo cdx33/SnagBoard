@@ -33,6 +33,7 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  featureId: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Ann",

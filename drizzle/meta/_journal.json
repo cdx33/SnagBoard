@@ -43,6 +43,13 @@
       "when": 1796400382703,
       "tag": "0005_inspect",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796648119807,
+      "tag": "0006_features",
+      "breakpoints": true
     }
   ]
 }

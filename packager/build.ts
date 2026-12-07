@@ -106,7 +106,10 @@ async function fetchAnnotations(
         const res = await client.nodes(batch.map((s) => s.figmaNodeId));
         for (const s of batch) {
           const entry = res.nodes[s.figmaNodeId];
-          if (entry) out.set(s.key, buildAnnotations(entry.document, entry.styles ?? {}, tokens));
+          if (entry) {
+            const index = { components: entry.components, componentSets: entry.componentSets };
+            out.set(s.key, buildAnnotations(entry.document, entry.styles ?? {}, tokens, index));
+          }
         }
         done += batch.length;
         log(`  specs ${done}/${screens.length}`);

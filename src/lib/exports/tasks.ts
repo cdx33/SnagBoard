@@ -1,13 +1,13 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
-import { cropUrl, filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, utcStamp, whereText } from "./format";
+import { cropUrl, featureText, filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, utcStamp, whereText } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
 /**
- * Developer tasks (`snag-tasks@2`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element, type,
+ * Developer tasks (`snag-tasks@3`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element, type,
  * description, expected specs, Figma frame, crop image and issue link. Data only; the instructions are in the template.
  */
 
-export const TASKS_FORMAT = "snag-tasks@2";
+export const TASKS_FORMAT = "snag-tasks@3";
 
 function platformLine(d: ExportDataset, i: ExportIssue): string {
   const open = i.platforms.filter((p) => (d.filter.platform ? p.platform === d.filter.platform : true));
@@ -23,6 +23,7 @@ function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined
     `- **Platform:** ${platformLine(d, i)}`,
     `- **Element:** ${i.elementName}`,
     ...(i.type ? [`- **Type:** ${ISSUE_TYPE_LABEL[i.type]}`] : []),
+    ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,
     `- **Expected (design specs):** ${i.expected ?? "— (see the Figma frame)"}`,
     "- **Problem:**",

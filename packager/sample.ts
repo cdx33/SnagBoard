@@ -1,6 +1,8 @@
 /**
  * `package:sample`: a tiny synthetic package for tests — no Figma needed.
  * 3 categories, 6 screens, one phone/full pair (PDP) and one identical duplicate (CART).
+ * Some blocks are component instances (B11 feature detection): image-VGallery, Sticky CTA, SuperListCell-GWP
+ * (variant Type=Reached), PDP REVIEWS, and an unmapped "Start Button" on WELCOME.
  * Deterministic: same code → same bytes.
  */
 import sharp from "sharp";
@@ -8,7 +10,7 @@ import type { Annotations } from "@shared/package-schema";
 import { buildAnnotations } from "./annotations";
 import { assemblePackage, type AssembledPackage, type Render } from "./assemble";
 import type { DetectedCategory } from "./detect";
-import type { FigmaNode } from "./figma-types";
+import type { ComponentIndex, FigmaNode } from "./figma-types";
 import { figmaNodeLink } from "./figma-url";
 import type { ScanScreen } from "./scan-file";
 import { assertValidPackageZip, writePackageZip } from "./zip";
@@ -17,12 +19,34 @@ const W = 430;
 const H = 932;
 const FILE_KEY = "SAMPLEfile0001";
 
+interface SampleComponent {
+  id: string;
+  name: string;
+  /** Component set name when the component is a variant. */
+  set?: string;
+}
+
 interface Block {
   y: number;
   h: number;
   color: string;
   label?: string;
+  /** Makes the block an INSTANCE of this component. */
+  component?: SampleComponent;
 }
+
+const GALLERY: SampleComponent = { id: "20:1", name: "image-VGallery" };
+const STICKY_CTA: SampleComponent = { id: "20:2", name: "Sticky CTA" };
+const GWP_CELL: SampleComponent = { id: "20:3", name: "Type=Reached", set: "SuperListCell-GWP" };
+const REVIEWS: SampleComponent = { id: "20:4", name: "PDP REVIEWS" };
+const START_BUTTON: SampleComponent = { id: "20:5", name: "Start Button" };
+const COMPONENTS = [GALLERY, STICKY_CTA, GWP_CELL, REVIEWS, START_BUTTON];
+
+/** The `components` / `componentSets` maps Figma returns next to the nodes. */
+const COMPONENT_INDEX: ComponentIndex = {
+  components: Object.fromEntries(COMPONENTS.map((c) => [c.id, { name: c.name, ...(c.set ? { componentSetId: `set-${c.id}` } : {}) }])),
+  componentSets: Object.fromEntries(COMPONENTS.filter((c) => c.set).map((c) => [`set-${c.id}`, { name: c.set! }])),
+};
 
 interface SampleScreen {
   id: string;
@@ -40,15 +64,15 @@ const header = (color: string): Block => ({ y: 0, h: 96, color, label: "Header" 
 const tabBar: Block = { y: H - 84, h: 84, color: "#2B2B2B", label: "Tab bar" };
 const pdpBlocks: Block[] = [
   header("#542338"),
-  { y: 120, h: 420, color: "#C5587A", label: "Product image" },
+  { y: 120, h: 420, color: "#C5587A", label: "Product image", component: GALLERY },
   { y: 560, h: 40, color: "#542338", label: "Product title" },
   { y: 616, h: 24, color: "#8A6D5B", label: "Price" },
-  { y: 660, h: 56, color: "#1F1F1F", label: "Add to bag" },
+  { y: 660, h: 56, color: "#1F1F1F", label: "Add to bag", component: STICKY_CTA },
 ];
 
 const SCREENS: SampleScreen[] = [
   { id: "101:1", name: "SPLASH SCREEN", label: null, category: "c1", x: 0, y: 0, height: H, background: "#F8F4F2", blocks: [{ y: 380, h: 120, color: "#542338", label: "Logo" }] },
-  { id: "101:2", name: "WELCOME", label: null, category: "c1", x: 500, y: 0, height: H, background: "#FFFFFF", blocks: [header("#C5587A"), { y: 700, h: 56, color: "#1F1F1F", label: "Get started" }, tabBar] },
+  { id: "101:2", name: "WELCOME", label: null, category: "c1", x: 500, y: 0, height: H, background: "#FFFFFF", blocks: [header("#C5587A"), { y: 700, h: 56, color: "#1F1F1F", label: "Get started", component: START_BUTTON }, tabBar] },
   { id: "101:3", name: "PDP - DEFAULT", label: "Default", category: "c2", x: 2000, y: 0, height: H, background: "#F8F4F2", blocks: [...pdpBlocks, tabBar] },
   {
     id: "101:4",
@@ -59,10 +83,10 @@ const SCREENS: SampleScreen[] = [
     y: 0,
     height: 2000,
     background: "#F8F4F2",
-    blocks: [...pdpBlocks, { y: 760, h: 600, color: "#E9DCD5", label: "Details" }, { y: 1400, h: 500, color: "#D8C3B8", label: "Reviews" }],
+    blocks: [...pdpBlocks, { y: 760, h: 600, color: "#E9DCD5", label: "Details" }, { y: 1400, h: 500, color: "#D8C3B8", label: "Reviews", component: REVIEWS }],
   },
-  { id: "101:5", name: "CART", label: null, category: "c3", x: 4000, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item" }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
-  { id: "101:6", name: "CART", label: null, category: "c3", x: 4500, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item" }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
+  { id: "101:5", name: "CART", label: null, category: "c3", x: 4000, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item", component: GWP_CELL }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
+  { id: "101:6", name: "CART", label: null, category: "c3", x: 4500, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item", component: GWP_CELL }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
 ];
 
 const CATEGORIES: DetectedCategory[] = [
@@ -97,7 +121,8 @@ function tree(s: SampleScreen): FigmaNode {
     children: s.blocks.map((b, i) => ({
       id: `I${s.id};9:${i + 1}`,
       name: b.label ?? `Block ${i + 1}`,
-      type: "FRAME",
+      type: b.component ? "INSTANCE" : "FRAME",
+      ...(b.component ? { componentId: b.component.id } : {}),
       absoluteBoundingBox: { x: s.x + 24, y: s.y + b.y, width: W - 48, height: b.h },
       fills: [{ type: "SOLID", color: hexToFigma(b.color) }],
       children: [
@@ -139,7 +164,7 @@ export async function buildSample(): Promise<AssembledPackage & { zip: Buffer }>
   for (const s of SCREENS) {
     const key = s.id.replace(":", "-");
     renders.set(key, { png: await render(s, 2), scale: 2 });
-    annotations.set(key, buildAnnotations(tree(s), { "S:font-bold": { name: "Font Group/Fonts/Bold" } }));
+    annotations.set(key, buildAnnotations(tree(s), { "S:font-bold": { name: "Font Group/Fonts/Bold" } }, undefined, COMPONENT_INDEX));
   }
 
   const pkg = await assemblePackage({

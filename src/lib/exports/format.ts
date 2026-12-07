@@ -1,7 +1,7 @@
 import { PLATFORM_LABEL, SEVERITIES, type IssueStatus, type Platform } from "@shared/constants";
 import { statusOn } from "@/lib/issues/platforms";
 import { firstLine } from "@/lib/issues/rules";
-import type { ExportDataset, ExportFilter, ExportIssue, ExportScreen } from "./types";
+import type { ExportDataset, ExportFeatureRef, ExportFilter, ExportIssue, ExportScreen } from "./types";
 
 /** Small text helpers shared by the Markdown, CSV and brief renderers. */
 
@@ -82,8 +82,17 @@ export function filterText(f: ExportFilter): string {
   if (f.hasJira !== null) parts.push(`hasJira=${f.hasJira}`);
   if (f.platform) parts.push(`platform=${f.platform}`);
   if (f.assignee) parts.push(`assignee=${f.assignee}`);
+  if (f.feature?.length) parts.push(`feature=${f.feature.join(",")}`);
   if (f.numbers?.length) parts.push(`numbers=${f.numbers.join(",")}`);
   return parts.join(" · ");
+}
+
+/** Jira label of a feature (SPEC §9): `feature-<key>`. */
+export const featureLabel = (key: string) => `feature-${key}`;
+
+/** "GWP (feature) · label feature-gwp" — the Feature line of the report and tasks (PACKAGE-FORMAT §2). */
+export function featureText(f: ExportFeatureRef): string {
+  return `${f.name} (${f.kind}) · label ${featureLabel(f.key)}`;
 }
 
 /** Issues grouped by category (in category order), each group in screen order — the report's layout. */

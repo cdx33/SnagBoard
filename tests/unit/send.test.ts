@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { renderTasks, TASKS_FORMAT } from "@/lib/exports/tasks";
 import { chunks, linkNumbers, scopeSearch, sendApiPath, sendDownloadPath, sendLinkPath } from "@/lib/send/scope";
-import { parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
+import { GROUP_BY_FEATURE_LINE, parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
 import { parseTemplate } from "@/server/send/templates";
 import { dataset } from "./export-fixture";
 
@@ -26,6 +26,8 @@ describe("Send to… templates (prompts/send)", () => {
     expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.track)).toEqual(["create-jira", "fix-in-cursor", "dev-handoff"]);
     expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.onlyNew)).toEqual(["create-jira"]);
     expect(meta["fix-in-cursor"]!.data).toBe("tasks");
+    expect(meta["feature-checklist"]!.data).toBe("features");
+    expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.groupByFeature)).toEqual(["dev-handoff"]);
   });
 
   it("parses front matter and rejects files without it", () => {
@@ -36,10 +38,11 @@ describe("Send to… templates (prompts/send)", () => {
 
   it("Copy text = instructions, a rule, then the data", () => {
     expect(sendText({ body: "Do it." }, "DATA\n\n")).toBe("Do it.\n\n---\n\nDATA\n");
+    expect(sendText({ body: "Do it." }, "DATA", { groupByFeature: true })).toBe(`Do it.\n${GROUP_BY_FEATURE_LINE}\n\n---\n\nDATA\n`);
   });
 });
 
-describe("fix-in-cursor tasks (snag-tasks@2)", () => {
+describe("fix-in-cursor tasks (snag-tasks@3)", () => {
   it("has one task per issue with screen, platform, element, specs, Figma, crop and issue link", () => {
     const md = renderTasks(dataset());
     expect(md).toContain(`<!-- ${TASKS_FORMAT} -->`);
@@ -67,6 +70,7 @@ describe("send scope links", () => {
     expect(scopeSearch(selection)).toBe("?status=all&numbers=3%2C12");
     expect(scopeSearch({ kind: "issue", number: 9 })).toBe("?status=all&numbers=9");
     expect(sendApiPath("abc", filters, "create-jira", true)).toBe("/api/p/abc/send?platform=ios&status=open&template=create-jira&onlyNew=true");
+    expect(sendApiPath("abc", filters, "dev-handoff", false, true)).toBe("/api/p/abc/send?platform=ios&status=open&template=dev-handoff&onlyNew=false&groupByFeature=true");
   });
 
   it("Copy link names the issues when only-new is on or for a selection", () => {
@@ -75,6 +79,7 @@ describe("send scope links", () => {
     expect(sendLinkPath("abc", filters, "report", true, [1, 2])).toBe("/api/p/abc/export.md?platform=ios&status=open&numbers=1%2C2");
     expect(sendLinkPath("abc", selection, "json", false, [3])).toBe("/api/p/abc/export.json?status=all&numbers=3");
     expect(sendDownloadPath("abc", filters, "csv", false, [1])).toBe("/api/p/abc/export.csv?platform=ios&status=open");
+    expect(sendLinkPath("abc", filters, "features", false, [])).toBe("/api/p/abc/features.md");
   });
 
   it("splits long lists for the record API", () => {

@@ -7,7 +7,7 @@ import type { ExportDataset, ExportShot } from "./types";
 const shotJson = (s: ExportShot | null) =>
   s ? { platform: s.platform, url: s.url, width: s.width, height: s.height, round: s.round, uploadedBy: s.uploadedBy, createdAt: s.createdAt } : null;
 
-/** `export.json` — the `snag-export@3` dump (SPEC §9). */
+/** `export.json` — the `snag-export@4` dump (SPEC §9). */
 export function buildExportJson(d: ExportDataset): SnagExport {
   const screenByKey = new Map(d.screens.map((s) => [s.key, s]));
   const perPlatform = <T>(list: readonly Platform[], f: (p: Platform) => T): Partial<Record<Platform, T>> =>
@@ -82,6 +82,7 @@ export function buildExportJson(d: ExportDataset): SnagExport {
         expected: i.expected,
         expectedSpecs: i.expectedSpecs,
         type: i.type,
+        feature: i.feature,
         roundCreated: i.roundCreated,
         jiraKey: i.jiraKey,
         assignee: i.assignee,
@@ -101,5 +102,20 @@ export function buildExportJson(d: ExportDataset): SnagExport {
         replies: i.replies,
       };
     }),
+    features: d.features.map((f) => ({
+      key: f.key,
+      name: f.name,
+      kind: f.kind,
+      vendor: f.vendor,
+      platforms: perPlatform(d.project.platforms, (p) => {
+        const on = f.platforms[p];
+        return { status: on?.status ?? "not_checked", statesChecked: on?.statesChecked.length ?? 0, statesTotal: f.statesToCheck.length, checked: on?.statesChecked ?? [] };
+      }),
+      statesToCheck: f.statesToCheck,
+      screens: f.screens,
+      openIssues: f.openIssues,
+      assignee: f.assignee,
+      notes: f.notes,
+    })),
   };
 }

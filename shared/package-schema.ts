@@ -178,11 +178,22 @@ export const annotationTextSchema = z.object({
   mixed: z.boolean(),
 });
 
+/** A visible component instance (PACKAGE-FORMAT §1, B11). `componentName` = component set name for variants. */
+export const annotationComponentSchema = z.object({
+  nodeId: z.string(),
+  name: z.string(),
+  componentName: z.string().nullable(),
+  variant: z.string().nullable().optional(),
+  box,
+});
+
 export const annotationsSchema = z.object({
   screenKey: screenKeySchema,
   frame: z.object({ width: z.number().positive(), height: z.number().positive() }),
   texts: z.array(annotationTextSchema),
   layers: z.array(z.object({ nodeId: z.string(), name: z.string(), box })),
+  /** Optional: packages made before B11 have none. */
+  components: z.array(annotationComponentSchema).optional(),
   colors: z.array(
     z.object({
       hex: hexColorSchema,
@@ -196,3 +207,4 @@ export const annotationsSchema = z.object({
 
 export type Annotations = z.infer<typeof annotationsSchema>;
 export type AnnotationText = z.infer<typeof annotationTextSchema>;
+export type AnnotationComponent = z.infer<typeof annotationComponentSchema>;

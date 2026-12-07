@@ -89,7 +89,7 @@ export async function assemblePackage(input: AssembleInput): Promise<AssembledPa
     files.set(thumbPath, p.thumb.data);
     const ann =
       input.annotations.get(s.key) ??
-      ({ screenKey: s.key, frame: { width: s.frame.width, height: s.frame.height }, texts: [], layers: [], colors: [], fonts: [] } satisfies Annotations);
+      ({ screenKey: s.key, frame: { width: s.frame.width, height: s.frame.height }, texts: [], layers: [], components: [], colors: [], fonts: [] } satisfies Annotations);
     if (!input.annotations.has(s.key)) warnings.push(`${s.displayName}: no annotations (specs) available`);
     files.set(annotationsPath, JSON.stringify(ann));
     screens.push({

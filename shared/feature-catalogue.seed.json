@@ -1,0 +1,570 @@
+{
+  "format": "snag-catalogue@1",
+  "features": [
+    {
+      "key": "badges",
+      "name": "Badges",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "badges",
+        "badge"
+      ],
+      "statesToCheck": [
+        "New in",
+        "Bestseller"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "sticky-cta-add-to-basket",
+      "name": "Sticky CTA (Add to basket)",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "sticky cta",
+        "add to basket"
+      ],
+      "statesToCheck": [
+        "Default",
+        "Success"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "product-image-gallery",
+      "name": "Product image gallery",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "image vgallery",
+        "vgallery",
+        "image gallery"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "accordions",
+      "name": "Accordions",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "accordion",
+        "accordions"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "sale-price",
+      "name": "Sale price",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "sale price",
+        "pdp sale"
+      ],
+      "statesToCheck": [],
+      "notes": "verify: only the PDP - SALE frame matches; add the price component's name if it has one",
+      "active": true
+    },
+    {
+      "key": "out-of-stock-notify-me",
+      "name": "Out of stock + Notify me",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "out of stock",
+        "notify me",
+        "oos"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "reviews",
+      "name": "Reviews",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "pdp reviews",
+        "see all reviews",
+        "reviews",
+        "review cards"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "webviews",
+      "name": "Webviews",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "webview",
+        "webviews"
+      ],
+      "statesToCheck": [
+        "Routines & sets",
+        "Gift card"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "gwp",
+      "name": "GWP",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "gwp"
+      ],
+      "statesToCheck": [
+        "Not reached",
+        "Reached",
+        "Options",
+        "Redeemed",
+        "Out of stock"
+      ],
+      "notes": "verify: states from the brief; the file has SuperListCell-GWP, GWP Options and GWP Redeemed cells",
+      "active": true
+    },
+    {
+      "key": "multi-threshold-progress-bar",
+      "name": "Multi-threshold progress bar",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "multi threshold",
+        "multithreshold"
+      ],
+      "statesToCheck": [
+        "Step 1",
+        "Step 2",
+        "Step 3"
+      ],
+      "notes": "verify: states = the bar's variants 1 / 2 / 3",
+      "active": true
+    },
+    {
+      "key": "image-banner",
+      "name": "Image Banner",
+      "kind": "module",
+      "vendor": null,
+      "matchRules": [
+        "/image ?banner(?! ?carousel)/"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "image-banner-carousel",
+      "name": "Image Banner Carousel",
+      "kind": "module",
+      "vendor": null,
+      "matchRules": [
+        "image banner carousel"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "media-carousel",
+      "name": "Media Carousel",
+      "kind": "module",
+      "vendor": null,
+      "matchRules": [
+        "media carousel"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "custom-carousel",
+      "name": "Custom Carousel",
+      "kind": "module",
+      "vendor": null,
+      "matchRules": [
+        "custom carousel"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "custom-grid",
+      "name": "Custom Grid",
+      "kind": "module",
+      "vendor": null,
+      "matchRules": [
+        "custom grid"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "product-grid-cell",
+      "name": "Product grid cell",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "product grid cell",
+        "supergrid"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "list-cells",
+      "name": "List cells",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "superlistcell cart",
+        "superlistcell wishlist"
+      ],
+      "statesToCheck": [
+        "Default",
+        "Swipe to delete"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "smart-search",
+      "name": "Smart Search",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "smart search"
+      ],
+      "statesToCheck": [
+        "Default",
+        "Typing",
+        "Error"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "plp-filters",
+      "name": "PLP filters",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "plp filter",
+        "plp filters"
+      ],
+      "statesToCheck": [
+        "Filter",
+        "Filter applied"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "plp-banner",
+      "name": "PLP banner",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "plp banner"
+      ],
+      "statesToCheck": [
+        "Image",
+        "Text"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "related-categories",
+      "name": "Related categories",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "related categories",
+        "related category"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "swipe-to-delete",
+      "name": "Swipe to delete",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "swipe to delete"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "wishlist-quick-add",
+      "name": "Wishlist + quick add",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "wishlist",
+        "quick add"
+      ],
+      "statesToCheck": [
+        "Wishlist",
+        "Quick add",
+        "Empty wishlist"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "country-selector",
+      "name": "Country selector",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "country selector",
+        "country picker",
+        "wheel picker"
+      ],
+      "statesToCheck": [
+        "Country list",
+        "Wheel picker"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "blogs",
+      "name": "Blogs",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "blog",
+        "blogs"
+      ],
+      "statesToCheck": [],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "five-minute-face",
+      "name": "Five Minute Face",
+      "kind": "feature",
+      "vendor": null,
+      "matchRules": [
+        "five minute face",
+        "5 minute face"
+      ],
+      "statesToCheck": [
+        "Step 1",
+        "Step 2",
+        "Step 3",
+        "Step 4",
+        "Step 5",
+        "Tray pre-selection",
+        "Tray",
+        "Tray out of stock"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "onboarding",
+      "name": "Onboarding",
+      "kind": "flow",
+      "vendor": null,
+      "matchRules": [
+        "onboarding",
+        "splash",
+        "splash screen",
+        "start screen",
+        "notification screen",
+        "notification permission"
+      ],
+      "statesToCheck": [
+        "Splash",
+        "Start screen",
+        "Notification permission"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "login-sign-up-forgot-password",
+      "name": "Login / Sign up / Forgot password",
+      "kind": "flow",
+      "vendor": null,
+      "matchRules": [
+        "login",
+        "log in",
+        "sign in",
+        "sign up",
+        "signup",
+        "forgot password"
+      ],
+      "statesToCheck": [
+        "Login",
+        "Sign up",
+        "Forgot password"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "account",
+      "name": "Account",
+      "kind": "flow",
+      "vendor": null,
+      "matchRules": [
+        "account",
+        "my details",
+        "my addresses",
+        "my orders",
+        "single order",
+        "/^\\W*member\\W*$/"
+      ],
+      "statesToCheck": [
+        "Guest",
+        "Member",
+        "My details",
+        "Addresses",
+        "Orders",
+        "Single order"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "empty-states",
+      "name": "Empty states",
+      "kind": "flow",
+      "vendor": null,
+      "matchRules": [
+        "empty"
+      ],
+      "statesToCheck": [
+        "Empty cart",
+        "Empty wishlist",
+        "Empty orders"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "recharge",
+      "name": "Recharge",
+      "kind": "integration",
+      "vendor": "Recharge",
+      "matchRules": [
+        "recharge",
+        "subscription"
+      ],
+      "statesToCheck": [
+        "One-time purchase",
+        "Subscribe",
+        "Recharge portal"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "loyaltylion",
+      "name": "LoyaltyLion",
+      "kind": "integration",
+      "vendor": "LoyaltyLion",
+      "matchRules": [
+        "loyalty lion",
+        "loyaltylion",
+        "loyalty",
+        "earn points"
+      ],
+      "statesToCheck": [
+        "Guest banner",
+        "Member banner",
+        "Loyalty tier",
+        "Rewards portal"
+      ],
+      "notes": "verify: states guessed from the banner variants and the portal screen",
+      "active": true
+    },
+    {
+      "key": "videowise",
+      "name": "Videowise",
+      "kind": "integration",
+      "vendor": "Videowise",
+      "matchRules": [
+        "videowise"
+      ],
+      "statesToCheck": [
+        "Home",
+        "PDP",
+        "Tray",
+        "Flow"
+      ],
+      "notes": null,
+      "active": true
+    },
+    {
+      "key": "match-my-makeup",
+      "name": "Match My Makeup",
+      "kind": "integration",
+      "vendor": null,
+      "matchRules": [
+        "mmm",
+        "match my makeup",
+        "matchmymakeup"
+      ],
+      "statesToCheck": [
+        "Entry banner",
+        "Modal",
+        "Success"
+      ],
+      "notes": "verify: design marked TBC in Figma",
+      "active": true
+    },
+    {
+      "key": "store-availability",
+      "name": "Store availability",
+      "kind": "integration",
+      "vendor": null,
+      "matchRules": [
+        "store avalability",
+        "store availability"
+      ],
+      "statesToCheck": [],
+      "notes": "verify: Figma spells it 'AVALABILITY'; both spellings match",
+      "active": true
+    },
+    {
+      "key": "push-notifications",
+      "name": "Push notifications",
+      "kind": "integration",
+      "vendor": null,
+      "matchRules": [
+        "push",
+        "push notification"
+      ],
+      "statesToCheck": [
+        "Push screen",
+        "Geo push on home"
+      ],
+      "notes": "verify: states from the PUSH and HOME - PUSH (Geo Push) frames",
+      "active": true
+    }
+  ]
+}

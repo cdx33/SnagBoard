@@ -2,13 +2,14 @@ import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EventType } from "@shared/constants";
 import { renderReport } from "@/lib/exports/report";
+import { renderFeatures } from "@/lib/exports/features";
 import { renderTasks } from "@/lib/exports/tasks";
 import { buildExportJson } from "@/lib/exports/json";
 import type { ExportDataset, ExportFilter } from "@/lib/exports/types";
 import { sendText, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
 import { getDb } from "../db";
 import { events, issues, type Project } from "../db/schema";
-import { loadExportData } from "../exports/data";
+import { loadExportData, loadFeaturesExport } from "../exports/data";
 
 /** Send to… (SPEC §9.1): the text to copy, the only-new rule, and recording a send. */
 
@@ -45,6 +46,8 @@ export function renderSendData(template: Pick<SendTemplate, "data">, d: ExportDa
       return renderTasks(d);
     case "json":
       return `\`\`\`json\n${JSON.stringify(buildExportJson(d), null, 2)}\n\`\`\``;
+    case "features":
+      return renderFeatures(d);
   }
 }
 
@@ -60,10 +63,14 @@ export async function buildSend(
   filter: ExportFilter & { screen?: string },
   onlyNew: boolean,
   appUrl: string,
+  opts: { groupByFeature?: boolean } = {},
 ): Promise<SendPayload> {
+  // The feature checklist covers every project feature: no issue scope, nothing to record (SPEC §9.1).
+  if (template.data === "features") return { text: sendText(template, renderFeatures(await loadFeaturesExport(project, appUrl))), numbers: [] };
   const skip = onlyNew ? await unchangedSince(project.id, template.id) : null;
   const data = await loadExportData(project, filter, { appUrl, specs: true, skip });
-  return { text: sendText(template, renderSendData(template, data)), numbers: data.issues.map((i) => i.number) };
+  const groupByFeature = template.groupByFeature && opts.groupByFeature === true;
+  return { text: sendText(template, renderSendData(template, data), { groupByFeature }), numbers: data.issues.map((i) => i.number) };
 }
 
 /**

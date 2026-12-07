@@ -6,7 +6,7 @@ import { uploadUrlRequestSchema, type UploadUrlResponse } from "@/lib/storage-up
 import { getTeam } from "@/server/auth/team";
 import { assertSameOrigin } from "@/server/auth/request";
 import { ApiError, formatBytes, handle, parseJson } from "@/server/http";
-import { assertImporting } from "@/server/services/import";
+import { assertImporting, assertReady } from "@/server/services/import";
 import { assertBuildShotTarget } from "@/server/services/steps";
 import { getStorage } from "@/server/storage";
 
@@ -24,13 +24,18 @@ function parsePayload(clientPayload: string | null): unknown {
   }
 }
 
-/** Import files (team, project still importing). Overwritable, so a resumed import can re-upload. */
+/** Import files (team, project still importing). Overwritable, so a resumed import can re-upload. Refresh files: team, ready project. */
 async function importRules(pathname: string, clientPayload: string | null): Promise<UploadRules | null> {
   const target = parseProjectFilePath(pathname);
   if (!target) return null;
   if (!(await getTeam())) throw new ApiError("unauthorized", "Team only. Unlock with the team passcode.");
   const parsed = uploadClientPayloadSchema.safeParse(parsePayload(clientPayload));
   if (!parsed.success || parsed.data.projectId !== target.projectId) throw new ApiError("forbidden", "Upload path and project don't match.");
+  // Refresh design data (SPEC §10) writes new revision paths of a ready project; never overwrites.
+  if (target.refresh) {
+    await assertReady(target.projectId);
+    return { allowedContentTypes: FILE_CONTENT_TYPES[target.kind], maxBytes: FILE_MAX_BYTES[target.kind], overwrite: false };
+  }
   await assertImporting(target.projectId);
   return { allowedContentTypes: FILE_CONTENT_TYPES[target.kind], maxBytes: FILE_MAX_BYTES[target.kind], overwrite: true };
 }

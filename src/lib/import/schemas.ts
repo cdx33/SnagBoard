@@ -109,8 +109,9 @@ export const FILE_MAX_BYTES: Record<FileKind, number> = {
 };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** Import paths are `<kind>/<key>.<ext>`; Refresh design data (SPEC §10) adds a revision: `<kind>/<key>.r<ms>.<ext>`. */
 const projectFilePattern = new RegExp(
-  `^projects/(${UUID})/(screens/\\d+-\\d+\\.(?:webp|png)|thumbs/\\d+-\\d+\\.webp|annotations/\\d+-\\d+\\.json)$`,
+  `^projects/(${UUID})/(screens/\\d+-\\d+(\\.r\\d{10,16})?\\.(?:webp|png)|thumbs/\\d+-\\d+(\\.r\\d{10,16})?\\.webp|annotations/\\d+-\\d+(\\.r\\d{10,16})?\\.json)$`,
 );
 
 export function projectFilePrefix(projectId: string): string {
@@ -123,10 +124,15 @@ export function projectFilePath(projectId: string, packagePath: string): string 
 }
 
 /** Parses an upload pathname; null when it is not a project file path we accept. */
-export function parseProjectFilePath(pathname: string): { projectId: string; kind: FileKind } | null {
+export function parseProjectFilePath(pathname: string): { projectId: string; kind: FileKind; refresh: boolean } | null {
   const m = projectFilePattern.exec(pathname);
   if (!m) return null;
-  return { projectId: m[1]!, kind: m[2]!.split("/")[0] as FileKind };
+  return { projectId: m[1]!, kind: m[2]!.split("/")[0] as FileKind, refresh: Boolean(m[3] ?? m[4] ?? m[5]) };
+}
+
+/** Refresh design data upload path: `<kind>/<key>.<ext>` of the package → `projects/<id>/<kind>/<key>.r<ms>.<ext>`. */
+export function refreshFilePath(projectId: string, packagePath: string, stamp: number): string {
+  return projectFilePath(projectId, packagePath.replace(/(\.[a-z]+)$/, `.r${stamp}$1`));
 }
 
 /** Upload-URL request payload (`clientPayload`) for import files. */

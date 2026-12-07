@@ -32,6 +32,8 @@ export interface IssueDto {
   type: IssueType | null;
   /** The annotated element the issue was created over (SPEC §6.2 "Expected"); null when none. */
   expectedSpecs: ExpectedSpecs | null;
+  /** Catalogue feature the issue belongs to (SPEC §6.2); null when none. */
+  featureId: string | null;
   lastSentAt: string | null;
   lastSentTo: string | null;
   authorName: string;

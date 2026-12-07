@@ -38,3 +38,14 @@ export function replyIdParam(id: string): string {
   if (!uuid.safeParse(id).success) throw new ApiError("not_found", "Reply not found.");
   return id;
 }
+
+/** Catalogue feature / occurrence ids are uuids; anything else is a 404. */
+export function featureIdParam(id: string): string {
+  if (!uuid.safeParse(id).success) throw new ApiError("not_found", "Feature not found.");
+  return id;
+}
+
+export function occurrenceIdParam(id: string): string {
+  if (!uuid.safeParse(id).success) throw new ApiError("not_found", "Not found.");
+  return id;
+}
