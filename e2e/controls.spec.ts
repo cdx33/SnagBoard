@@ -547,11 +547,18 @@ test("Align: pins on the build shot follow the transform", async ({ page }) => {
   await draft.getByLabel("What's wrong").fill("Hero image is cropped");
   await draft.getByRole("button", { name: /^Save/ }).click();
   await expect(draft).toBeHidden();
-  const pinBox = async () => (await page.getByTestId("screen-canvas").getByRole("button", { name: /^Issue #\d+: Hero/ }).last().boundingBox())!;
-  const before = await pinBox();
+  const pin = page.getByTestId("screen-canvas").getByRole("button", { name: /^Issue #\d+: Hero/ }).last();
+  // The saved pin replaces the optimistic one: read until a box is there.
+  let before = { x: 0, y: 0, width: 0, height: 0 };
+  await expect(async () => {
+    const b = await pin.boundingBox();
+    expect(b).not.toBeNull();
+    before = b!;
+  }).toPass({ timeout: 10_000 });
   await page.keyboard.press("a");
   for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowRight");
-  await expect.poll(async () => (await pinBox()).x).toBeGreaterThan(before.x + 10);
+  // The pin re-renders while Align opens: read its box again until it has moved.
+  await expect.poll(async () => (await pin.boundingBox())?.x ?? -1).toBeGreaterThan(before.x + 10);
   await alignPanel(page).getByRole("button", { name: "Reset" }).click();
   await alignPanel(page).getByRole("button", { name: "Done" }).click();
   await compare(page, "Side by side").click();
