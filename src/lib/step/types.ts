@@ -13,6 +13,8 @@ export interface StepProject {
   figmaFileKey: string;
   /** Platforms this project checks (≥ 1, UI order). */
   platforms: Platform[];
+  /** Device viewport height (design px): "Fit screen" fits this much of a long screen. */
+  viewportHeight: number;
 }
 
 export interface StepCategory {

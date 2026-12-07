@@ -1,98 +1,84 @@
 "use client";
 
+import { HelpCircleIcon } from "lucide-react";
 import { useState } from "react";
-import { useShortcuts } from "@/hooks/use-shortcuts";
+import { Hint } from "@/components/app/hint";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useShortcuts } from "@/hooks/use-shortcuts";
+import { HELP_SECTIONS } from "./help-content";
 
-type Shortcut = { keys: string[]; label: string };
+/** The "Tools & shortcuts" list (SPEC §6.1 Help): sections of icon · name · description · keys. */
+export function HelpList() {
+  return (
+    <div className="flex flex-col gap-3">
+      {HELP_SECTIONS.map((section) => (
+        <section key={section.title} aria-label={section.title} className="flex flex-col gap-1">
+          <h3 className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{section.title}</h3>
+          <ul className="flex flex-col">
+            {section.rows.map((row) => (
+              <li key={`${section.title}-${row.name}`} className="flex items-start gap-2.5 rounded-md px-1 py-1.5">
+                <row.icon className="mt-0.5 size-4 shrink-0 text-neutral-500" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm leading-tight font-medium">{row.name}</p>
+                  <p className="text-muted-foreground text-xs leading-snug">{row.description}</p>
+                </div>
+                {row.keys.length > 0 ? (
+                  <span className="flex shrink-0 gap-1 pt-0.5">
+                    {row.keys.map((k) => (
+                      <kbd key={k} className="rounded border bg-neutral-50 px-1.5 py-0.5 font-sans text-[11px] leading-none text-neutral-700">
+                        {k}
+                      </kbd>
+                    ))}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p className="text-muted-foreground border-t px-1 pt-2 text-xs">Shortcuts don&apos;t fire while you type in a field.</p>
+    </div>
+  );
+}
 
-/** The `?` sheet (SPEC §11), grouped. */
-export const STEP_SHORTCUTS: readonly { title: string; items: readonly Shortcut[] }[] = [
-  {
-    title: "Navigation",
-    items: [
-      { keys: ["←", "→"], label: "Previous / next screen (in re-check: only screens still to re-check)" },
-      { keys: ["R"], label: "Mark reviewed / not reviewed (on the shown platform)" },
-      { keys: ["P"], label: "Switch platform (iOS / Android)" },
-      { keys: ["M"], label: "Open the map (type to search, Enter jumps to the first match)" },
-      { keys: ["?"], label: "This list" },
-    ],
-  },
-  {
-    title: "Canvas",
-    items: [
-      { keys: ["Space"], label: "Hold and drag to pan" },
-      { keys: ["+", "−"], label: "Zoom in / out (= also zooms in)" },
-      { keys: ["0"], label: "Fit width" },
-      { keys: ["Ctrl/⌘", "scroll"], label: "Zoom at the cursor" },
-      { keys: ["O"], label: "Overlay build on design" },
-      { keys: ["S"], label: "Specs overlay" },
-      { keys: ["Alt/⌥", "hover"], label: "Measure spacing to the neighbours and frame edges (design)" },
-      { keys: ["Ctrl/⌘", "V"], label: "Paste a build shot" },
-    ],
-  },
-  {
-    title: "Tools",
-    items: [
-      { keys: ["C"], label: "Comment tool (click = pin, drag = box)" },
-      { keys: ["H"], label: "Hand tool (drag to pan)" },
-      { keys: ["I"], label: "Colour picker (click copies the hex)" },
-      { keys: ["Shift", "click"], label: "Colour picker: copy the spec line" },
-      { keys: ["Esc"], label: "Leave the colour picker (C does too)" },
-    ],
-  },
-  {
-    title: "Overlay Align",
-    items: [
-      { keys: ["←", "↑", "→", "↓"], label: "Move the build shot 1 px" },
-      { keys: ["Shift", "arrow"], label: "Move it 10 px" },
-      { keys: ["+", "−"], label: "Scale it by 1 %" },
-      { keys: ["Esc"], label: "Done aligning (Enter too)" },
-    ],
-  },
-  {
-    title: "Issues",
-    items: [
-      { keys: ["1", "2", "3"], label: "Open thread: set P1 / P2 / P3" },
-      { keys: ["E"], label: "Open thread: resolve, or reopen" },
-      { keys: ["↑", "↓"], label: "Open thread: previous / next issue in the list" },
-      { keys: ["Ctrl/⌘", "Enter"], label: "Save a comment, an edit or a reply" },
-      { keys: ["Esc"], label: "Cancel a comment, close a thread, the map or a dialog" },
-      { keys: ["←", "→"], label: "In a filter (All · Open · Mine…): choose the option" },
-    ],
-  },
-];
+/** The step's "?" button and its "Tools & shortcuts" popover (controlled: `?` and ⋯ → Help open it too). */
+export function HelpPopover({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <Hint label="Tools & shortcuts" keys="?">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Tools & shortcuts" data-tour="help">
+            <HelpCircleIcon />
+          </Button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={10}
+        aria-label="Tools & shortcuts"
+        role="dialog"
+        className="max-h-[min(70dvh,640px)] w-[26rem] overflow-y-auto p-3"
+      >
+        <h2 className="px-1 text-sm font-semibold">Tools &amp; shortcuts</h2>
+        <HelpList />
+      </PopoverContent>
+    </Popover>
+  );
+}
 
-/** `?` shortcut sheet (SPEC §11). */
+/** The same list as a dialog, for pages without the step toolbar (dashboard). */
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>On a screen. Shortcuts don&apos;t fire while you type in a field.</DialogDescription>
+          <DialogTitle>Tools &amp; shortcuts</DialogTitle>
+          <DialogDescription>On a screen.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
-          {STEP_SHORTCUTS.map((group) => (
-            <section key={group.title} aria-label={group.title} className="flex flex-col gap-2">
-              <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{group.title}</h3>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2 text-sm">
-                {group.items.map((s) => (
-                  <div key={s.label} className="contents">
-                    <dt className="flex gap-1">
-                      {s.keys.map((k) => (
-                        <kbd key={k} className="rounded border bg-neutral-50 px-1.5 py-0.5 font-sans text-xs">
-                          {k}
-                        </kbd>
-                      ))}
-                    </dt>
-                    <dd className="text-muted-foreground">{s.label}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+        <HelpList />
       </DialogContent>
     </Dialog>
   );

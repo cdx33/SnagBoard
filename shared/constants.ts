@@ -111,6 +111,8 @@ export const LIMITS = {
   /** SPEC §6.1 overlay Align: scale range and max offset (× the frame size). */
   overlayScale: { min: 0.25, max: 4 },
   overlayMaxOffsetFrames: 2,
+  /** SPEC §6.1 Align "Skip status bar": the build's status bar height in design px (shot fitted to the design width). */
+  statusBar: { ios: 54, android: 32 },
   uploadConcurrency: 4,
   uploadRetries: 3,
 } as const;

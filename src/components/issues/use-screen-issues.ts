@@ -64,6 +64,11 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const apply = useCallback((fn: ListFn) => void mutate((cur) => fn(cur ?? latest.current), { revalidate: false }), [mutate]);
   const current = useCallback((id: string) => latest.current.find((i) => i.id === id) ?? null, []);
 
+  /** Last row the server returned per issue: newer than `latest` until SWR re-renders. */
+  const saved = useRef(new Map<string, IssueDto>());
+  /** Edits of one issue go out one after another, so a quick second edit (1 then E) sends the new version, not a stale one. */
+  const queue = useRef(new Map<string, Promise<unknown>>());
+
   /** Optimistic write: `optimistic` null removes the row. Handles 409 / 404 / errors (rethrows). */
   const write = useCallback(
     async (issue: IssueDto, optimistic: IssueDto | null, request: () => Promise<Row>): Promise<IssueDto> => {
@@ -71,6 +76,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
       apply(optimistic ? upsert(optimistic) : drop(issue.id));
       try {
         const { issue: row } = await request();
+        saved.current.set(row.id, row);
         apply(optimistic ? upsert(row) : drop(issue.id));
         return row;
       } catch (err) {
@@ -97,11 +103,23 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
 
   const patch = useCallback(
     (issue: IssueDto, change: IssueChange) => {
-      const before = current(issue.id) ?? issue;
-      const optimistic = applyChange(before, change, "", new Date().toISOString());
-      return write(issue, optimistic, () =>
-        requestJson<Row>("PATCH", issuePath(slug, issue.number), { version: before.version, ...change }),
-      );
+      const send = () => {
+        const shown = current(issue.id) ?? issue;
+        const server = saved.current.get(issue.id);
+        const before = server && server.version > shown.version ? server : shown;
+        const optimistic = applyChange(before, change, "", new Date().toISOString());
+        return write(issue, optimistic, () =>
+          requestJson<Row>("PATCH", issuePath(slug, issue.number), { version: before.version, ...change }),
+        );
+      };
+      const prev = queue.current.get(issue.id);
+      const run = prev ? prev.then(send) : send();
+      const settled = run.catch(() => undefined);
+      queue.current.set(issue.id, settled);
+      void settled.then(() => {
+        if (queue.current.get(issue.id) === settled) queue.current.delete(issue.id);
+      });
+      return run;
     },
     [current, slug, write],
   );

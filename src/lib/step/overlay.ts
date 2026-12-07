@@ -1,4 +1,5 @@
-import { LIMITS } from "@shared/constants";
+import { LIMITS, type Platform } from "@shared/constants";
+import type { Annotations } from "@shared/package-schema";
 import type { OverlayTransform } from "@shared/expected-specs";
 import { aspectDifference } from "./aspect";
 
@@ -89,4 +90,23 @@ export function overlayContentHeight(frame: Size, shot: Size, t: OverlayTransfor
 export function overlayLabel(t: OverlayTransform): string {
   const sign = (n: number) => (n > 0 ? `+${round2(n)}` : n < 0 ? `−${round2(-n)}` : "0");
   return `${sign(t.dx)}, ${sign(t.dy)} · ${Math.round(t.scale * 1000) / 10} %`;
+}
+
+/** Height of the design's own status bar: a layer named like "Status bar" at the top of the frame, else 0. */
+export function designStatusBarHeight(annotations: Pick<Annotations, "layers"> | null | undefined): number {
+  const bar = annotations?.layers.find((l) => /status[\s_-]?bar/i.test(l.name) && l.box.y <= 1 && l.box.h > 0 && l.box.h < 120);
+  return bar ? Math.round(bar.box.y + bar.box.h) : 0;
+}
+
+/**
+ * "Skip status bar" (SPEC §6.1 Align): moves the shot up by the build's status bar, minus the design's own, so the
+ * content tops line up. Keeps the scale and x offset.
+ */
+export function skipStatusBar(t: OverlayTransform, platform: Platform, designBar: number, frame: Size): OverlayTransform {
+  return clampOverlay({ ...t, dy: designBar - LIMITS.statusBar[platform] * t.scale }, frame);
+}
+
+/** "Fit to design width": scale 100 %, left edges together; keeps the vertical offset. */
+export function fitDesignWidth(t: OverlayTransform, frame: Size): OverlayTransform {
+  return clampOverlay({ ...t, dx: 0, scale: 1 }, frame);
 }

@@ -4,7 +4,7 @@ import { aspectDifference, hasAspectWarning } from "./aspect";
 import { buildShotPath, parseBuildShotPath } from "./build-shot";
 import { specLine, specsOf } from "@shared/expected-specs";
 import { countMatches, fontKey } from "./specs";
-import { fitZoom, stepZoom } from "./zoom";
+import { fitScreenZoom, fitZoom, stepZoom } from "./zoom";
 
 const PROJECT = "0b6a3c5e-3f1d-4b9a-9c1e-2d7f8a6b5c4d";
 
@@ -81,5 +81,18 @@ describe("specs", () => {
     expect(countMatches(annotations, { kind: "color", hex: "#C5587A" })).toBe(1);
     expect(countMatches(annotations, { kind: "color", hex: "#FFFFFF" })).toBe(0);
     expect(countMatches(annotations, null)).toBe(0);
+  });
+});
+
+describe("fit screen zoom", () => {
+  it("fits one screen-height in the pane's width and height", () => {
+    // Tall pane: width wins.
+    expect(fitScreenZoom({ width: 494, height: 2000 }, { width: 430, height: 932 }, 932, 32)).toBeCloseTo(1);
+    // Short pane: height wins.
+    expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 932 }, 932, 32)).toBeCloseTo(0.5);
+    // Long screen: only the device viewport has to fit.
+    expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBeCloseTo(0.5);
+    // Small phone in a big pane: scales up (no tiny phone in grey).
+    expect(fitScreenZoom({ width: 1000, height: 1000 }, { width: 375, height: 667 }, 667, 32)).toBeCloseTo(936 / 667);
   });
 });

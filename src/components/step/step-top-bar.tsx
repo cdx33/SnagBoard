@@ -1,9 +1,9 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, KeyboardIcon, LayoutDashboardIcon, LayoutGridIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { cn } from "cn";
 import Link from "next/link";
 import { LinkPending } from "@/components/app/link-pending";
-import type { ReactElement } from "react";
 import { NameChip } from "@/components/app/name-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,24 +11,74 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Hint } from "@/components/app/hint";
 import { APP_NAME } from "@/lib/app-name";
 import { copyText } from "@/lib/clipboard";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
+import type { ReviewOrder } from "@/lib/step/review-flow";
 import { figmaFrameUrl, type StepProject, type StepScreen } from "@/lib/step/types";
 
-function Hint({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
+/**
+ * One review pill per platform (SPEC §6.1): filled green with ✓ = reviewed, outlined with ○ = not yet. Click toggles
+ * that platform; R toggles the shown one.
+ */
+function ReviewPill({
+  label,
+  name,
+  reviewed,
+  shown,
+  multi,
+  readOnly,
+  onClick,
+}: {
+  label: string;
+  /** Accessible name ("Reviewed on iOS" / "Reviewed"). */
+  name: string;
+  reviewed: boolean;
+  shown: boolean;
+  multi: boolean;
+  readOnly: boolean;
+  onClick: () => void;
+}) {
+  const where = multi ? ` on ${label}` : "";
+  const tip = readOnly
+    ? reviewed
+      ? `Reviewed${where}`
+      : `Not reviewed${where} yet`
+    : `${reviewed ? `Reviewed${where} — click to undo` : `Not reviewed${where} yet — click to mark it`}${shown ? "" : ` (you are looking at the other platform)`}`;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>
-        {label}
-        {keys ? <kbd className="ml-1.5 opacity-70">{keys}</kbd> : null}
-      </TooltipContent>
-    </Tooltip>
+    <Hint label={tip} keys={shown && !readOnly ? "R" : undefined}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={name}
+        aria-pressed={reviewed}
+        aria-disabled={readOnly || undefined}
+        data-testid={multi ? `review-pill-${label.toLowerCase()}` : "review-pill"}
+        data-shown={shown || undefined}
+        onClick={readOnly ? undefined : onClick}
+        className={cn(
+          "gap-1.5 rounded-full px-3",
+          reviewed
+            ? "border-green-700 bg-green-600 text-white hover:bg-green-700 hover:text-white"
+            : "border-neutral-400 border-dashed bg-white text-neutral-800 hover:bg-neutral-50",
+          multi && shown && "font-semibold",
+          readOnly && "cursor-default",
+        )}
+      >
+        {reviewed ? <CheckIcon aria-hidden className="size-3.5 stroke-[3]" /> : <CircleIcon aria-hidden className="size-3.5" />}
+        <span>{multi ? label : "Reviewed"}</span>
+        <span className={cn("text-xs font-normal", reviewed ? "text-green-50" : "text-neutral-500", multi ? "hidden min-[1400px]:inline" : "sr-only")}>
+          {reviewed ? "reviewed" : "to review"}
+        </span>
+      </Button>
+    </Hint>
   );
 }
 
@@ -46,9 +96,12 @@ export function StepTopBar({
   onPrev,
   onNext,
   onFirst,
-  onToggleReviewed,
+  onToggleReviewedFor,
   onMap,
-  onShortcuts,
+  onHelp,
+  onShowTips,
+  reviewOrder,
+  onReviewOrder,
   onPasteSuggestions,
   onDeleteScreen,
   readOnly,
@@ -65,9 +118,15 @@ export function StepTopBar({
   onPrev: () => void;
   onNext: () => void;
   onFirst: () => void;
-  onToggleReviewed: () => void;
+  /** Toggles Reviewed for one platform (pill click). */
+  onToggleReviewedFor: (p: Platform) => void;
   onMap: () => void;
-  onShortcuts: () => void;
+  /** Opens the Tools & shortcuts popover. */
+  onHelp: () => void;
+  /** Starts the first-visit tips again. */
+  onShowTips?: () => void;
+  reviewOrder: ReviewOrder;
+  onReviewOrder: (order: ReviewOrder) => void;
   onPasteSuggestions: () => void;
   /** Team only (SPEC §2); absent for everyone else and when read-only. */
   onDeleteScreen?: () => void;
@@ -75,9 +134,7 @@ export function StepTopBar({
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
 }) {
-  const reviewed = screen.reviewed[platform] !== null;
   const multi = project.platforms.length > 1;
-  const others = project.platforms.filter((p) => p !== platform);
   return (
     <header className="z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-white px-3">
       <Link href="/" className="hidden font-semibold tracking-tight xl:block">
@@ -129,57 +186,50 @@ export function StepTopBar({
               <XIcon /> Exit re-check
             </Button>
           </>
-        ) : readOnly ? null : (
-          <Hint label={reviewed ? "Mark as not reviewed" : "Mark reviewed"} keys="R">
-            <Button
-              variant="outline"
-              size="sm"
-              aria-pressed={reviewed}
-              onClick={onToggleReviewed}
-              className="aria-pressed:border-green-600 aria-pressed:bg-green-600 aria-pressed:text-white aria-pressed:hover:bg-green-700"
-            >
-              {reviewed ? <CheckIcon aria-hidden /> : <CircleIcon aria-hidden />} {multi ? `Reviewed on ${PLATFORM_LABEL[platform]}` : "Reviewed"}
-            </Button>
-          </Hint>
-        )}
-        {multi && !recheck
-          ? others.map((p) => (
-              <span
+        ) : (
+          <div role="group" aria-label="Reviewed" className="flex items-center gap-1" data-tour="review-pills">
+            {project.platforms.map((p) => (
+              <ReviewPill
                 key={p}
-                className="text-muted-foreground hidden items-center gap-0.5 px-1 text-xs whitespace-nowrap md:flex"
-                data-testid={`reviewed-${p}`}
-                title={screen.reviewed[p] ? `Reviewed on ${PLATFORM_LABEL[p]}` : `Not reviewed on ${PLATFORM_LABEL[p]} yet`}
-              >
-                {screen.reviewed[p] ? <CheckIcon className="size-3 text-green-700" aria-hidden /> : <CircleIcon className="size-3" aria-hidden />}
-                {PLATFORM_LABEL[p]}
-                <span className="sr-only">{screen.reviewed[p] ? " reviewed" : " not reviewed"}</span>
-              </span>
-            ))
-          : null}
+                label={PLATFORM_LABEL[p]}
+                name={multi ? `Reviewed on ${PLATFORM_LABEL[p]}` : "Reviewed"}
+                reviewed={screen.reviewed[p] !== null}
+                shown={p === platform}
+                multi={multi}
+                readOnly={readOnly}
+                onClick={() => onToggleReviewedFor(p)}
+              />
+            ))}
+          </div>
+        )}
         <Hint label="Map of all screens" keys="M">
-          <Button variant="ghost" size="sm" onClick={onMap}>
+          <Button variant="ghost" size="sm" onClick={onMap} aria-label="Map">
             <LayoutGridIcon /> <span className="hidden lg:inline">Map</span>
           </Button>
         </Hint>
+        <Hint label="Dashboard">
         <Button variant="ghost" size="sm" asChild>
-          <Link href={`/p/${project.slug}/dashboard`}>
+          <Link href={`/p/${project.slug}/dashboard`} aria-label="Dashboard">
             <LinkPending>
               <LayoutDashboardIcon />
             </LinkPending>{" "}
             <span className="hidden lg:inline">Dashboard</span>
           </Link>
         </Button>
+        </Hint>
         <Hint label="Copy a link to this screen">
-          <Button variant="ghost" size="sm" onClick={copyLink}>
+          <Button variant="ghost" size="sm" onClick={copyLink} aria-label="Share">
             <LinkIcon /> <span className="hidden lg:inline">Share</span>
           </Button>
         </Hint>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="More">
-              <MoreHorizontalIcon />
-            </Button>
-          </DropdownMenuTrigger>
+          <Hint label="More">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="More">
+                <MoreHorizontalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuItem asChild>
               <a href={figmaFrameUrl(project.figmaFileKey, screen.figmaNodeId)} target="_blank" rel="noreferrer">
@@ -199,10 +249,25 @@ export function StepTopBar({
                 <Trash2Icon /> Delete screen…
               </DropdownMenuItem>
             ) : null}
+            {multi && !readOnly ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-muted-foreground text-xs">Review order</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={reviewOrder} onValueChange={(v) => onReviewOrder(v === "one" ? "one" : "both")}>
+                  <DropdownMenuRadioItem value="both">Both platforms per screen</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="one">One platform at a time</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </>
+            ) : null}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onShortcuts}>
-              <KeyboardIcon /> Keyboard shortcuts
+            <DropdownMenuItem onSelect={onHelp}>
+              <HelpCircleIcon /> Help — tools &amp; shortcuts
             </DropdownMenuItem>
+            {onShowTips ? (
+              <DropdownMenuItem onSelect={onShowTips}>
+                <LightbulbIcon /> Show tips again
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <div className="hidden xl:block">

@@ -147,6 +147,17 @@ Files: in dev and tests `STORAGE_DRIVER` defaults to `local` — uploads go to `
 Checks: `npm run lint` · `npm run typecheck` · `npm test` (Vitest) · `npm run test:e2e` (Playwright; starts its own
 dev server on port 3100 and needs `TEAM_PASSCODE` + a reachable database).
 
+**Tests without Neon (local Postgres):** `scripts/local-db.sh up` starts a local Postgres 16 cluster (Debian/Ubuntu
+`pg_ctlcluster`, as in the Claude Code cloud container), creates `snag_e2e` and `snag_unit`, starts a small shim that
+speaks Neon's HTTP protocol (`scripts/neon-local-http.ts`, port 4444) and migrates both. Then point the app at it:
+```bash
+export NO_PROXY="$NO_PROXY,127.0.0.1,localhost" NEON_LOCAL_HTTP_URL=http://127.0.0.1:4444/sql
+DATABASE_URL=postgres://snag:snag@localhost:5432/snag_unit npm test
+DATABASE_URL=postgres://snag:snag@localhost:5432/snag_e2e npm run test:e2e
+```
+`NEON_LOCAL_HTTP_URL` is ignored on Vercel. `UX_REVIEW=1 npx playwright test e2e/ux-review.spec.ts` re-captures the
+step-view screenshots in `docs/ux-review/`.
+
 Database changes: edit `src/server/db/schema.ts` → `npm run db:generate` → commit the new file in `drizzle/`.
 Vercel runs `npm run db:migrate && next build` (`vercel-build`), so merged migrations apply on deploy.
 If env vars are missing the app shows a "not set up yet" page listing them, and Vercel builds fail with the same list.

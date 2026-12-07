@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   IDENTITY,
+  designStatusBarHeight,
+  fitDesignWidth,
+  skipStatusBar,
   buildToFrame,
   buildToFrameWith,
   clampOverlay,
@@ -63,5 +66,28 @@ describe("overlay transform", () => {
     expect(isIdentity(IDENTITY)).toBe(true);
     expect(isIdentity(null)).toBe(true);
     expect(isIdentity({ dx: 1, dy: 0, scale: 1 })).toBe(false);
+  });
+});
+
+describe("Align panel helpers", () => {
+  const frame = { width: 430, height: 932 };
+  const layer = (name: string, y: number, h: number) => ({ nodeId: name, name, box: { x: 0, y, w: 430, h } });
+
+  it("finds the design's status bar layer at the top, else 0", () => {
+    expect(designStatusBarHeight({ layers: [layer("Status Bar", 0, 47)] })).toBe(47);
+    expect(designStatusBarHeight({ layers: [layer("status_bar", 0, 44.4)] })).toBe(44);
+    expect(designStatusBarHeight({ layers: [layer("Status Bar", 300, 47)] })).toBe(0);
+    expect(designStatusBarHeight({ layers: [layer("Header", 0, 47)] })).toBe(0);
+    expect(designStatusBarHeight(null)).toBe(0);
+  });
+
+  it("skip status bar shifts up by the build's bar minus the design's", () => {
+    expect(skipStatusBar({ dx: 3, dy: 10, scale: 1 }, "ios", 0, frame)).toEqual({ dx: 3, dy: -54, scale: 1 });
+    expect(skipStatusBar({ dx: 0, dy: 0, scale: 1 }, "android", 0, frame)).toEqual({ dx: 0, dy: -32, scale: 1 });
+    expect(skipStatusBar({ dx: 0, dy: 0, scale: 1 }, "ios", 47, frame)).toEqual({ dx: 0, dy: -7, scale: 1 });
+  });
+
+  it("fit to design width resets scale and x, keeps y", () => {
+    expect(fitDesignWidth({ dx: 12, dy: -20, scale: 1.2 }, frame)).toEqual({ dx: 0, dy: -20, scale: 1 });
   });
 });

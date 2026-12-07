@@ -40,7 +40,7 @@ export function BuildDropZone({
     >
       <ImagePlusIcon className="text-muted-foreground size-8" />
       <div className="flex flex-col gap-1">
-        <p className="font-medium">Add {platform ? `the ${platform} build shot` : "a build shot"}</p>
+        <p className="font-medium">{platform ? `Add ${platform} screenshot` : "Add a build shot"}</p>
         <p className="text-muted-foreground text-sm">
           Drop a screenshot of the app here, choose a file, or paste it with <kbd className="font-sans">Ctrl/⌘ V</kbd>.
         </p>

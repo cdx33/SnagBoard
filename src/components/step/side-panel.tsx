@@ -52,7 +52,7 @@ export function SidePanel({
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
         <div className="flex items-center gap-2 border-b px-3 py-2">
-          <TabsList>
+          <TabsList data-tour="side-panel">
             <TabsTrigger value="issues">
               Issues
               {issueCount > 0 ? (
@@ -81,62 +81,77 @@ export function SidePanel({
   );
 }
 
-/** "Mark reviewed & next" — the primary action at the end of a step. */
+/** Where the review goes next, in words ("Android on this screen", "CART"). */
+export type ReviewNextLabel = { kind: "platform" | "screen"; text: string } | null;
+
+/**
+ * "Mark reviewed & next" — the primary action at the end of a step (SPEC §6.1). Says where it goes next; once the
+ * shown platform is reviewed it offers that next place without marking anything.
+ */
 export function ReviewFooter({
   reviewed,
-  isLast,
   readOnly,
+  next,
   onReviewNext,
-  onNext,
+  onFollow,
   onToggleReviewed,
-  unreviewedLeft,
-  onNextUnreviewed,
-  onDashboard,
+  end,
 }: {
   reviewed: boolean;
-  isLast: boolean;
   readOnly: boolean;
+  /** Null = this is the end (last screen, nothing left on this screen). */
+  next: ReviewNextLabel;
   onReviewNext: () => void;
-  onNext: () => void;
+  /** Goes to `next` without marking. */
+  onFollow: () => void;
   onToggleReviewed: () => void;
-  /** Other screens not reviewed yet (for the last screen's "what next"). */
-  unreviewedLeft: number;
-  onNextUnreviewed: () => void;
-  onDashboard: () => void;
+  /** Last screen, shown platform reviewed: what to do next. */
+  end: { kind: "unreviewed"; text: string; onClick: () => void } | { kind: "other"; text: string; onClick: () => void } | { kind: "dashboard"; onClick: () => void };
 }) {
   if (readOnly) {
     return (
-      <Button variant="outline" className="w-full" onClick={onNext} disabled={isLast}>
+      <Button variant="outline" className="w-full" onClick={onFollow} disabled={!next}>
         Next screen <ArrowRightIcon />
       </Button>
     );
   }
-  if (isLast) {
-    if (!reviewed) {
-      return (
-        <Button className="w-full" onClick={onToggleReviewed}>
-          <CheckIcon /> Mark reviewed
-        </Button>
-      );
-    }
-    // Last screen, reviewed: say what to do next (SPEC §11).
-    return unreviewedLeft > 0 ? (
-      <Button variant="outline" className="w-full" onClick={onNextUnreviewed}>
-        {unreviewedLeft === 1 ? "1 screen" : `${unreviewedLeft} screens`} not reviewed — go there <ArrowRightIcon />
-      </Button>
-    ) : (
-      <Button variant="outline" className="w-full" onClick={onDashboard}>
-        Every screen reviewed — open the dashboard <ArrowRightIcon />
-      </Button>
+  const hint = next ? (
+    <p className="text-muted-foreground mt-1.5 truncate text-center text-xs" data-testid="review-next-hint">
+      Next: {next.text}
+    </p>
+  ) : null;
+  if (!reviewed) {
+    return (
+      <div data-tour="review-next">
+        {next ? (
+          <Button className="w-full" onClick={onReviewNext}>
+            <CheckIcon /> Mark reviewed &amp; next
+          </Button>
+        ) : (
+          <Button className="w-full" onClick={onToggleReviewed}>
+            <CheckIcon /> Mark reviewed
+          </Button>
+        )}
+        {hint}
+      </div>
     );
   }
-  return reviewed ? (
-    <Button variant="outline" className="w-full" onClick={onNext}>
-      Next screen <ArrowRightIcon />
-    </Button>
-  ) : (
-    <Button className="w-full" onClick={onReviewNext}>
-      <CheckIcon /> Mark reviewed &amp; next
-    </Button>
+  if (next) {
+    return (
+      <div data-tour="review-next">
+        <Button variant="outline" className="w-full" onClick={onFollow}>
+          {next.kind === "platform" ? `Check ${next.text}` : "Next screen"} <ArrowRightIcon />
+        </Button>
+        {next.kind === "screen" ? hint : null}
+      </div>
+    );
+  }
+  // Last screen, reviewed: say what to do next (SPEC §11).
+  return (
+    <div data-tour="review-next">
+      <Button variant="outline" className="w-full" onClick={end.onClick}>
+        {end.kind === "dashboard" ? "Every screen reviewed — open the dashboard" : end.text} <ArrowRightIcon />
+      </Button>
+    </div>
   );
 }

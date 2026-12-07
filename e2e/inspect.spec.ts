@@ -107,7 +107,7 @@ test("colour picker: click copies the hex with a toast, Shift+click the spec lin
   expect(issuesAfter.issues.length).toBe(issuesBefore.issues.length);
 
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Comment tool" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Comment", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("overlay Align: nudges persist after reload, Reset clears them", async ({ page }) => {
@@ -118,7 +118,7 @@ test("overlay Align: nudges persist after reload, Reset clears them", async ({ p
   const stage = page.locator('[data-canvas-target="build"]');
   await expect(stage).toHaveAttribute("data-overlay-dx", "0");
 
-  await page.getByRole("button", { name: "Align" }).click();
+  await page.getByRole("button", { name: "Align", exact: true }).click();
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/build-shots/") && r.ok());
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Shift+ArrowDown");
@@ -128,14 +128,15 @@ test("overlay Align: nudges persist after reload, Reset clears them", async ({ p
   await expect(page).toHaveURL(new RegExp(`/s/${KEY}`));
   await saved;
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Align" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Align", exact: true })).toHaveAttribute("aria-pressed", "false");
 
   await page.reload();
   await expect(page.locator('[data-canvas-target="build"]')).toHaveAttribute("data-overlay-dx", "3");
   await expect(page.locator('[data-canvas-target="build"]')).toHaveAttribute("data-overlay-dy", "10");
 
   const reset = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/build-shots/") && r.ok());
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Align", exact: true }).click();
+  await page.getByRole("region", { name: "Align" }).getByRole("button", { name: "Reset" }).click();
   await reset;
   await expect(page.locator('[data-canvas-target="build"]')).toHaveAttribute("data-overlay-dx", "0");
   await page.keyboard.press("o");
@@ -144,6 +145,8 @@ test("overlay Align: nudges persist after reload, Reset clears them", async ({ p
 test("Expected and Type chips on a new issue reach the exports", async ({ page }) => {
   await rememberName(page);
   await page.goto(stepUrl());
+  // Expected is read from the annotations at click time: wait until they are loaded.
+  await expect(page.getByRole("region", { name: "Fonts" }).first()).toBeVisible();
   await scrollToPrice(page);
   const p = await at(page, "design", PRICE.x, PRICE.y);
   await page.mouse.click(p.x, p.y);
@@ -152,7 +155,10 @@ test("Expected and Type chips on a new issue reach the exports", async ({ page }
   await draft.getByLabel("Element", { exact: true }).fill("Price");
   await draft.getByLabel("What's wrong").fill("Price is the wrong colour");
   await draft.getByRole("button", { name: "Colour", exact: true }).click();
+  // The list shows the issue before the save finishes: wait for the server's answer.
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/issues$/.test(new URL(r.url()).pathname) && r.ok());
   await page.keyboard.press("ControlOrMeta+Enter");
+  await created;
   await expect(draft).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Issues on this screen" })).toContainText("Price is the wrong colour", { timeout: 15_000 });
 
@@ -170,13 +176,18 @@ test("thread keyboard: 1/2/3 set severity, E resolves", async ({ page }) => {
   await page.goto(`${stepUrl()}?issue=1`);
   const thread = page.getByRole("dialog", { name: "Issue #1" });
   await expect(thread).toBeVisible();
-  const patched = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/issues/1") && r.ok());
+  // Back to back, without waiting: the second edit must not go out with a stale version (409).
+  const conflicts: number[] = [];
+  page.on("response", (r) => {
+    if (r.request().method() === "PATCH" && r.status() === 409) conflicts.push(r.status());
+  });
   await page.keyboard.press("1");
-  await patched;
-  const resolved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/issues/1") && r.ok());
   await page.keyboard.press("e");
-  await resolved;
-  const issue = await (await page.request.get(`/api/p/${slug}/issues/1`)).json() as { issue: { severity: string; status: string } };
-  expect(issue.issue.severity).toBe("P1");
-  expect(issue.issue.status).toBe("resolved");
+  await expect
+    .poll(async () => {
+      const issue = (await (await page.request.get(`/api/p/${slug}/issues/1`)).json()) as { issue: { severity: string; status: string } };
+      return `${issue.issue.severity} ${issue.issue.status}`;
+    })
+    .toBe("P1 resolved");
+  expect(conflicts).toEqual([]);
 });

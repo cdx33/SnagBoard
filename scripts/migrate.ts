@@ -6,6 +6,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
+import { applyLocalNeonEndpoint } from "../src/server/db/neon-local";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -13,6 +14,7 @@ async function main() {
     console.error("DATABASE_URL is missing — cannot run migrations.");
     process.exit(1);
   }
+  applyLocalNeonEndpoint();
   const db = drizzle({ client: neon(url) });
   await migrate(db, { migrationsFolder: "./drizzle" });
   console.log("Migrations up to date.");

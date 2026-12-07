@@ -1,9 +1,9 @@
-/** Zoom presets (SPEC §6.1). Zoom = display px per frame px; "fit" fits the pane width. */
+/** Zoom presets (SPEC §6.1). Zoom = display px per frame px; "fit" fits one screen-height, "fit-width" the pane width. */
 export const ZOOM_PRESETS = [0.5, 0.75, 1, 1.5, 2] as const;
 export const ZOOM_MIN = 0.1;
 export const ZOOM_MAX = 4;
 
-export type ZoomSetting = "fit" | number;
+export type ZoomSetting = "fit" | "fit-width" | number;
 
 export function clampZoom(z: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
@@ -12,6 +12,22 @@ export function clampZoom(z: number): number {
 /** Zoom that fits `frameWidth` into a pane of `paneWidth` with `padding` on both sides. */
 export function fitZoom(paneWidth: number, frameWidth: number, padding: number): number {
   return clampZoom(Math.max(1, paneWidth - padding * 2) / frameWidth);
+}
+
+/**
+ * "Fit screen" (default): the first screen-height of the frame (the device viewport for long screens) fits the
+ * pane's width and height, so a phone screen uses the space instead of sitting small in grey.
+ */
+export function fitScreenZoom(
+  pane: { width: number; height: number },
+  frame: { width: number; height: number },
+  viewportHeight: number,
+  padding: number,
+): number {
+  const w = Math.max(1, pane.width - padding * 2) / frame.width;
+  if (pane.height <= 0) return clampZoom(w);
+  const h = Math.max(1, pane.height - padding * 2) / Math.min(frame.height, viewportHeight > 0 ? viewportHeight : frame.height);
+  return clampZoom(Math.min(w, h));
 }
 
 /** Next preset above (dir 1) or below (dir -1) the current zoom. */
