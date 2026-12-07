@@ -30,7 +30,7 @@ test("download each export from the dashboard", async ({ page }) => {
   const md = await download(page, "export-report");
   expect(md.name).toBe(`snag-report-${slug}.md`);
   expect(md.text).toContain("# Snag report — ");
-  expect(md.text).toContain("<!-- snag-report@3 -->");
+  expect(md.text).toContain("<!-- snag-report@4 -->");
   expect(md.text).toContain("### SNAG-1 · P1 · ");
   expect(md.text).toContain("### SNAG-2 · P2 · ");
   expect(md.text).toContain(`/p/${slug}/s/${WELCOME}?issue=1`);
@@ -39,7 +39,7 @@ test("download each export from the dashboard", async ({ page }) => {
   const csv = await download(page, "export-csv");
   expect(csv.name).toBe(`snag-issues-${slug}.csv`);
   expect(csv.text.charCodeAt(0)).toBe(0xfeff);
-  expect(csv.text).toContain("Summary,Description,Priority,Component,Labels,Labels,Labels,Snag ID,Platform,Screen,Figma link,Snag link,Image link");
+  expect(csv.text).toContain("Summary,Description,Priority,Component,Labels,Labels,Labels,Labels,Snag ID,Platform,Feature,Screen,Figma link,Snag link,Image link");
   expect(csv.text).toContain(`,High,,snag-${slug}-1,ios,,SNAG-1,iOS,`);
   expect(csv.text).toContain(`,Medium,,snag-${slug}-2,ios,,SNAG-2,iOS,`);
 
