@@ -101,7 +101,7 @@ test("status per platform: Also on Android → Resolve on Android → still open
   await expect(t.getByTestId("platform-chips").locator("li")).toHaveCount(1);
   await t.getByRole("button", { name: "Also on Android" }).click();
   await expect(t.getByTestId("platform-chips").locator("li")).toHaveCount(2);
-  await expect.poll(async () => (await apiIssue(page, 1)).platforms.map((p) => p.platform)).toEqual(["ios", "android"]);
+  await expect.poll(async () => (await apiIssue(page, 1)).platforms.map((p) => p.platform), { timeout: 20_000 }).toEqual(["ios", "android"]);
 
   // Switch to Android: the issue is shown there too (design pin), act on Android only.
   await page.keyboard.press("Escape");
@@ -112,7 +112,7 @@ test("status per platform: Also on Android → Resolve on Android → still open
   await expect(thread(page, 1).getByText(`Resolved on Android by ${NAME}`)).toBeVisible({ timeout: 15_000 });
   await expect(thread(page, 1).locator('li[data-platform="ios"]')).toContainText("Open");
   await expect(thread(page, 1).locator('li[data-platform="android"]')).toContainText("Resolved");
-  await expect.poll(async () => apiIssue(page, 1)).toMatchObject({
+  await expect.poll(async () => apiIssue(page, 1), { timeout: 20_000 }).toMatchObject({
     status: "open",
     platforms: [
       { platform: "ios", status: "open" },

@@ -155,7 +155,10 @@ test("Expected and Type chips on a new issue reach the exports", async ({ page }
   await draft.getByLabel("Element", { exact: true }).fill("Price");
   await draft.getByLabel("What's wrong").fill("Price is the wrong colour");
   await draft.getByRole("button", { name: "Colour", exact: true }).click();
+  // The list shows the issue before the save finishes: wait for the server's answer.
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/issues$/.test(new URL(r.url()).pathname) && r.ok());
   await page.keyboard.press("ControlOrMeta+Enter");
+  await created;
   await expect(draft).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Issues on this screen" })).toContainText("Price is the wrong colour", { timeout: 15_000 });
 

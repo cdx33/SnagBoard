@@ -21,9 +21,9 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
-suite run green on a **local Postgres** (`scripts/local-db.sh`, README §5). The cloud session's Neon `DATABASE_URL` is
-still rejected ("password authentication failed"), so they have not run against Neon from a session — Vercel applies the
-migrations on deploy. From here on, use the usage prompts below.
+suite run green on a **local Postgres** (`scripts/local-db.sh`, README §5) and, on 2026-12-07, against the production Neon
+database (migrations 0000–0005 already applied there; test projects cleaned up). The cloud environment's `DATABASE_URL`
+still points at an old endpoint — update it (ideally to a Neon `dev` branch). From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -409,4 +409,6 @@ migrations on deploy. From here on, use the usage prompts below.
   platform / next screen, Review order), grouped toolbar with "Name · key" tooltips, mode chip, Tools & shortcuts popover
   (`?`, ⋯ → Help), 4-step first-visit tips, Fit screen zoom, per-issue edit queue; SPEC §6.1/§11, README local DB. New
   `e2e/controls.spec.ts` (23 tests, one per control) + `e2e/ux-review.spec.ts` (screenshots in `docs/ux-review/`). 343 unit
-  (incl. DB tests) + full e2e green on local Postgres; lint + typecheck green. Neon `DATABASE_URL` still rejected.
+  (incl. DB tests) + full e2e green on local Postgres; lint + typecheck green. Then, with the user's OK, against production
+  Neon: 343 unit (DB tests ran) and all e2e green after two test-timing fixes (wait for the create POST before exporting;
+  20 s polls); no test projects left behind. The session's own `DATABASE_URL` points at an old endpoint — update it.
