@@ -18,7 +18,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 | [x] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B10.1 | Step view fixes + UX pass: platform toggle, Align panel, two-platform review, toolbar, help, tips, control audit | B10 | Opus 5.5 | high | **on** |
-| [~] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -354,6 +354,33 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-07 · B10.1 · Top-bar review pills show the state word ("reviewed" / "to review") from 1400 px; below that the
   filled ✓ vs dashed ○ plus tooltip carry it. The shown platform's pill is bold (a ring looked like keyboard focus).
 
+- 2026-12-07 · B11 · **Match rules** are keywords (case-insensitive; spaces, `-`, `_`, `/` collapsed; word edges) or
+  `/regex/`. Names checked: frame name (whole screen), each instance's own name and main component (set) name (box), layer
+  names (box). Components inside a detected feature's box aren't "unmapped"; Figma auto names (`Frame 12`) are never listed;
+  `_`/`.`-prefixed and < 32 × 32 px names sit behind "Show small components".
+- 2026-12-07 · B11 · `components[].variant` added to the annotations (variant name when the main component is in a set);
+  `components` is optional, package `version` stays 1. Seed (36 features) verified against the real file: all match, on
+  98/98 screens; unsure entries carry `notes: "verify …"`.
+- 2026-12-07 · B11 · **No feature events**: feature status / ticks / notes aren't in the events table; the project revision
+  (ETag) covers `project_features` and `feature_occurrences`, so polling picks them up.
+- 2026-12-07 · B11 · **Has issues** is set automatically (from Not checked or Works only) on create, accept (incl. bulk),
+  linking a feature, reopen, "Also on" and restore — never on plain edits, so "Works anyway" sticks. It stays after fixes
+  ("0 open — mark Works?"). Link holders may set status, tick states, edit notes/assignee and attach features; catalogue,
+  Re-detect, Refresh design data, map/ignore are team only. Ignore is team-wide. A name may match several features.
+- 2026-12-07 · B11 · **Detection runs on the server** at the end of the import (`finishImport`, failure is logged and
+  Re-detect exists); the wizard's Features step runs the same `detectProject` in the browser only to show counts and
+  unmapped names. Refresh design data stores new files at `projects/<id>/<kind>/<key>.r<ms>.<ext>` (never overwrites) and
+  only accepts URLs under the project's own storage prefix.
+- 2026-12-07 · B11 · Formats: `snag-report@4` + `snag-export@4` (issue `feature`, `features[]`), `snag-tasks@3` (Feature
+  line), new `snag-features@1` (`features.md`, feature-checklist template). CSV gets a 4th `Labels` column
+  (`feature-<key>`) and a `Feature` column after Platform. Report/tasks line: `Feature: GWP (feature) · label feature-gwp`.
+- 2026-12-07 · B11 · Excel import uses **read-excel-file** (MIT, maintained, browser build, loaded only when a file is
+  picked); CSV uses our own RFC 4180 parser (`shared/catalogue-import.ts`, `,` or `;` sniffed, BOM stripped).
+- 2026-12-07 · B11 · Dashboard feature filter is a "Feature" select in the issue filters (Any / each feature / No feature),
+  set by the Features card links; not a separate chip.
+- 2026-12-07 · B11 · Optimistic feature updates start from the rendered data (`fallbackData` isn't in the SWR cache) — the
+  e2e run caught status clicks that didn't show until the next poll.
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -413,3 +440,11 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   (incl. DB tests) + full e2e green on local Postgres; lint + typecheck green. Then, with the user's OK, against production
   Neon: 343 unit (DB tests ran) and all e2e green after two test-timing fixes (wait for the create POST before exporting;
   20 s polls); no test projects left behind. The session's own `DATABASE_URL` points at an old endpoint — update it.
+- 2026-12-07 · B11 · PR (see hand-off) · Features, integrations & states checklist: team-wide feature catalogue (seed of 36,
+  `/catalogue` list/search/edit/add/deactivate, Excel/CSV import with column mapping + preview, JSON export, ignored names),
+  packager `components[]`, detection on import / Re-detect / Refresh design data (`feature_occurrences`), wizard Features step
+  (Map / Create / Ignore), `/p/[slug]/features` (grouped checklist, status pills per platform, states, notes, assignee,
+  filters, add / attach), step chips + drawer + `F` outlines + `?feature=`, issues auto-linked to the smallest feature box
+  (picker in draft and thread), dashboard Features card + feature filter, exports (report@4, export@4, tasks@3, CSV,
+  features.md), Send `feature-checklist` + dev-handoff "Group by feature". Migration 0006 (additive). Unit + DB tests and the
+  full e2e suite (new `features.spec`) on local Postgres; lint + typecheck green.

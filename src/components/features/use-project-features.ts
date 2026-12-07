@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { POLL_INTERVAL_MS, type Platform } from "@shared/constants";
@@ -28,9 +28,18 @@ export function useProjectFeatures(slug: string, fallback?: ProjectFeaturesData,
     revalidateOnMount: fallback === undefined,
   });
 
+  // `fallbackData` isn't written to the SWR cache, so optimistic updates start from what is rendered.
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  }, [data]);
+
   const patchFeature = useCallback(
     (featureId: string, fn: Patch) =>
-      void mutate((cur) => (cur ? { ...cur, features: cur.features.map((f) => (f.id === featureId ? fn(f) : f)) } : cur), { revalidate: false }),
+      void mutate(
+        (cur = latest.current) => (cur ? { ...cur, features: cur.features.map((f) => (f.id === featureId ? fn(f) : f)) } : cur),
+        { revalidate: false },
+      ),
     [mutate],
   );
 
@@ -129,7 +138,9 @@ export function useProjectFeatures(slug: string, fallback?: ProjectFeaturesData,
 
   const detach = useCallback(
     async (occurrenceId: string) => {
-      void mutate((cur) => (cur ? { ...cur, occurrences: cur.occurrences.filter((o) => o.id !== occurrenceId) } : cur), { revalidate: false });
+      void mutate((cur = latest.current) => (cur ? { ...cur, occurrences: cur.occurrences.filter((o) => o.id !== occurrenceId) } : cur), {
+        revalidate: false,
+      });
       try {
         await requestJson("DELETE", `${key}/occurrences/${occurrenceId}`);
       } catch (err) {

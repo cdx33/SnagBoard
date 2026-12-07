@@ -310,6 +310,7 @@ test("toolbar: groups are labelled and every button's tooltip says name · key",
     ["Sync scroll", "Sync scroll"],
     ["Align", "Align the screenshot to the design · A"],
     ["Specs outlines", "Specs outlines · S"],
+    ["Feature outlines", "Feature outlines · F"],
     ["Specs legend", "Specs legend"],
     ["Side panel", "Side panel"],
     ["Tools & shortcuts", "Tools & shortcuts · ?"],
@@ -580,6 +581,17 @@ test("toolbar Panels: Specs outlines (S), Specs legend and Side panel", async ({
   await expect(page.getByRole("complementary", { name: "Side panel" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show side panel" }).click();
   await expect(page.getByRole("complementary", { name: "Side panel" })).toBeVisible();
+});
+
+test("toolbar Panels: Feature outlines (F) and the feature chips above the design", async ({ page }) => {
+  await open(page, PDP);
+  await expect(page.locator('[data-testid="feature-chip"][data-feature="sticky-cta-add-to-basket"]')).toBeVisible();
+  await tool(page, "Feature outlines").click();
+  await expect(tool(page, "Feature outlines")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-feature-box="Sticky CTA (Add to basket)"]')).toBeVisible();
+  await page.keyboard.press("f");
+  await expect(tool(page, "Feature outlines")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("feature-layer")).toHaveCount(0);
 });
 
 test("side panel: Issues / Specs tabs, a row opens its pin, hide and show", async ({ page }) => {
