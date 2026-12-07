@@ -18,7 +18,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 | [x] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B10.1 | Step view fixes + UX pass: platform toggle, Align panel, two-platform review, toolbar, help, tips, control audit | B10 | Opus 5.5 | high | **on** |
-| [x] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
+| [~] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -448,3 +448,6 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   (picker in draft and thread), dashboard Features card + feature filter, exports (report@4, export@4, tasks@3, CSV,
   features.md), Send `feature-checklist` + dev-handoff "Group by feature". Migration 0006 (additive). Unit + DB tests and the
   full e2e suite (new `features.spec`) on local Postgres; lint + typecheck green.
+  Still `[~]`: the Vercel preview build fails on every B11 commit (it passes locally with `next build`; log not visible from
+  the session — `npx vercel inspect dpl_9B6pxgJSEQXwPQpuhFRQC7Ztjqxa --logs`). Suspects: `db:migrate` of 0006 on the
+  preview database, or the new `maxDuration = 60` route exports on the Vercel plan.
