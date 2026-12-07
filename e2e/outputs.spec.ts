@@ -40,8 +40,8 @@ test("download each export from the dashboard", async ({ page }) => {
   expect(csv.name).toBe(`snag-issues-${slug}.csv`);
   expect(csv.text.charCodeAt(0)).toBe(0xfeff);
   expect(csv.text).toContain("Summary,Description,Priority,Component,Labels,Labels,Labels,Labels,Snag ID,Platform,Feature,Screen,Figma link,Snag link,Image link");
-  expect(csv.text).toContain(`,High,,snag-${slug}-1,ios,,SNAG-1,iOS,`);
-  expect(csv.text).toContain(`,Medium,,snag-${slug}-2,ios,,SNAG-2,iOS,`);
+  expect(csv.text).toContain(`,High,,snag-${slug}-1,ios,,,SNAG-1,iOS,,`);
+  expect(csv.text).toContain(`,Medium,,snag-${slug}-2,ios,,,SNAG-2,iOS,,`);
 
   const json = await download(page, "export-json");
   expect(json.name).toBe(`snag-export-${slug}.json`);
