@@ -13,6 +13,7 @@ import type { ElementSuggestion } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema } from "@/lib/issues/schemas";
 import type { IssueGeometry } from "@/lib/issues/types";
 import { ElementCombobox } from "./element-combobox";
+import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChips } from "./issue-type";
 import { geometryStyle } from "./issue-marker";
 import { SEVERITY_HELP } from "./issue-styles";
@@ -25,9 +26,11 @@ export interface DraftValues {
   type: IssueType | null;
   /** "Expected": the annotated element under the click point, or the picked suggestion's. */
   expectedSpecs: ExpectedSpecs | null;
+  /** Feature under the click point (smallest box), or the one picked (SPEC §6.2). */
+  featureId: string | null;
 }
 
-export const EMPTY_DRAFT: DraftValues = { elementName: "", body: "", severity: "P2", type: null, expectedSpecs: null };
+export const EMPTY_DRAFT: DraftValues = { elementName: "", body: "", severity: "P2", type: null, expectedSpecs: null, featureId: null };
 
 export function isDirty(v: DraftValues): boolean {
   return v.elementName.trim() !== "" || v.body.trim() !== "";
@@ -55,6 +58,7 @@ export function DraftPopover({
   suggestions,
   resolveSpecs,
   initial,
+  features,
   onChange,
   onSave,
   onCancel,
@@ -65,6 +69,8 @@ export function DraftPopover({
   /** Specs of a picked suggestion's element. */
   resolveSpecs: (el: AnnotatedElement) => ExpectedSpecs | null;
   initial: DraftValues;
+  /** Features the issue can be linked to (empty: no picker). */
+  features: readonly FeatureChoice[];
   /** Reports the typed values (for the discard check). */
   onChange: (values: DraftValues) => void;
   onSave: (values: DraftValues) => void;
@@ -163,6 +169,7 @@ export function DraftPopover({
               </p>
             ) : null}
           </div>
+          <FeatureSelect value={values.featureId} choices={features} onChange={(featureId) => update({ featureId })} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={ids.body}>What&apos;s wrong</Label>
             <Textarea

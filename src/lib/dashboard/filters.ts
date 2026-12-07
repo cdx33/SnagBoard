@@ -35,6 +35,8 @@ export interface DashboardFilters {
   platform: Platform | null;
   /** Assignee name (the "Mine" button fills in your own). */
   assignee: string | null;
+  /** Feature key (SPEC §8: set from the Features page); `none` = issues without a feature. */
+  feature: string | null;
   group: DashboardGroup | null;
   q: string;
 }
@@ -49,6 +51,7 @@ export const DEFAULT_FILTERS: DashboardFilters = {
   hasJira: null,
   platform: null,
   assignee: null,
+  feature: null,
   group: null,
   q: "",
 };
@@ -72,6 +75,7 @@ export function parseDashboardFilters(params: Params): DashboardFilters {
     hasJira: jira === "true" ? true : jira === "false" ? false : null,
     platform: oneOf(PLATFORMS, first(params.platform)),
     assignee: first(params.assignee)?.trim().slice(0, LIMITS.assignee.max) || null,
+    feature: /^[a-z0-9-]{1,80}$/.test(first(params.feature) ?? "") ? first(params.feature)! : null,
     group: oneOf(DASHBOARD_GROUPS, first(params.group)),
     q: (first(params.q) ?? "").trim().slice(0, 100),
   };
@@ -89,6 +93,7 @@ export function filtersToSearch(f: DashboardFilters): string {
   if (f.hasJira !== null) p.set("hasJira", String(f.hasJira));
   if (f.platform) p.set("platform", f.platform);
   if (f.assignee) p.set("assignee", f.assignee);
+  if (f.feature) p.set("feature", f.feature);
   if (f.group) p.set("group", f.group);
   if (f.q) p.set("q", f.q);
   const s = p.toString();
@@ -115,6 +120,7 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
     hasJira: f.hasJira ?? undefined,
     platform: f.platform ?? undefined,
     assignee: f.assignee ?? undefined,
+    feature: f.feature ? [f.feature] : undefined,
   };
 }
 

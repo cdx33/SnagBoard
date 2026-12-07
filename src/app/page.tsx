@@ -1,4 +1,4 @@
-import { FolderOpenIcon, PlusIcon } from "lucide-react";
+import { FolderOpenIcon, ListChecksIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { LockButton } from "@/components/app/lock-button";
 import { NameChip } from "@/components/app/name-chip";
@@ -24,11 +24,18 @@ export default async function HomePage() {
     >
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">Projects</h1>
-        <Button asChild>
-          <Link href="/import">
-            <PlusIcon /> New project
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <Link href="/catalogue">
+              <ListChecksIcon /> Feature catalogue
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link href="/import">
+              <PlusIcon /> New project
+            </Link>
+          </Button>
+        </div>
       </div>
       {projects.length === 0 ? <EmptyProjects /> : <ProjectList projects={projects} />}
     </PageShell>

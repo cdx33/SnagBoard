@@ -15,6 +15,7 @@ import { getDb } from "../db";
 import { uniqueViolation } from "../db/errors";
 import { featureCatalogue, featureIgnoredNames, type CatalogueRow } from "../db/schema";
 import { ApiError } from "../http";
+import type { IgnoredName } from "@/lib/features/types";
 
 /** Team-wide feature catalogue (SPEC §8.2) and ignored component names (§8.3). */
 
@@ -161,7 +162,6 @@ export async function exportCatalogue(): Promise<CatalogueFile> {
 
 // ---------- ignored names (team-wide) ----------
 
-export type IgnoredName = { name: string; displayName: string; createdBy: string | null; createdAt: string };
 
 export async function listIgnored(): Promise<IgnoredName[]> {
   const rows = await getDb().select().from(featureIgnoredNames).orderBy(asc(featureIgnoredNames.name));

@@ -2,7 +2,7 @@ import type { DashboardFilters } from "@/lib/dashboard/filters";
 
 /**
  * Query string that applies the dashboard's filters to an export (SPEC §9: platform, status, severity, type, category,
- * round, source, hasJira, assignee, numbers). Suggestions are never exported, so that status falls back to open.
+ * round, source, hasJira, assignee, feature, numbers). Suggestions are never exported, so that status falls back to open.
  */
 export function exportSearch(f: DashboardFilters, numbers?: readonly number[]): string {
   const p = new URLSearchParams();
@@ -15,6 +15,7 @@ export function exportSearch(f: DashboardFilters, numbers?: readonly number[]): 
   if (f.source) p.set("source", f.source);
   if (f.hasJira !== null) p.set("hasJira", String(f.hasJira));
   if (f.assignee) p.set("assignee", f.assignee);
+  if (f.feature) p.set("feature", f.feature);
   if (numbers && numbers.length > 0) p.set("numbers", numbers.join(","));
   return `?${p.toString()}`;
 }

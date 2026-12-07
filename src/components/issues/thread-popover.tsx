@@ -20,6 +20,7 @@ import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issue
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
 import { specLine } from "@shared/expected-specs";
 import { AnchoredPopover } from "./draft-popover";
+import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChip, TypeChips } from "./issue-type";
 import { SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
 import type { ScreenIssues } from "./use-screen-issues";
@@ -60,6 +61,7 @@ export function ThreadPopover({
   platform,
   platforms,
   assignees,
+  features,
   onSend,
 }: {
   slug: string;
@@ -80,6 +82,8 @@ export function ThreadPopover({
   platforms: readonly Platform[];
   /** Assignee names used in the project (suggestions). */
   assignees: readonly string[];
+  /** Features the issue can be linked to (empty: no picker). */
+  features: readonly FeatureChoice[];
   onSend: (issue: IssueDto) => void;
 }) {
   const ids = { element: useId(), body: useId(), reply: useId(), assignee: useId(), list: useId() };
@@ -313,6 +317,14 @@ export function ThreadPopover({
             </div>
           )}
 
+          {issue.status !== "suggested" ? (
+            <FeatureSelect
+              value={issue.featureId}
+              choices={features}
+              disabled={readOnly}
+              onChange={(featureId) => featureId !== issue.featureId && quiet(actions.setFeature(issue, featureId))}
+            />
+          ) : null}
           {readOnly ? null : (
             <div className="flex flex-col gap-2">
               <Segmented

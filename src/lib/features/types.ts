@@ -58,3 +58,29 @@ export interface ProjectFeaturesData {
   options: FeatureOption[];
   detection: { at: string; screens: number; screensWithComponents: number } | null;
 }
+
+/** What the features UI needs about a screen (names, thumbnails, frame size for box hints). */
+export interface FeatureScreenInfo {
+  key: string;
+  displayName: string;
+  thumbUrl: string;
+  frameW: number;
+  frameH: number;
+}
+
+/** Linked issues open on `platform` (any platform when null). */
+export function openIssuesOf(issues: readonly FeatureIssueDto[], featureId: string, platform: Platform | null): FeatureIssueDto[] {
+  return issues.filter((i) => i.featureId === featureId && i.status === "open" && (platform === null || i.openOn.includes(platform)));
+}
+
+/** Screen keys a feature appears on, in occurrence (project) order. */
+export function featureScreens(occurrences: readonly FeatureOccurrenceDto[], featureId: string): string[] {
+  const out: string[] = [];
+  for (const o of occurrences) if (o.featureId === featureId && !out.includes(o.screenKey)) out.push(o.screenKey);
+  return out;
+}
+
+export const featureStepHref = (slug: string, screenKey: string, featureKey: string) => `/p/${slug}/s/${screenKey}?feature=${featureKey}`;
+
+/** A component name ignored by detection, team-wide (SPEC §8.3). */
+export type IgnoredName = { name: string; displayName: string; createdBy: string | null; createdAt: string };

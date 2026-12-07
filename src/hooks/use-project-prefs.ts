@@ -15,6 +15,8 @@ const prefsSchema = z.object({
   difference: z.boolean().catch(false),
   legend: z.boolean().catch(true),
   specsOverlay: z.boolean().catch(false),
+  /** Dashed outlines of feature boxes on the design (SPEC §6.1, key F). */
+  featureOutlines: z.boolean().catch(false),
   panelOpen: z.boolean().catch(true),
   panelTab: z.enum(["issues", "specs"]).catch("issues"),
   /** Pins shown on the canvas (SPEC §6.2). Default All: resolved pins stay visible as green ✓. */

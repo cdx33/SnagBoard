@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { SEVERITIES, type Platform } from "@shared/constants";
 import { specsAt, specsOf, type AnnotatedElement } from "@shared/expected-specs";
+import { featureAt, type PlacedFeature } from "@shared/feature-match";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
 import { Segmented } from "@/components/app/segmented";
@@ -19,6 +20,7 @@ import { buildToFrame } from "@/lib/step/overlay";
 import { isEditableTarget } from "@/hooks/use-shortcuts";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
 import type { CanvasCoords, CanvasTarget, CanvasTool } from "@/components/step/canvas-coords";
+import type { FeatureChoice } from "./feature-select";
 import { DraftPopover, EMPTY_DRAFT, isDirty, type DraftValues } from "./draft-popover";
 import { IssueLayer } from "./issue-layer";
 import { IssueList } from "./issue-list";
@@ -61,6 +63,7 @@ export function useIssueWorkspace({
   platforms: projectPlatforms,
   onPlatform,
   assignees,
+  features,
   onSend,
 }: {
   slug: string;
@@ -86,6 +89,11 @@ export function useIssueWorkspace({
   onPlatform: (p: Platform) => void;
   /** Assignee names used in the project (thread suggestions). */
   assignees: readonly string[];
+  /**
+   * This screen's feature boxes (frame px) for auto-linking a new issue, the picker's choices, and a callback after an
+   * issue was linked (the checklist's Has issues changes on the server).
+   */
+  features: { placed: readonly PlacedFeature[]; choices: readonly FeatureChoice[]; onLinked: () => void };
   /** Opens Send to… for one issue. */
   onSend: (issue: IssueDto) => void;
 }) {
@@ -287,7 +295,14 @@ export function useIssueWorkspace({
       if (!screenKey || (target === "build" && !shownShotId)) return;
       // SPEC §6.2 Expected: the annotated element under the pin (or the box's centre), smallest box wins.
       const centre = framePoint(target, geometryCenter(geometry));
-      const values: DraftValues = { ...EMPTY_DRAFT, expectedSpecs: annotations && centre ? specsAt(annotations, centre) : null };
+      // SPEC §6.2 Feature: the feature box under the same point, smallest wins.
+      const featurePoint =
+        centre ?? (target === "design" && screen ? { x: geometryCenter(geometry).x * screen.frameW, y: geometryCenter(geometry).y * screen.frameH } : null);
+      const values: DraftValues = {
+        ...EMPTY_DRAFT,
+        expectedSpecs: annotations && centre ? specsAt(annotations, centre) : null,
+        featureId: featurePoint ? featureAt(features.placed, featurePoint) : null,
+      };
       draftValues.current = values;
       setDraft({
         screenKey: screenKey,
@@ -299,7 +314,7 @@ export function useIssueWorkspace({
         nonce: ++draftNonce,
       });
     },
-    [annotations, framePoint, screenKey, shownShotId],
+    [annotations, features.placed, framePoint, screen, screenKey, shownShotId],
   );
   const resolveSpecs = useCallback((el: AnnotatedElement) => (annotations ? specsOf(annotations, el) : null), [annotations]);
 
@@ -326,6 +341,9 @@ export function useIssueWorkspace({
             },
             author,
           )
+          .then((saved) => {
+            if (saved.featureId) features.onLinked();
+          })
           .catch(() => {
             // Keep what was typed: reopen the draft (the hook already showed the error).
             draftValues.current = values;
@@ -333,7 +351,7 @@ export function useIssueWorkspace({
           });
       });
     },
-    [actions, clearDraft, draft, platform, withName],
+    [actions, clearDraft, draft, features, platform, withName],
   );
 
   const suggestions = useMemo(() => {
@@ -368,6 +386,20 @@ export function useIssueWorkspace({
         .move(issue, g, { platform, buildShotId: shownShotId, from: { x: issue.x, y: issue.y, w: issue.w, h: issue.h } })
         .catch(() => undefined),
     [actions, platform, shownShotId],
+  );
+
+  /** The thread's actions; linking a feature also refreshes the checklist. */
+  const { onLinked } = features;
+  const threadActions = useMemo(
+    () => ({
+      ...actions,
+      setFeature: async (issue: IssueDto, featureId: string | null) => {
+        const r = await actions.setFeature(issue, featureId);
+        onLinked();
+        return r;
+      },
+    }),
+    [actions, onLinked],
   );
 
   // ---------- thread keyboard (SPEC §6.2): 1/2/3 severity, E resolve/reopen, ↑/↓ previous/next issue ----------
@@ -438,6 +470,7 @@ export function useIssueWorkspace({
             suggestions={suggestions}
             resolveSpecs={resolveSpecs}
             initial={draftHere.values}
+            features={features.choices}
             onChange={(v) => {
               draftValues.current = v;
             }}
@@ -450,7 +483,7 @@ export function useIssueWorkspace({
             key={threadHere.id}
             slug={slug}
             issue={threadHere}
-            actions={actions}
+            actions={threadActions}
             readOnly={readOnly}
             withName={withName}
             onClose={() => confirmLeave(closeThread)}
@@ -458,6 +491,7 @@ export function useIssueWorkspace({
             platform={platform}
             platforms={projectPlatforms}
             assignees={assignees}
+            features={features.choices}
             onSend={onSend}
             autoFocus={focusThread}
             onDirtyChange={onThreadDirty}
