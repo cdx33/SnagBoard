@@ -296,7 +296,11 @@ const ScreenCard = memo(function ScreenCard({
               const tag = platforms.length > 1 ? PLATFORM_LABEL[p] : null;
               if (!s.reviewed[p] && !s.shot[p]) return null;
               return (
-                <span key={p} className="text-muted-foreground flex items-center gap-0.5 text-[11px]">
+                <span
+                  key={p}
+                  title={`${tag ? `${tag}: ` : ""}${s.reviewed[p] ? "reviewed" : "not reviewed"}${s.shot[p] ? " · has a build shot" : ""}`}
+                  className="text-muted-foreground flex items-center gap-0.5 text-[11px]"
+                >
                   {s.reviewed[p] ? <CheckIcon className="size-3.5 text-green-600" aria-label={tag ? `Reviewed on ${tag}` : "Reviewed"} /> : null}
                   {s.shot[p] ? <CameraIcon className="size-3.5" aria-label={tag ? `Has a ${tag} build shot` : "Has a build shot"} /> : null}
                   {tag}

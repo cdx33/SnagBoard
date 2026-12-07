@@ -3,11 +3,12 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { PLATFORMS, PREFS_STORAGE_PREFIX } from "@shared/constants";
+import { REVIEW_ORDERS } from "@/lib/step/review-flow";
 import { clampZoom } from "@/lib/step/zoom";
 
 /** Step view preferences, per project, in localStorage (B04 §7). Survive reloads; never shared. */
 const prefsSchema = z.object({
-  zoom: z.union([z.literal("fit"), z.number().transform(clampZoom)]).catch("fit"),
+  zoom: z.union([z.literal("fit"), z.literal("fit-width"), z.number().transform(clampZoom)]).catch("fit"),
   sync: z.boolean().catch(true),
   overlay: z.boolean().catch(false),
   opacity: z.number().min(0).max(1).catch(0.5),
@@ -24,6 +25,8 @@ const prefsSchema = z.object({
   mapSize: z.enum(["s", "m", "l"]).catch("m"),
   /** The platform shown (SPEC §6.1 toggle); `?platform=` wins. Null = the project's first. */
   platform: z.enum(PLATFORMS).nullable().catch(null),
+  /** "Mark reviewed & next" order on two-platform projects (SPEC §6.1). */
+  reviewOrder: z.enum(REVIEW_ORDERS).catch("both"),
 });
 export type StepPrefs = z.infer<typeof prefsSchema>;
 

@@ -96,7 +96,7 @@ describe.skipIf(!hasDb)("outputs: suggestions, Jira keys, exports (database)", (
     expect(plan.planned).toHaveLength(1);
     expect(plan.rows.map((r) => r.ok)).toEqual([true, false, false, false, false]);
     expect(plan.rows[1]!.error).toMatch(/999-9 isn't in this project/);
-    expect(plan.rows[2]!.error).toMatch(/no build shot/);
+    expect(plan.rows[2]!.error).toMatch(/no iOS build shot/);
     expect(plan.rows[3]!.error).toMatch(/inside the image/);
     expect(plan.rows[4]!.error).toMatch(/^x:/);
     expect(plan.rows[0]!.screenName).toBe(`Screen ${WITH_SHOT}`);

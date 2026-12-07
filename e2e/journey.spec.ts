@@ -106,7 +106,7 @@ test("the full journey", async ({ page }) => {
   expect(md.text).toContain("### SNAG-3 · P1 · ");
   expect(md.text).not.toContain("### SNAG-2 ·");
   const csv = await download(page, "export-csv");
-  expect(csv.text).toContain(`snag-${slug}-3,SNAG-3,`);
+  expect(csv.text).toContain(`snag-${slug}-3,ios,,SNAG-3,`);
   const json = exportSchema.parse(JSON.parse((await download(page, "export-json")).text));
   expect(json.issues.map((i) => i.number)).toEqual([1, 3]);
   expect(json.screens).toHaveLength(4);
@@ -144,7 +144,7 @@ test("the full journey", async ({ page }) => {
   await welcomeGroup.getByRole("button", { name: "Reject all" }).click();
   await expect(page.getByText("Rejected 2 suggestions")).toBeVisible();
   await expect(groups.getByRole("link")).toHaveCount(1);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.locator("[data-sonner-toast]", { hasText: "Rejected 2 suggestions" }).getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("Undone")).toBeVisible();
   await expect(groups.getByRole("link")).toHaveCount(3);
   await groups

@@ -124,8 +124,11 @@ test("move a pin, then undo", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(thread(page, 1)).toHaveCount(0);
 
+  // Measure again: the canvas may have re-fitted its zoom since.
+  const box = (await marker(page, 1).boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const moved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/issues/1`) && r.ok());
-  await drag(page, c, { x: c.x + 60, y: c.y + 40 });
+  await drag(page, from, { x: from.x + 60, y: from.y + 40 });
   await moved;
   const after = await apiIssue(page, 1);
   expect(after.x).toBeGreaterThan(before.x + 0.05);

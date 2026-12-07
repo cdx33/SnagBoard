@@ -16,7 +16,7 @@ import {
   type UIEvent,
 } from "react";
 import { clientToNormalized, isInside, normalizedToClient, scrollForZoomAnchor, type Point } from "@/lib/step/coords";
-import { clampZoom, fitZoom, stepZoom } from "@/lib/step/zoom";
+import { clampZoom, fitScreenZoom, fitZoom, stepZoom, type ZoomSetting } from "@/lib/step/zoom";
 import type { OverlayTransform } from "@shared/expected-specs";
 import { IDENTITY, overlayStyle } from "@/lib/step/overlay";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
@@ -24,9 +24,12 @@ import type { StepPrefs } from "@/hooks/use-project-prefs";
 import { CanvasCoordsContext, type CanvasCoords, type CanvasTarget, type CanvasTool } from "./canvas-coords";
 import { AlignLayer } from "./align-layer";
 import { CanvasToolbar } from "./canvas-toolbar";
+import { ModeChip, type CanvasMode } from "./mode-chip";
 
 /** Space around images inside each pane (SPEC §6.1 "generous space around images"). */
 export const CANVAS_PADDING = 32;
+/** Extra room under the images for the floating toolbar + mode chip, so the bottom can be scrolled clear of them. */
+const TOOLBAR_SPACE = 96;
 
 export interface CanvasImage {
   url: string;
@@ -54,8 +57,14 @@ export interface ScreenCanvasProps {
   overlayTransform?: OverlayTransform | null;
   /** Align mode on: dragging the build shot moves it, its corner handle scales it. */
   align?: { onChange: (t: OverlayTransform) => void } | null;
-  /** Extra toolbar controls while Overlay is on. */
-  overlayControls?: ReactNode;
+  /** Toolbar Align button (absent on read-only layouts). */
+  alignButton?: { active: boolean; onToggle: () => void } | null;
+  /** Floating Align panel (while Align is on). */
+  alignPanel?: ReactNode;
+  /** Toolbar "?" button + Tools & shortcuts popover. */
+  help?: ReactNode;
+  /** Device viewport height (design px) for "Fit screen". */
+  viewportHeight: number;
   /** Current tool (owned by the step so `C`/`H` work everywhere). */
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
@@ -85,7 +94,8 @@ const fraction = (pos: number, max: number) => (max > 0 ? pos / max : 0);
 export function ScreenCanvas(props: ScreenCanvasProps) {
   const { frame, design, build, prefs, setPrefs, narrow } = props;
   const overlay = prefs.overlay && build !== null && !narrow;
-  const [paneWidth, setPaneWidth] = useState(0);
+  const [pane, setPane] = useState({ width: 0, height: 0 });
+  const paneWidth = pane.width;
   const hand = props.tool === "hand";
   const [space, setSpace] = useState(false);
   const panes = useRef<Panes>({ design: null, build: null, overlay: null });
@@ -93,7 +103,14 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   const expected = useRef(new WeakMap<HTMLElement, { top: number; left: number }>());
   const pending = useRef(new Map<HTMLElement, { top: number; left: number }>());
 
-  const zoom = prefs.zoom === "fit" ? (paneWidth > 0 ? fitZoom(paneWidth, frame.width, CANVAS_PADDING) : 1) : prefs.zoom;
+  const fitFor = useCallback(
+    (setting: "fit" | "fit-width") =>
+      setting === "fit"
+        ? fitScreenZoom({ width: pane.width, height: pane.height - TOOLBAR_SPACE }, frame, props.viewportHeight, CANVAS_PADDING)
+        : fitZoom(pane.width, frame.width, CANVAS_PADDING),
+    [frame, pane, props.viewportHeight],
+  );
+  const zoom = typeof prefs.zoom === "number" ? prefs.zoom : paneWidth > 0 ? fitFor(prefs.zoom) : 1;
   const zoomRef = useRef(zoom);
   const displayW = frame.width * zoom;
   const designH = displayW * (design.height / design.width);
@@ -110,7 +127,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         ? null
         : new ResizeObserver((entries) => {
             const el = entries[0]?.target as HTMLElement | undefined;
-            if (el) setPaneWidth(el.clientWidth);
+            if (el) setPane({ width: el.clientWidth, height: el.clientHeight });
           }),
     [],
   );
@@ -122,7 +139,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
       measured.current = el;
       if (el) {
         observer?.observe(el);
-        setPaneWidth(el.clientWidth);
+        setPane({ width: el.clientWidth, height: el.clientHeight });
       }
     },
     [observer],
@@ -135,9 +152,9 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   }, []);
 
   const applyZoom = useCallback(
-    (next: number | "fit", anchor?: Point) => {
+    (next: ZoomSetting, anchor?: Point) => {
       const from = zoomRef.current;
-      const to = next === "fit" ? (paneWidth > 0 ? fitZoom(paneWidth, frame.width, CANVAS_PADDING) : from) : clampZoom(next);
+      const to = typeof next === "number" ? clampZoom(next) : paneWidth > 0 ? fitFor(next) : from;
       if (Math.abs(to - from) > 1e-4) {
         for (const el of visiblePanes()) {
           const r = el.getBoundingClientRect();
@@ -155,9 +172,9 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           pending.current.set(el, { top: pos.scrollTop, left: pos.scrollLeft });
         }
       }
-      setPrefs({ zoom: next === "fit" ? "fit" : to });
+      setPrefs({ zoom: typeof next === "number" ? to : next });
     },
-    [frame.width, paneWidth, setPrefs, visiblePanes],
+    [fitFor, paneWidth, setPrefs, visiblePanes],
   );
 
   useLayoutEffect(() => {
@@ -378,7 +395,15 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   };
 
   const content = (h: number, children: ReactNode) => (
-    <div style={{ padding: CANVAS_PADDING, width: displayW + CANVAS_PADDING * 2, minWidth: "100%", boxSizing: "border-box" }}>
+    <div
+      style={{
+        padding: CANVAS_PADDING,
+        paddingBottom: CANVAS_PADDING + TOOLBAR_SPACE,
+        width: displayW + CANVAS_PADDING * 2,
+        minWidth: "100%",
+        boxSizing: "border-box",
+      }}
+    >
       <div className="relative mx-auto" style={{ width: displayW, height: h }}>
         {children}
       </div>
@@ -510,6 +535,8 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     );
   }
 
+  const mode: CanvasMode = overlay && props.align ? "align" : !props.canComment && props.tool !== "picker" ? "read" : props.tool;
+
   return (
     <CanvasCoordsContext.Provider value={coords}>
       <div className={cn("relative flex min-h-0 min-w-0 bg-neutral-200/70", props.className)} data-testid="screen-canvas" data-zoom={zoom.toFixed(3)}>
@@ -519,20 +546,26 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           </aside>
         ) : null}
         <div className="flex min-w-0 flex-1">{body}</div>
-        <CanvasToolbar
-          zoom={zoom}
-          zoomSetting={prefs.zoom}
-          onZoom={applyZoom}
-          tool={props.tool}
-          onTool={props.onToolChange}
-          canComment={props.canComment}
-          extra={props.toolbarExtra}
-          prefs={prefs}
-          setPrefs={setPrefs}
-          hasBuild={build !== null}
-          narrow={Boolean(narrow)}
-          overlayControls={props.overlayControls}
-        />
+        {overlay ? props.alignPanel : null}
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-4">
+          {narrow ? null : <ModeChip mode={mode} />}
+          <CanvasToolbar
+            zoom={zoom}
+            zoomSetting={prefs.zoom}
+            onZoom={applyZoom}
+            tool={props.tool}
+            onTool={props.onToolChange}
+            canComment={props.canComment}
+            extra={props.toolbarExtra}
+            prefs={prefs}
+            setPrefs={setPrefs}
+            hasBuild={build !== null}
+            narrow={Boolean(narrow)}
+            align={props.alignButton}
+            help={props.help}
+            showPanelToggle={!narrow}
+          />
+        </div>
       </div>
     </CanvasCoordsContext.Provider>
   );

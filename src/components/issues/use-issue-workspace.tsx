@@ -250,7 +250,8 @@ export function useIssueWorkspace({
     if (url.searchParams.get("issue") === want) return;
     if (want) url.searchParams.set("issue", want);
     else url.searchParams.delete("issue");
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    // `null` state so Next syncs the URL (its own state would make it skip that).
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openNumber, screenKey]);
 
   // A thread whose issue disappeared (deleted elsewhere) closes.
@@ -488,9 +489,9 @@ export function useIssueWorkspace({
       value={canvasFilter}
       onChange={(f) => setPrefs({ canvasFilter: f })}
       options={[
-        { value: "all", label: "All" },
-        { value: "open", label: "Open only" },
-        { value: "mine", label: "Mine" },
+        { value: "all", label: "All", hint: "Show every pin (resolved ones in green)" },
+        { value: "open", label: "Open", hint: "Show only pins still open" },
+        { value: "mine", label: "Mine", hint: "Show pins assigned to you, or yours when unassigned" },
       ]}
     />
   );

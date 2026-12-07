@@ -15,13 +15,15 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B07-outputs.md` | Exports, crops, brief, suggestions, Jira keys, API | B06 | Sonnet 5.5 | medium | off |
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
-| [~] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
-| [~] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
+| [x] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
+| [x] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
+| [x] | *(ad-hoc, no prompt file)* B10.1 | Step view fixes + UX pass: platform toggle, Align panel, two-platform review, toolbar, help, tips, control audit | B10 | Opus 5.5 | high | **on** |
 
-**The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…) is
-built and merged; B10 (inspect & polish) is built. Both stay `[~]` until migrations `0004_platforms` + `0005_inspect` are
-applied and the DB + e2e tests run (the session's `DATABASE_URL` is rejected: "password authentication failed"). From here
-on, use the usage prompts below.
+**The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
+B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
+suite run green on a **local Postgres** (`scripts/local-db.sh`, README §5). The cloud session's Neon `DATABASE_URL` is
+still rejected ("password authentication failed"), so they have not run against Neon from a session — Vercel applies the
+migrations on deploy. From here on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -325,6 +327,32 @@ on, use the usage prompts below.
 - 2026-12-07 · B10 · Thread keys use their own listener (`isEditableTarget` + `[data-thread]`), because `isTypingTarget`
   treats every open popover as typing. `↑`/`↓` follow the side-panel list order (falls back to every shown issue).
 
+- 2026-12-07 · B10.1 · **Platform toggle root cause**: `history.replaceState(window.history.state, …)` kept Next's `__NA`
+  marker, so Next skipped syncing `useSearchParams` and the stale `?platform=` won over the click. The shown platform is now
+  React state (init `?platform=` → saved pref → first), the URL is written with `replaceState(null, …)`; same fix for `?issue=`.
+- 2026-12-07 · B10.1 · **Align** worked in code but was undiscoverable (Overlay only, no key, 1 px nudges, no numbers). Now:
+  toolbar button + `A` (turns Overlay on), floating Align panel (arrows, scale, X / Y / Scale fields, Fit to design width,
+  Skip status bar, Reset, Done), Enter/Esc = Done. `align-controls.tsx` replaced by `align-panel.tsx`.
+- 2026-12-07 · B10.1 · **Skip status bar** = `dy = designStatusBar − LIMITS.statusBar[platform] × scale` with iOS 54 / Android 32
+  design px (`shared/constants.ts`); design status bar = a top layer named like "Status bar" (y ≤ 1, h < 120), else 0.
+- 2026-12-07 · B10.1 · **Review order** pref (`both` default / `one`) in `snag:prefs:<slug>` (per browser, like the other step
+  prefs). Pure `nextReviewStep()` in `src/lib/step/review-flow.ts`. Reviewed saves are queued so rapid pill clicks land in order.
+- 2026-12-07 · B10.1 · **Fit screen** replaces Fit width as the default zoom (`fitScreenZoom`: first viewport — frame height
+  capped at `device.viewportHeight` — fits the pane minus the toolbar's 96 px); "Fit width" stays in the menu. `StepProject`
+  gained `viewportHeight`.
+- 2026-12-07 · B10.1 · **First-visit tips** remembered in `localStorage["snag:tour"] = "done"`; Playwright's default
+  `storageState` sets it so other specs aren't interrupted (the controls spec clears it to test the tour).
+- 2026-12-07 · B10.1 · **Issue edits are queued per issue** and sent with the newest version the server returned: pressing
+  `1` then `E` quickly used to send the second PATCH with a stale version → 409 "Someone else changed this" (found by the e2e
+  run; `inspect.spec` now presses both back to back and fails without the fix).
+- 2026-12-07 · B10.1 · **Local DB for tests**: `scripts/neon-local-http.ts` speaks Neon's HTTP protocol over `pg`;
+  `NEON_LOCAL_HTTP_URL` points `neonConfig.fetchEndpoint` at it (ignored when `VERCEL` is set). `pg` is a dev dependency.
+- 2026-12-07 · B10.1 · Stale B09/B10 e2e expectations fixed now that they ran for the first time (CSV Component column,
+  "has no iOS build shot yet", toast-scoped Undo, waits for annotations/hydration). Pin-drag and dashboard-filter tests
+  re-measure / re-pick after hydration and zoom re-fit.
+- 2026-12-07 · B10.1 · Top-bar review pills show the state word ("reviewed" / "to review") from 1400 px; below that the
+  filled ✓ vs dashed ○ plus tooltip carry it. The shown platform's pill is bold (a ring looked like keyboard focus).
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -376,3 +404,9 @@ on, use the usage prompts below.
   schemas, byType, filters); lint + typecheck green. **Not run**: migrations 0004 + 0005, DB unit tests (5 files, incl. new
   type/overlay cases) and e2e (incl. new `inspect.spec`) — `DATABASE_URL` still rejected ("password authentication failed
   for user 'neondb_owner'").
+- 2026-12-07 · B10.1 · PR (see hand-off) · Step view fixes + UX pass: platform toggle (state + `replaceState(null)`), Align
+  mode (`A`, panel, fields, Fit to design width, Skip status bar), two-platform review (pills, Mark reviewed & next → other
+  platform / next screen, Review order), grouped toolbar with "Name · key" tooltips, mode chip, Tools & shortcuts popover
+  (`?`, ⋯ → Help), 4-step first-visit tips, Fit screen zoom, per-issue edit queue; SPEC §6.1/§11, README local DB. New
+  `e2e/controls.spec.ts` (23 tests, one per control) + `e2e/ux-review.spec.ts` (screenshots in `docs/ux-review/`). 343 unit
+  (incl. DB tests) + full e2e green on local Postgres; lint + typecheck green. Neon `DATABASE_URL` still rejected.

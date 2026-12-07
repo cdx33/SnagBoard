@@ -21,7 +21,8 @@ import type { RecheckSummary } from "@/lib/stats-types";
 import { BUILD_SHOT_TYPES } from "@/lib/step/build-shot";
 import { saveLastScreen } from "@/lib/step/last-screen";
 import { fontKey, type SpecsSelection } from "@/lib/step/specs";
-import { isIdentity } from "@/lib/step/overlay";
+import { designStatusBarHeight, isIdentity } from "@/lib/step/overlay";
+import { nextReviewStep, type NextReviewStep } from "@/lib/step/review-flow";
 import { stepPath, type StepBuildShot, type StepData, type StepReview, type StepScreen } from "@/lib/step/types";
 import { SendDialog } from "@/components/send/send-dialog";
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
@@ -34,9 +35,10 @@ import { RecheckFooter, RecheckPanel } from "./recheck-panel";
 import { ScreenCanvas } from "./screen-canvas";
 import { ScreenNotFound } from "./screen-not-found";
 import { PasteSuggestionsDialog } from "@/components/outputs/paste-suggestions-dialog";
-import { ShortcutsDialog } from "./shortcuts-dialog";
-import { ReviewFooter, SidePanel } from "./side-panel";
-import { AlignControls } from "./align-controls";
+import { HelpPopover } from "./shortcuts-dialog";
+import { ReviewFooter, SidePanel, type ReviewNextLabel } from "./side-panel";
+import { AlignPanel } from "./align-panel";
+import { StepTour, useStepTour } from "./step-tour";
 import { InspectLayer } from "./inspect-layer";
 import { InspectorCard } from "./inspector-card";
 import { PickerLayer } from "./picker-layer";
@@ -104,7 +106,7 @@ export function StepView({
   const narrow = useMediaQuery(NARROW_QUERY);
   const [narrowTarget, setNarrowTarget] = useState<CanvasTarget>("design");
   const [mapOpen, setMapOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
@@ -118,7 +120,16 @@ export function StepView({
   // ---------- platform (SPEC §6.1): `?platform=` wins, else the remembered one, else the first ----------
   const searchParams = useSearchParams();
   const multi = project.platforms.length > 1;
-  const platform = pickPlatform(project.platforms, parsePlatform(searchParams.get("platform")) ?? prefs.platform);
+  // Held in state: the URL is written with `history.replaceState`, which `useSearchParams` may not see at once.
+  const urlPlatform = parsePlatform(searchParams.get("platform"));
+  const [chosenPlatform, setChosenPlatform] = useState<Platform | null>(urlPlatform);
+  const [seenUrlPlatform, setSeenUrlPlatform] = useState(urlPlatform);
+  if (seenUrlPlatform !== urlPlatform) {
+    // Back/forward or a link changed `?platform=`: follow it.
+    setSeenUrlPlatform(urlPlatform);
+    if (urlPlatform) setChosenPlatform(urlPlatform);
+  }
+  const platform = pickPlatform(project.platforms, chosenPlatform ?? prefs.platform);
   const platformRef = useRef(platform);
   useEffect(() => {
     platformRef.current = platform;
@@ -136,12 +147,15 @@ export function StepView({
   const switchPlatform = useCallback(
     (p: Platform) => {
       if (!project.platforms.includes(p)) return;
+      platformRef.current = p;
+      setChosenPlatform(p);
       setPrefs({ platform: p });
       setViewing(null);
       const url = new URL(window.location.href);
       if (multi) url.searchParams.set("platform", p);
       else url.searchParams.delete("platform");
-      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+      // `null` state (not Next's own) so Next syncs the new URL into `useSearchParams`.
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
     },
     [multi, project.platforms, setPrefs],
   );
@@ -220,6 +234,8 @@ export function StepView({
   }, [slug]);
 
   // ---------- reviewed (per screen per platform) ----------
+  // Saves go out one after another, so quick toggles can't land out of order on the server.
+  const reviewQueue = useRef<Promise<unknown>>(Promise.resolve());
   const setReviewed = useCallback(
     async (s: StepScreen, reviewed: boolean, p: Platform) => {
       const patch = (list: StepScreen[] | undefined, value: StepReview | null) =>
@@ -229,13 +245,15 @@ export function StepView({
         revalidate: false,
       });
       try {
-        const res = await postJson<{
+        const run = reviewQueue.current.then(() => postJson<{
           reviewedAt: string | null;
           reviewedBy: string | null;
           firstPassCompletedAt: string | null;
           firstPassJustCompleted: boolean;
           issueCount: number | null;
-        }>(`/api/p/${slug}/s/${s.key}/reviewed`, { reviewed, platform: p });
+        }>(`/api/p/${slug}/s/${s.key}/reviewed`, { reviewed, platform: p }));
+        reviewQueue.current = run.catch(() => undefined);
+        const res = await run;
         void mutate((list) => patch(list, res.reviewedAt ? { at: res.reviewedAt, by: res.reviewedBy } : null), { revalidate: false });
         if (res.firstPassCompletedAt && !firstPassDone) {
           setFirstPassDone(true);
@@ -423,17 +441,67 @@ export function StepView({
     router.push(`/p/${slug}/dashboard`);
   }, [recheckData, recheckMode, router, slug]);
 
+  // ---------- review flow (SPEC §6.1): both platforms per screen, or one platform at a time ----------
+  const toggleReviewedFor = useCallback(
+    (p: Platform) => {
+      if (screen && !readOnly && !recheckOn.current) void setReviewed(screen, screen.reviewed[p] === null, p);
+    },
+    [readOnly, screen, setReviewed],
+  );
+  const toggleReviewed = useCallback(() => toggleReviewedFor(platform), [platform, toggleReviewedFor]);
+  const reviewStep = useMemo<NextReviewStep | null>(
+    () => (index >= 0 ? nextReviewStep({ screens, index, platform, platforms: project.platforms, order: prefs.reviewOrder }) : null),
+    [index, platform, prefs.reviewOrder, project.platforms, screens],
+  );
+  /** Goes where the review continues (another platform here, or the next screen) without marking anything. */
+  const followStep = useCallback(
+    (step: NextReviewStep | null) => {
+      if (!step || step.kind === "end") return;
+      if (step.kind === "platform") {
+        switchPlatform(step.platform);
+        return;
+      }
+      leaveGuard.current(() => {
+        if (step.platform !== platformRef.current) switchPlatform(step.platform);
+        goNow(step.key);
+      });
+    },
+    [goNow, switchPlatform],
+  );
+  const reviewAndNext = useCallback(() => {
+    if (!screen || !reviewStep) return;
+    void setReviewed(screen, true, platform);
+    if (reviewStep.kind === "platform") toast(`${PLATFORM_LABEL[platform]} ✓ — now check ${PLATFORM_LABEL[reviewStep.platform]}`);
+    else if (reviewStep.missingOther)
+      toast(`${PLATFORM_LABEL[platform]} ✓ — no ${PLATFORM_LABEL[reviewStep.missingOther]} screenshot on this screen yet`);
+    followStep(reviewStep);
+  }, [followStep, platform, reviewStep, screen, setReviewed]);
+
+  // ---------- Align (SPEC §6.1): A or the toolbar button; turns Overlay on ----------
+  const canAlign = !readOnly && shownShot !== null;
+  const toggleAlign = useCallback(() => {
+    if (!canAlign) return;
+    if (align.active) {
+      align.setActive(false);
+      return;
+    }
+    if (!prefs.overlay) setPrefs({ overlay: true });
+    align.setActive(true);
+  }, [align, canAlign, prefs.overlay, setPrefs]);
+  const designBar = useMemo(() => designStatusBarHeight(annotations.data), [annotations.data]);
+
+  // ---------- first-visit tips ----------
+  const tour = useStepTour(!narrow && !recheckMode);
+
   // ---------- shortcuts ----------
-  const toggleReviewed = useCallback(() => {
-    if (screen && !readOnly && !recheckOn.current) void setReviewed(screen, screen.reviewed[platform] === null, platform);
-  }, [platform, readOnly, screen, setReviewed]);
   useShortcuts({
     ArrowRight: () => goRelative(1),
     ArrowLeft: () => goRelative(-1),
     r: toggleReviewed,
     p: togglePlatform,
     m: () => setMapOpen(true),
-    "?": () => setShortcutsOpen(true),
+    "?": () => setHelpOpen(true),
+    a: toggleAlign,
     c: () => issues.setTool("comment"),
     h: () => issues.setTool(issues.tool === "hand" ? "comment" : "hand"),
     ...(narrow ? {} : { i: () => issues.setTool(issues.tool === "picker" ? "comment" : "picker") }),
@@ -455,14 +523,53 @@ export function StepView({
     );
   }
 
+  const reviewNextLabel: ReviewNextLabel =
+    readOnly
+      ? index < screens.length - 1
+        ? { kind: "screen", text: screens[index + 1]!.displayName }
+        : null
+      : reviewStep?.kind === "platform"
+        ? { kind: "platform", text: `${PLATFORM_LABEL[reviewStep.platform]} on this screen` }
+        : reviewStep?.kind === "screen"
+          ? {
+              kind: "screen",
+              text: `${screens[reviewStep.index]!.displayName}${multi && reviewStep.platform !== platform ? ` (${PLATFORM_LABEL[reviewStep.platform]})` : ""}`,
+            }
+          : null;
+  const firstUnreviewed = (p: Platform) => screens.find((s) => s.reviewed[p] === null && !(s.key === screen.key && p === platform));
+  const leftOn = screens.filter((s) => s.reviewed[platform] === null && s.key !== screen.key).length;
+  const otherLeft = project.platforms.find((p) => p !== platform && firstUnreviewed(p));
+  const reviewEnd =
+    leftOn > 0
+      ? {
+          kind: "unreviewed" as const,
+          text: `${leftOn === 1 ? "1 screen" : `${leftOn} screens`} not reviewed${multi ? ` on ${PLATFORM_LABEL[platform]}` : ""} — go there`,
+          onClick: () => {
+            const first = firstUnreviewed(platform);
+            if (first) go(first.key);
+          },
+        }
+      : otherLeft
+        ? {
+            kind: "other" as const,
+            text: `${PLATFORM_LABEL[platform]} done — start ${PLATFORM_LABEL[otherLeft]}`,
+            onClick: () => {
+              const first = firstUnreviewed(otherLeft);
+              switchPlatform(otherLeft);
+              if (first && first.key !== screen.key) go(first.key);
+            },
+          }
+        : { kind: "dashboard" as const, onClick: () => router.push(`/p/${slug}/dashboard`) };
   const aspectWarning = shownShot ? hasAspectWarning({ width: screen.frameW, height: screen.frameH }, shownShot) : false;
   const platformToggle = multi ? (
-    <Segmented
-      label="Platform"
-      value={platform}
-      onChange={switchPlatform}
-      options={project.platforms.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))}
-    />
+    <div data-tour="platform" className="flex">
+      <Segmented
+        label="Platform"
+        value={platform}
+        onChange={switchPlatform}
+        options={project.platforms.map((p) => ({ value: p, label: PLATFORM_LABEL[p], hint: `Check the ${PLATFORM_LABEL[p]} build · P switches` }))}
+      />
+    </div>
   ) : null;
   const sendTarget = sendIssue !== null ? issues.screenIssues.issues.find((i) => i.number === sendIssue) : undefined;
   const specsList = (size: "compact" | "large") => (
@@ -488,9 +595,12 @@ export function StepView({
         onPrev={() => goRelative(-1)}
         onNext={() => goRelative(1)}
         onFirst={() => screens[0] && go(screens[0].key)}
-        onToggleReviewed={toggleReviewed}
+        onToggleReviewedFor={toggleReviewedFor}
         onMap={() => setMapOpen(true)}
-        onShortcuts={() => setShortcutsOpen(true)}
+        onHelp={() => setHelpOpen(true)}
+        onShowTips={narrow ? undefined : tour.restart}
+        reviewOrder={prefs.reviewOrder}
+        onReviewOrder={(reviewOrder) => setPrefs({ reviewOrder })}
         onPasteSuggestions={() => setSuggestOpen(true)}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         readOnly={readOnly}
@@ -537,7 +647,10 @@ export function StepView({
           topLayer={inspector.picker ? (target) => <PickerLayer target={target} onPick={inspector.pick} /> : undefined}
           overlayTransform={align.transform}
           align={align.active ? { onChange: align.change } : null}
-          overlayControls={readOnly ? null : <AlignControls align={align} />}
+          alignButton={readOnly ? null : { active: align.active, onToggle: toggleAlign }}
+          alignPanel={align.active ? <AlignPanel align={align} platform={platform} designStatusBar={designBar} frame={frame} /> : null}
+          help={<HelpPopover open={helpOpen} onOpenChange={setHelpOpen} />}
+          viewportHeight={project.viewportHeight}
           tool={issues.tool}
           onToolChange={issues.setTool}
           canComment={!readOnly}
@@ -628,20 +741,12 @@ export function StepView({
             ) : (
             <ReviewFooter
               reviewed={screen.reviewed[platform] !== null}
-              isLast={index === screens.length - 1}
               readOnly={readOnly}
-              onNext={() => goRelative(1)}
+              next={reviewNextLabel}
+              onReviewNext={reviewAndNext}
+              onFollow={() => (readOnly ? goRelative(1) : followStep(reviewStep))}
               onToggleReviewed={toggleReviewed}
-              onReviewNext={() => {
-                void setReviewed(screen, true, platform);
-                goRelative(1);
-              }}
-              unreviewedLeft={screens.filter((s) => s.reviewed[platform] === null && s.key !== screen.key).length}
-              onNextUnreviewed={() => {
-                const first = screens.find((s) => s.reviewed[platform] === null && s.key !== screen.key);
-                if (first) go(first.key);
-              }}
-              onDashboard={() => router.push(`/p/${slug}/dashboard`)}
+              end={reviewEnd}
             />
             )
           }
@@ -688,7 +793,7 @@ export function StepView({
           router.push(`/p/${slug}/dashboard`);
         }}
       />
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {tour.open ? <StepTour step={tour.step} onNext={tour.next} onSkip={tour.skip} multi={multi} /> : null}
       {sendTarget ? (
         <SendDialog
           slug={slug}

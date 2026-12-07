@@ -28,6 +28,7 @@ function toStepProject(p: Project): StepProject {
     firstPassCompletedAt: iso(p.firstPassCompletedAt),
     figmaFileKey: p.figmaFileKey,
     platforms: orderedPlatforms(p.platforms),
+    viewportHeight: p.device.viewportHeight,
   };
 }
 

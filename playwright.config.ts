@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "off",
+    // First-visit tips are seen already, so they don't cover the step in every spec (controls.spec tests them).
+    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: "snag:tour", value: "done" }] }] },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: {

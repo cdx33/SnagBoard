@@ -13,7 +13,7 @@ const SCALE_STEP = 1.01;
 
 /**
  * Overlay Align (SPEC §6.1). While `active`: arrows nudge 1 design px (Shift = 10), `+`/`-` scale by 1 %, Esc/Enter
- * leave. Changes show at once and are saved per build shot after a short pause (last write wins); a failed save
+ * leave; the Align panel's buttons and fields do the same. Changes show at once and are saved per build shot after a short pause (last write wins); a failed save
  * reverts and says so.
  */
 export function useOverlayAlign({
@@ -85,39 +85,55 @@ export function useOverlayAlign({
   const reset = useCallback(() => change(IDENTITY), [change]);
   const setActive = useCallback((on: boolean) => setActiveFor(on ? shotId : null), [shotId]);
 
-  // Keys win over the step's (← → screens, + − zoom) while Align is on: capture phase on the window.
+  // Buttons and keys share these; they read the latest transform so quick repeats add up.
   const latest = useRef({ transform, change, shot, frame });
   useEffect(() => {
     latest.current = { transform, change, shot, frame };
   });
+  /** Moves the shot by design px. */
+  const move = useCallback((dx: number, dy: number) => {
+    const { transform: t, change: set, frame: f } = latest.current;
+    const next = nudge(t, dx, dy, f);
+    latest.current = { ...latest.current, transform: next };
+    set(next);
+  }, []);
+  /** Scales by 1 % up (1) or down (-1), around the shot's centre. */
+  const scaleStep = useCallback((dir: 1 | -1) => {
+    const { transform: t, change: set, shot: s, frame: f } = latest.current;
+    if (!s) return;
+    const next = scaleAboutCentre(t, dir === 1 ? t.scale * SCALE_STEP : t.scale / SCALE_STEP, f, s);
+    latest.current = { ...latest.current, transform: next };
+    set(next);
+  }, []);
+
+  // Keys win over the step's (← → screens, + − zoom) while Align is on: capture phase on the window.
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
-      const { transform: t, change: set, shot: s, frame: f } = latest.current;
-      if (!s) return;
+      if (!latest.current.shot) return;
       const step = e.shiftKey ? 10 : 1;
       let handled = true;
       switch (e.key) {
         case "ArrowLeft":
-          set(nudge(t, -step, 0, f));
+          move(-step, 0);
           break;
         case "ArrowRight":
-          set(nudge(t, step, 0, f));
+          move(step, 0);
           break;
         case "ArrowUp":
-          set(nudge(t, 0, -step, f));
+          move(0, -step);
           break;
         case "ArrowDown":
-          set(nudge(t, 0, step, f));
+          move(0, step);
           break;
         case "+":
         case "=":
-          set(scaleAboutCentre(t, t.scale * SCALE_STEP, f, s));
+          scaleStep(1);
           break;
         case "-":
         case "_":
-          set(scaleAboutCentre(t, t.scale / SCALE_STEP, f, s));
+          scaleStep(-1);
           break;
         case "Escape":
         case "Enter":
@@ -132,9 +148,9 @@ export function useOverlayAlign({
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [active]);
+  }, [active, move, scaleStep]);
 
-  return { active, setActive, transform, change, reset, canReset: !isIdentity(transform) } as const;
+  return { active, setActive, transform, change, move, scaleStep, reset, canReset: !isIdentity(transform), available: shotId !== null } as const;
 }
 
 export type OverlayAlign = ReturnType<typeof useOverlayAlign>;

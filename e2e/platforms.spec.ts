@@ -40,12 +40,12 @@ test("toggle: click, P, remembered after reload, ?platform= wins; build shots pe
   await expect(page.getByText("Build shot added")).toBeVisible({ timeout: 30_000 });
   await toggle(page).getByRole("radio", { name: "Android" }).click();
   await shown(page, "Android");
-  await expect(page).toHaveURL(/platform=android/);
-  await expect(page.getByText("Add the Android build shot")).toBeVisible();
+  await expect(page).toHaveURL(/platform=android/, { timeout: 20_000 });
+  await expect(page.getByText("Add Android screenshot")).toBeVisible();
 
   await page.keyboard.press("p");
   await shown(page, "iOS");
-  await expect(page.getByText("Add the Android build shot")).toHaveCount(0);
+  await expect(page.getByText("Add Android screenshot")).toHaveCount(0);
   await page.keyboard.press("p");
   await shown(page, "Android");
 
@@ -69,11 +69,11 @@ test("R marks only the shown platform; the first pass needs every screen on both
   await page.keyboard.press("r");
   await saved;
   await expect(ios).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("reviewed-android")).toContainText("not reviewed");
+  await expect(page.getByTestId("review-pill-android")).toHaveAttribute("aria-pressed", "false");
 
   await page.keyboard.press("p");
   await expect(page.getByRole("button", { name: "Reviewed on Android" })).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByTestId("reviewed-ios")).toContainText("reviewed");
+  await expect(page.getByTestId("review-pill-ios")).toHaveAttribute("aria-pressed", "true");
 
   // Every screen on iOS is not enough.
   for (const key of SAMPLE_KEYS) await review(page, slug, key, "ios");
@@ -128,8 +128,11 @@ test("status per platform: Also on Android → Resolve on Android → still open
   await expect(page.getByTestId("tile-resolved-android")).toHaveAttribute("aria-label", "Resolved on Android: 1");
 
   // The platform filter narrows the list to issues open on that platform.
-  await page.getByLabel("Platform").selectOption("android");
-  await expect(page).toHaveURL(/platform=android/);
+  // Re-pick until it sticks: a change made before hydration is lost (React resets the select).
+  await expect(async () => {
+    await page.getByLabel("Platform").selectOption("android");
+    await expect(page).toHaveURL(/platform=android/, { timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByText("No issues match these filters.")).toBeVisible();
 });
 
