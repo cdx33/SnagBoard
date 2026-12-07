@@ -39,6 +39,8 @@ const issue = (over: Partial<IssueDto> = {}): IssueDto => ({
   roundCreated: 1,
   jiraKey: null,
   assignee: null,
+  type: null,
+  expectedSpecs: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Ann",

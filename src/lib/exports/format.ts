@@ -75,6 +75,7 @@ export function countsLine(list: readonly Pick<ExportIssue, "status" | "severity
 export function filterText(f: ExportFilter): string {
   const parts = [`status=${f.status.length ? f.status.join(",") : "none"}`];
   if (f.severity?.length) parts.push(`severity=${f.severity.join(",")}`);
+  if (f.type?.length) parts.push(`type=${f.type.join(",")}`);
   if (f.category) parts.push(`category=${f.category}`);
   if (f.round) parts.push(`round=${f.round}`);
   if (f.source) parts.push(`source=${f.source}`);

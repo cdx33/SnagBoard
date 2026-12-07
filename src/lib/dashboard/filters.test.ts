@@ -31,6 +31,8 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   platforms: [on("ios")],
   jiraKey: null,
   assignee: null,
+  type: null,
+  expectedSpecs: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Ann",
@@ -61,6 +63,7 @@ describe("dashboard filters", () => {
       assignee: " Ben ",
       group: "new",
       q: " price ",
+      type: "colour",
     });
     expect(f).toMatchObject({
       status: "all",
@@ -73,6 +76,7 @@ describe("dashboard filters", () => {
       assignee: "Ben",
       group: "new",
       q: "price",
+      type: "colour",
     });
     expect(parseDashboardFilters(Object.fromEntries(new URLSearchParams(filtersToSearch(f))))).toEqual(f);
   });
@@ -87,6 +91,8 @@ describe("dashboard filters", () => {
     expect(toApiQuery(DEFAULT_FILTERS)).toMatchObject({ status: ["open"] });
     expect(toApiQuery({ ...DEFAULT_FILTERS, status: "all", severity: "P3", hasJira: false })).toMatchObject({ status: "all", severity: ["P3"], hasJira: false });
     expect(toApiQuery({ ...DEFAULT_FILTERS, platform: "ios", assignee: "Ben" })).toMatchObject({ platform: "ios", assignee: "Ben" });
+    expect(toApiQuery({ ...DEFAULT_FILTERS, type: "none" })).toMatchObject({ type: ["none"] });
+    expect(parseDashboardFilters({ type: "colours" }).type).toBeNull();
   });
 
   it("applies the round groups and the search box", () => {

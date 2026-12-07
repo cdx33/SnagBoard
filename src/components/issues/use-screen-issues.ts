@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import useSWR, { preload } from "swr";
-import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type IssueStatus, type Platform, type Severity } from "@shared/constants";
+import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { ApiRequestError, getJson, postJson, requestJson } from "@/lib/api-client";
 import { applyChange, movesPlace, type IssueChange } from "@/lib/issues/optimistic";
 import { entryOn, newEntry, statusOn } from "@/lib/issues/platforms";
@@ -132,6 +132,8 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         roundCreated: 0,
         jiraKey: null,
         assignee: null,
+        type: body.type ?? null,
+        expectedSpecs: body.expectedSpecs ?? null,
         lastSentAt: null,
         lastSentTo: null,
         authorName,
@@ -249,6 +251,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   );
 
   const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity }), [patch]);
+  const setType = useCallback((issue: IssueDto, type: IssueType | null) => patch(issue, { type }), [patch]);
 
   const edit = useCallback(
     (issue: IssueDto, fields: { elementName: string; body: string }) => patch(issue, fields),
@@ -321,6 +324,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     setAssignee,
     stillThere,
     setSeverity,
+    setType,
     edit,
     remove,
     accept,

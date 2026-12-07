@@ -15,6 +15,7 @@ export function ElementCombobox({
   onChange,
   suggestions,
   onDone,
+  onPick,
   autoFocus,
   invalid,
   inputRef,
@@ -25,6 +26,8 @@ export function ElementCombobox({
   suggestions: readonly ElementSuggestion[];
   /** Enter on the field (or picking a suggestion): move focus on. */
   onDone: () => void;
+  /** A suggestion was picked (not just typed). */
+  onPick?: (s: ElementSuggestion) => void;
   autoFocus?: boolean;
   invalid?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -37,6 +40,7 @@ export function ElementCombobox({
 
   const pick = (s: ElementSuggestion) => {
     onChange(s.label);
+    onPick?.(s);
     setOpen(false);
     setActive(-1);
     onDone();

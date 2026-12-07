@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { JIRA_CHIP } from "@/components/issues/issue-styles";
 import { SeverityChip, StatusChip } from "@/components/issues/thread-popover";
+import { TypeChip } from "@/components/issues/issue-type";
 import { SendDialog } from "@/components/send/send-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -118,6 +119,7 @@ export function IssueTable({
                 <span className="flex items-center gap-2 text-sm">
                   <span className="font-semibold tabular-nums">#{i.number}</span>
                   <SeverityChip severity={i.severity} />
+                  {i.type ? <TypeChip type={i.type} /> : null}
                   <span className="min-w-0 truncate font-medium" title={i.elementName}>
                     {i.elementName}
                   </span>

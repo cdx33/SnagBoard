@@ -1,15 +1,16 @@
-import { PLATFORM_LABEL, SEVERITY_TO_JIRA_PRIORITY } from "@shared/constants";
+import { ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITY_TO_JIRA_PRIORITY } from "@shared/constants";
 import { isOnPlatform } from "@/lib/issues/platforms";
 import { cropUrl, issueTitle, issueUrl, jiraLabel, linkPlatform, platformsText, snagId, whereText } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
 /** `export.csv` — Jira CSV import (SPEC §9). UTF-8 with BOM, RFC 4180 quoting, CRLF line ends. */
 
-/** Jira imports several labels from repeated "Labels" columns: `snag-<slug>-<n>`, then `ios`, `android` (empty when not on it). */
+/** Component = the issue type label (SPEC §9). Jira imports several labels from repeated "Labels" columns: `snag-<slug>-<n>`, then `ios`, `android` (empty when not on it). */
 export const CSV_COLUMNS = [
   "Summary",
   "Description",
   "Priority",
+  "Component",
   "Labels",
   "Labels",
   "Labels",
@@ -54,6 +55,7 @@ export function renderCsv(d: ExportDataset): string {
       summary(screen, i),
       description(d, i, screen),
       SEVERITY_TO_JIRA_PRIORITY[i.severity],
+      i.type ? ISSUE_TYPE_LABEL[i.type] : "",
       jiraLabel(d.project.slug, i.number),
       isOnPlatform(i, "ios") ? "ios" : "",
       isOnPlatform(i, "android") ? "android" : "",

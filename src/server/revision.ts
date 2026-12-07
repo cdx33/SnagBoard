@@ -19,7 +19,7 @@ export async function projectRevision(project: Project): Promise<string> {
       (select max(${events.createdAt})::text from ${events} where ${events.projectId} = ${id}),
       (select max(coalesce(${replies.deletedAt}, ${replies.createdAt}))::text || ':' || count(*) filter (where ${replies.deletedAt} is null)
          from ${replies} join ${issues} on ${issues.id} = ${replies.issueId} where ${issues.projectId} = ${id}),
-      (select max(${buildShots.createdAt})::text from ${buildShots} join ${screens} on ${screens.id} = ${buildShots.screenId} where ${screens.projectId} = ${id})
+      (select max(greatest(${buildShots.createdAt}, ${buildShots.overlayUpdatedAt}))::text from ${buildShots} join ${screens} on ${screens.id} = ${buildShots.screenId} where ${screens.projectId} = ${id})
     ) as rev`);
   const raw = [result.rows[0]?.rev ?? "", project.version, project.status, process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"].join("#");
   return createHash("sha1").update(raw).digest("base64url").slice(0, 20);

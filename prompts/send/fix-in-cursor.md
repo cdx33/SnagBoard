@@ -14,7 +14,8 @@ How to work:
 1. Work through the tasks in order. For each one, find the screen and the element in the code for the platform(s) named
    on the task (iOS and/or Android). Use the Figma frame link and the crop image to see what is wrong.
 2. Make the smallest change that makes the build match the design. Use the **Expected (design specs)** line (font,
-   size/line height, colour) when it is there; use the project's existing tokens and components instead of hard-coded values.
+   size/line height, letter spacing, colour) when it is there; use the project's existing tokens and components instead of
+   hard-coded values. The **Type** line (Colour, Font, Spacing, Missing, Copy, Layout, Behaviour) says what kind of fix it is.
 3. Don't change anything a task doesn't ask for. If a task is unclear, or the fix would change shared code in a risky
    way, skip it and say why.
 4. When you are done, give me a short list: task (SNAG-n) · platform · what you changed (files) · or why you skipped it.

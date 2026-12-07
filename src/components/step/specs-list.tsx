@@ -2,15 +2,14 @@
 
 import { cn } from "cn";
 import { CopyIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Annotations } from "@shared/package-schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countMatches, fontKey, fontName, fontSize, letterSpacing, type SpecsSelection } from "@/lib/step/specs";
-import { copyText } from "@/lib/clipboard";
+import { copyWithToast } from "./copy-toast";
 
-function copyHex(hex: string) {
-  void copyText(hex, `Copied ${hex}`, "Couldn't copy. Select the text and copy it instead.");
-}
+/** The Inspector's element (SPEC §6.1): its font and colour rows are highlighted and scrolled into view. */
+export type InspectedSpecs = { fontKey: string | null; hex: string | null } | null;
 
 /**
  * Specs (SPEC §6.1): fonts and colours of the screen. Used as the left-margin legend (`compact`) and
@@ -22,6 +21,7 @@ export function SpecsList({
   error,
   selection,
   onSelect,
+  inspected = null,
   size = "compact",
 }: {
   annotations: Annotations | undefined;
@@ -29,8 +29,15 @@ export function SpecsList({
   error: boolean;
   selection: SpecsSelection;
   onSelect: (sel: SpecsSelection) => void;
+  inspected?: InspectedSpecs;
   size?: "compact" | "large";
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!inspected) return;
+    // Only scroll the list itself (block: "nearest"), never the page.
+    for (const el of root.current?.querySelectorAll<HTMLElement>("[data-inspected]") ?? []) el.scrollIntoView({ block: "nearest" });
+  }, [inspected]);
   const fonts = useMemo(() => [...(annotations?.fonts ?? [])].sort((a, b) => b.uses - a.uses), [annotations]);
   const colors = useMemo(() => [...(annotations?.colors ?? [])].sort((a, b) => b.uses - a.uses), [annotations]);
   const large = size === "large";
@@ -57,10 +64,11 @@ export function SpecsList({
       "flex w-full items-start gap-2 rounded-md px-2 text-left outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-ring/50",
       large ? "py-2" : "py-1.5",
       active && "bg-indigo-50 hover:bg-indigo-100",
+      "data-[inspected]:ring-1 data-[inspected]:ring-sky-500",
     );
 
   return (
-    <div className={cn("flex flex-col gap-4", large ? "p-4" : "p-3")}>
+    <div ref={root} className={cn("flex flex-col gap-4", large ? "p-4" : "p-3")}>
       {noMatch ? (
         <p role="status" className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
           No text layer uses this — it&apos;s used on shapes or lines only.
@@ -77,6 +85,7 @@ export function SpecsList({
                 key={key}
                 type="button"
                 aria-pressed={active}
+                data-inspected={inspected?.fontKey === key ? "" : undefined}
                 className={rowClass(active)}
                 onClick={() => onSelect(active ? null : { kind: "font", key })}
               >
@@ -107,6 +116,7 @@ export function SpecsList({
                 <button
                   type="button"
                   aria-pressed={active}
+                  data-inspected={inspected?.hex === c.hex ? "" : undefined}
                   className={rowClass(active)}
                   onClick={() => onSelect(active ? null : { kind: "color", hex: c.hex })}
                 >
@@ -127,7 +137,7 @@ export function SpecsList({
                   type="button"
                   aria-label={`Copy ${c.hex}`}
                   className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded p-1 outline-none focus-visible:ring-2"
-                  onClick={() => void copyHex(c.hex)}
+                  onClick={() => void copyWithToast(c.hex, { label: c.name ? `${c.hex} (${c.name})` : c.hex, swatch: c.hex })}
                 >
                   <CopyIcon className="size-3.5" />
                 </button>

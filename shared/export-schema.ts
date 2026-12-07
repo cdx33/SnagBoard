@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
+import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
+import { expectedSpecsSchema } from "./expected-specs";
 
-/** Machine-readable export — `snag-export@2` (SPEC §9; @2 = per-platform data, B09). Served by `GET /api/p/[slug]/export.json`. */
-export const EXPORT_FORMAT = "snag-export@2";
+/** Machine-readable export — `snag-export@3` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10). Served by `GET /api/p/[slug]/export.json`. */
+export const EXPORT_FORMAT = "snag-export@3";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -82,6 +83,10 @@ export const exportIssueSchema = z.object({
   body: z.string(),
   /** Intended font and colour of the text layer under the pin/box, when there is one. */
   expected: z.string().nullable(),
+  /** B10: the annotated element the issue was created over (frame px), when stored. */
+  expectedSpecs: expectedSpecsSchema.nullable(),
+  /** B10: optional issue type. */
+  type: z.enum(ISSUE_TYPES).nullable(),
   roundCreated: z.number().int().positive(),
   jiraKey: z.string().nullable(),
   assignee: z.string().nullable(),
@@ -128,6 +133,7 @@ export const exportSchema = z.object({
   filter: z.object({
     status: z.array(z.enum(ISSUE_STATUSES)),
     severity: z.array(z.enum(SEVERITIES)).nullable(),
+    type: z.array(z.enum([...ISSUE_TYPES, "none"])).nullable(),
     category: z.string().nullable(),
     round: z.number().int().positive().nullable(),
     source: z.enum(ISSUE_SOURCES).nullable(),

@@ -17,6 +17,7 @@ import {
   ISSUE_SOURCES,
   ISSUE_STATUSES,
   ISSUE_TARGETS,
+  ISSUE_TYPES,
   PLATFORMS,
   PROJECT_STATUSES,
   SEVERITIES,
@@ -24,6 +25,7 @@ import {
 } from "@shared/constants";
 import type { ImportPlan } from "@/lib/import/schemas";
 import type { PlatformState } from "@/lib/issues/platforms";
+import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -36,6 +38,7 @@ export const issueStatusEnum = pgEnum("issue_status", ISSUE_STATUSES);
 export const issueSourceEnum = pgEnum("issue_source", ISSUE_SOURCES);
 export const eventTypeEnum = pgEnum("event_type", EVENT_TYPES);
 export const platformEnum = pgEnum("platform", PLATFORMS);
+export const issueTypeEnum = pgEnum("issue_type", ISSUE_TYPES);
 
 const id = () => text().primaryKey().default(sql`gen_random_uuid()::text`);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -163,6 +166,9 @@ export const buildShots = pgTable(
     width: integer().notNull(),
     height: integer().notNull(),
     uploadedBy: text(),
+    /** Overlay alignment (SPEC §6.1 Align): offset in design px + scale; null = not aligned. */
+    overlay: jsonb().$type<OverlayTransform>(),
+    overlayUpdatedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     deletedAt: deletedAt(),
   },
@@ -203,6 +209,10 @@ export const issues = pgTable(
     lastConfirmedRound: integer(),
     jiraKey: text(),
     assignee: text(),
+    /** Optional issue type (SPEC §1). */
+    type: issueTypeEnum(),
+    /** The annotated element the issue was created over (SPEC §4), frame px. */
+    expectedSpecs: jsonb().$type<ExpectedSpecs>(),
     lastSentAt: timestamp({ withTimezone: true }),
     lastSentTo: text(),
     authorName: text().notNull(),

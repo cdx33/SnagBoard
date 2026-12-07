@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { SEVERITIES, type IssueTarget, type Severity } from "@shared/constants";
+import { XIcon } from "lucide-react";
+import { SEVERITIES, type IssueTarget, type IssueType, type Severity } from "@shared/constants";
+import { specLine, type AnnotatedElement, type ExpectedSpecs } from "@shared/expected-specs";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -11,6 +13,7 @@ import type { ElementSuggestion } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema } from "@/lib/issues/schemas";
 import type { IssueGeometry } from "@/lib/issues/types";
 import { ElementCombobox } from "./element-combobox";
+import { TypeChips } from "./issue-type";
 import { geometryStyle } from "./issue-marker";
 import { SEVERITY_HELP } from "./issue-styles";
 
@@ -18,9 +21,13 @@ export interface DraftValues {
   elementName: string;
   body: string;
   severity: Severity;
+  /** Optional issue type (SPEC §6.2). */
+  type: IssueType | null;
+  /** "Expected": the annotated element under the click point, or the picked suggestion's. */
+  expectedSpecs: ExpectedSpecs | null;
 }
 
-export const EMPTY_DRAFT: DraftValues = { elementName: "", body: "", severity: "P2" };
+export const EMPTY_DRAFT: DraftValues = { elementName: "", body: "", severity: "P2", type: null, expectedSpecs: null };
 
 export function isDirty(v: DraftValues): boolean {
   return v.elementName.trim() !== "" || v.body.trim() !== "";
@@ -39,13 +46,14 @@ export function AnchoredPopover({ geometry, children }: { geometry: IssueGeometr
 }
 
 /**
- * New comment (SPEC §6.2): Element (with suggestions), What's wrong, Severity. Save with the button
+ * New comment (SPEC §6.2): Element (with suggestions), Expected, What's wrong, Severity, Type. Save with the button
  * or Cmd/Ctrl+Enter; Esc cancels (asks first when text was typed).
  */
 export function DraftPopover({
   geometry,
   target,
   suggestions,
+  resolveSpecs,
   initial,
   onChange,
   onSave,
@@ -54,6 +62,8 @@ export function DraftPopover({
   geometry: IssueGeometry;
   target: IssueTarget;
   suggestions: readonly ElementSuggestion[];
+  /** Specs of a picked suggestion's element. */
+  resolveSpecs: (el: AnnotatedElement) => ExpectedSpecs | null;
   initial: DraftValues;
   /** Reports the typed values (for the discard check). */
   onChange: (values: DraftValues) => void;
@@ -87,7 +97,7 @@ export function DraftPopover({
       bodyRef.current?.focus();
       return;
     }
-    onSave({ elementName: element.data, body: body.data, severity: values.severity });
+    onSave({ ...values, elementName: element.data, body: body.data });
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -128,11 +138,30 @@ export function DraftPopover({
               inputRef={elementRef}
               value={values.elementName}
               onChange={(elementName) => update({ elementName })}
+              onPick={(s) => {
+                const spec = s.element ? resolveSpecs(s.element) : null;
+                if (spec) update({ elementName: s.label, expectedSpecs: spec });
+              }}
               suggestions={suggestions}
               onDone={() => bodyRef.current?.focus()}
               autoFocus
               invalid={error?.field === "element"}
             />
+            {values.expectedSpecs ? (
+              <p className="text-muted-foreground flex items-start gap-1 text-xs" data-testid="draft-expected">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-neutral-700">Expected:</span> {specLine(values.expectedSpecs)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove expected specs"
+                  className="rounded p-0.5 hover:bg-neutral-100"
+                  onClick={() => update({ expectedSpecs: null })}
+                >
+                  <XIcon className="size-3" />
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={ids.body}>What&apos;s wrong</Label>
@@ -157,6 +186,7 @@ export function DraftPopover({
             />
             <p className="text-muted-foreground text-[11px] leading-snug">{SEVERITY_HELP}</p>
           </div>
+          <TypeChips value={values.type} onChange={(type) => update({ type })} />
           {error ? (
             <p id={ids.error} role="alert" className="text-destructive text-xs">
               {error.message}

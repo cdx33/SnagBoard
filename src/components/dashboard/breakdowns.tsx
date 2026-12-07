@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import Link from "next/link";
-import { SEVERITIES } from "@shared/constants";
+import { ISSUE_TYPE_LABEL, ISSUE_TYPES, SEVERITIES } from "@shared/constants";
 import { SEVERITY_CHIP } from "@/components/issues/issue-styles";
 import { dashboardHref } from "@/lib/dashboard/filters";
 import type { ProjectStats } from "@/lib/stats-types";
@@ -23,6 +23,30 @@ export function SeverityCard({ slug, bySeverity }: { slug: string; bySeverity: P
             >
               <span className="text-xl font-semibold tabular-nums">{bySeverity[s]}</span>
               <span className="text-xs font-medium">{s} open</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** By type (open issues per type + "No type"), SPEC §8. */
+export function TypeCard({ slug, byType }: { slug: string; byType: ProjectStats["byType"] }) {
+  const rows = [...ISSUE_TYPES.map((t) => ({ key: t, label: ISSUE_TYPE_LABEL[t] })), { key: "none" as const, label: "No type" }];
+  return (
+    <section aria-label="By type" className={card}>
+      <h2 className="font-medium">By type</h2>
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <Link
+              href={dashboardHref(slug, { status: "open", type: r.key })}
+              aria-label={`${r.label} open: ${byType[r.key]}`}
+              className={cn("flex justify-between rounded px-1 py-0.5 hover:bg-neutral-50", byType[r.key] === 0 && "text-muted-foreground")}
+            >
+              <span>{r.label}</span>
+              <span className="tabular-nums">{byType[r.key]}</span>
             </Link>
           </li>
         ))}

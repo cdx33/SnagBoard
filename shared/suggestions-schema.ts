@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LIMITS, SEVERITIES } from "./constants";
+import { ISSUE_TYPES, LIMITS, SEVERITIES } from "./constants";
 import { screenKeySchema } from "./package-schema";
 
 /** Claude suggestions — `snag-suggestions@1` (docs/PACKAGE-FORMAT.md §3). */
@@ -17,6 +17,8 @@ const common = {
   severity: z.enum(SEVERITIES).default("P2"),
   /** B09: which platform(s). Default: the project's only platform, else `both` for design targets. */
   platform: z.enum(["ios", "android", "both"]).optional(),
+  /** B10: optional issue type. */
+  type: z.enum(ISSUE_TYPES).optional(),
 };
 
 export const suggestionSchema = z.discriminatedUnion("shape", [

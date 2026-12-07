@@ -9,7 +9,7 @@ export function ScreenThumb({ src, alt, width, className }: { src: string | unde
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- local blob: URL from the package
-        <img src={src} alt={alt} width={width} className="block w-full object-cover object-top" />
+        <img src={src} alt={alt} width={width} crossOrigin="anonymous" className="block w-full object-cover object-top" />
       ) : null}
     </div>
   );

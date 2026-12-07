@@ -16,6 +16,23 @@ export type IssueShape = (typeof ISSUE_SHAPES)[number];
 export const ISSUE_SOURCES = ["human", "claude"] as const;
 export type IssueSource = (typeof ISSUE_SOURCES)[number];
 
+/** SPEC §1: optional issue type. Order = UI order. */
+export const ISSUE_TYPES = ["colour", "font", "spacing", "missing", "copy", "layout", "behaviour"] as const;
+export type IssueType = (typeof ISSUE_TYPES)[number];
+export const ISSUE_TYPE_LABEL: Readonly<Record<IssueType, string>> = {
+  colour: "Colour",
+  font: "Font",
+  spacing: "Spacing",
+  missing: "Missing",
+  copy: "Copy",
+  layout: "Layout",
+  behaviour: "Behaviour",
+};
+
+export function isIssueType(v: unknown): v is IssueType {
+  return typeof v === "string" && (ISSUE_TYPES as readonly string[]).includes(v);
+}
+
 export const PROJECT_STATUSES = ["importing", "ready", "archived"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
@@ -89,6 +106,11 @@ export const LIMITS = {
   jsonBodyBytes: 64 * 1024,
   /** Pasted suggestions / project create: larger lists. */
   largeJsonBodyBytes: 1024 * 1024,
+  /** SPEC §6.1 colour picker: match when CIEDE2000 ΔE ≤ this. */
+  colorMatchDeltaE: 3,
+  /** SPEC §6.1 overlay Align: scale range and max offset (× the frame size). */
+  overlayScale: { min: 0.25, max: 4 },
+  overlayMaxOffsetFrames: 2,
   uploadConcurrency: 4,
   uploadRetries: 3,
 } as const;

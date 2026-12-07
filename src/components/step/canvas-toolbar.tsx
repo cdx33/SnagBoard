@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronDownIcon, HandIcon, LayersIcon, LinkIcon, MessageSquarePlusIcon, MinusIcon, PanelLeftIcon, PlusIcon, TypeIcon } from "lucide-react";
+import { ChevronDownIcon, HandIcon, LayersIcon, LinkIcon, MessageSquarePlusIcon, MinusIcon, PanelLeftIcon, PipetteIcon, PlusIcon, TypeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,7 +56,7 @@ function Toggle({
 
 const Divider = () => <div className="mx-1 h-5 w-px bg-neutral-200" />;
 
-/** Floating canvas toolbar: tools (Comment / Hand), issue filter, zoom, sync scroll, overlay, specs. */
+/** Floating canvas toolbar: tools (Comment / Hand / Colour picker), issue filter, zoom, sync scroll, overlay (+ Align), specs. */
 export function CanvasToolbar({
   zoom,
   zoomSetting,
@@ -69,6 +69,7 @@ export function CanvasToolbar({
   setPrefs,
   hasBuild,
   narrow,
+  overlayControls,
 }: {
   zoom: number;
   zoomSetting: ZoomSetting;
@@ -81,6 +82,8 @@ export function CanvasToolbar({
   setPrefs: (change: Partial<StepPrefs>) => void;
   hasBuild: boolean;
   narrow: boolean;
+  /** Extra controls while Overlay is on (Align). */
+  overlayControls?: ReactNode;
 }) {
   const overlayOn = prefs.overlay && hasBuild && !narrow;
   return (
@@ -97,6 +100,16 @@ export function CanvasToolbar({
       <Toggle pressed={tool === "hand"} onClick={() => onTool(tool === "hand" && canComment ? "comment" : "hand")} label="Hand tool" shortcut="H">
         <HandIcon />
       </Toggle>
+      {narrow ? null : (
+        <Toggle
+          pressed={tool === "picker"}
+          onClick={() => onTool(tool === "picker" ? "comment" : "picker")}
+          label="Colour picker"
+          shortcut="I"
+        >
+          <PipetteIcon />
+        </Toggle>
+      )}
       {extra ? (
         <>
           <Divider />
@@ -169,6 +182,7 @@ export function CanvasToolbar({
               >
                 Difference
               </Button>
+              {overlayControls}
             </div>
           ) : null}
         </>

@@ -43,18 +43,18 @@ const input: StatsInput = {
     { id: "s4", key: "101-4", displayName: "CHECKOUT", stateLabel: null, categoryId: "c2", reviewed: R(false) },
   ],
   issues: [
-    issue(1, "s1", { severity: "P1", lastConfirmedRound: 2 }), // persisting
+    issue(1, "s1", { severity: "P1", lastConfirmedRound: 2, type: "colour" }), // persisting
     issue(2, "s1", {}), // not re-checked (never)
     issue(3, "s2", { lastConfirmedRound: 1 }), // not re-checked (confirmed in an earlier round only)
     issue(4, "s2", { severity: "P3", roundCreated: 2 }), // new this round
-    issue(5, "s1", { status: "resolved" }), // fixed during this round's re-check
+    issue(5, "s1", { status: "resolved", type: "colour" }), // fixed during this round's re-check (not counted by type)
     issue(6, "s2", { status: "resolved", roundCreated: 2 }), // new and already resolved
     issue(7, "s3", { status: "resolved" }), // resolved in round 1
     issue(8, "s4", { status: "wont_fix" }),
     issue(9, "s3", { status: "suggested", roundCreated: 2, severity: "P1" }), // never counted, except Suggested
     issue(10, "s3", { severity: "P1", roundCreated: 2 }), // new
     issue(11, "s3", { severity: "P1", lastConfirmedRound: 2 }), // persisting
-    issue(12, "s3", { severity: "P3", roundCreated: 2 }), // new
+    issue(12, "s3", { severity: "P3", roundCreated: 2, type: "spacing" }), // new
   ],
   resolvedThisRound: ["i5:ios", "i6:ios", "gone:ios"],
 };
@@ -83,6 +83,10 @@ describe("computeStats (SPEC §5)", () => {
 
   it("splits open issues by severity", () => {
     expect(stats.bySeverity).toEqual({ P1: 3, P2: 2, P3: 2 });
+  });
+
+  it("splits open issues by type, untyped as none (SPEC §8)", () => {
+    expect(stats.byType).toEqual({ colour: 1, font: 0, spacing: 1, missing: 0, copy: 0, layout: 0, behaviour: 0, none: 5 });
   });
 
   it("builds the category table without suggestions or empty categories", () => {

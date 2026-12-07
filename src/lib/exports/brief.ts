@@ -1,4 +1,4 @@
-import { PLATFORM_LABEL } from "@shared/constants";
+import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
 import { compareLayout } from "./compare";
 import { compareUrl, countsLine, filteredStatus, filterText, issueUrl, linkPlatform, platformsText, projectUrl, stepUrl, utcStamp, whereText } from "./format";
 import type { ExportDataset, ExportScreen } from "./types";
@@ -33,7 +33,7 @@ function screenBlock(d: ExportDataset, s: ExportScreen): string[] {
   );
   for (const i of issues) {
     lines.push(
-      `  - #${i.number} · ${i.severity} · ${platformsText(i)} · ${i.elementName} — ${firstLine(i.body, 100)} (${whereText(i)}) ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`,
+      `  - #${i.number} · ${i.severity}${i.type ? ` · ${ISSUE_TYPE_LABEL[i.type]}` : ""} · ${platformsText(i)} · ${i.elementName} — ${firstLine(i.body, 100)} (${whereText(i)}) ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`,
     );
   }
   return lines;

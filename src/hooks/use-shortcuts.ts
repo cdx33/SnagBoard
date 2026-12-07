@@ -2,6 +2,11 @@
 
 import { useEffect, useRef } from "react";
 
+/** True when focus is in a text field (typing). Thread shortcuts use this: they also work inside the thread popover. */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
+}
+
 /** True when keyboard shortcuts must not fire: typing in a field, or focus inside a dialog/menu. */
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;

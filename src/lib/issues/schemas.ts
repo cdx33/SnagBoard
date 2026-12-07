@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
+import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
 import { screenKeySchema } from "@shared/package-schema";
+import { expectedSpecsSchema } from "@shared/expected-specs";
 import { jiraKeySchema } from "@/lib/jira";
 
 /** Request contracts for `/api/p/[slug]/issues…` (B05). Used by the API routes and the step view. */
@@ -28,6 +29,9 @@ export const replyTextSchema = z
   .max(LIMITS.replyBody.max, `Keep it under ${LIMITS.replyBody.max} characters`);
 
 export const platformSchema = z.enum(PLATFORMS);
+
+/** Optional issue type (SPEC §1). */
+export const issueTypeSchema = z.enum(ISSUE_TYPES);
 
 /** Free-text assignee (SPEC §4); empty clears it. */
 export const assigneeSchema = z
@@ -68,6 +72,10 @@ export const createIssueBodySchema = z
     severity: z.enum(SEVERITIES).default("P2"),
     /** The platform shown when it was created. Required when the project checks two platforms. */
     platform: platformSchema.optional(),
+    /** Optional issue type (SPEC §6.2). */
+    type: issueTypeSchema.nullable().optional(),
+    /** The annotated element the issue was created over (SPEC §6.2 "Expected"). */
+    expectedSpecs: expectedSpecsSchema.nullable().optional(),
   })
   .superRefine((v, ctx) => {
     const problem = geometryProblem(v.shape, { x: v.x, y: v.y, w: v.w ?? null, h: v.h ?? null });
@@ -96,6 +104,8 @@ export const patchIssueBodySchema = z
     alsoOn: platformSchema.optional(),
     removeFrom: platformSchema.optional(),
     assignee: assigneeSchema.optional(),
+    /** `null` clears the type. */
+    type: issueTypeSchema.nullable().optional(),
     restore: z.literal(true).optional(),
     /** Team only. `null` clears the key. */
     jiraKey: jiraKeySchema.nullable().optional(),
@@ -111,6 +121,7 @@ export const patchIssueBodySchema = z
       v.alsoOn !== undefined ||
       v.removeFrom !== undefined ||
       v.assignee !== undefined ||
+      v.type !== undefined ||
       v.restore !== undefined ||
       v.jiraKey !== undefined,
     "Nothing to change.",
@@ -127,6 +138,7 @@ export const patchIssueBodySchema = z
         v.alsoOn === undefined &&
         v.removeFrom === undefined &&
         v.assignee === undefined &&
+        v.type === undefined &&
         v.restore === undefined),
     { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
@@ -161,6 +173,8 @@ export const listIssuesQuerySchema = z.object({
   /** Comma list, or "all" (the default: every non-deleted status). */
   status: z.union([z.literal("all"), csv(ISSUE_STATUSES)]).optional(),
   severity: csv(SEVERITIES).optional(),
+  /** Comma list of issue types; `none` = issues without a type. */
+  type: csv([...ISSUE_TYPES, "none"] as const).optional(),
   category: z.string().min(1).max(200).optional(),
   round: z.coerce.number().int().positive().optional(),
   source: z.enum(ISSUE_SOURCES).optional(),

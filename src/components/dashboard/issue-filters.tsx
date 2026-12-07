@@ -4,7 +4,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ChangeEvent } from "react";
 import { useReportPending } from "./pending-region";
-import { ISSUE_SOURCES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
+import { ISSUE_SOURCES, ISSUE_TYPE_LABEL, ISSUE_TYPES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
 import { useDisplayName } from "@/hooks/use-display-name";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,6 +138,17 @@ export function IssueFilters({
               {s}
             </option>
           ))}
+        </select>
+      </Field>
+      <Field label="Type">
+        <select className={selectClass} value={filters.type ?? ""} onChange={onSelect("type", (v) => (v ? (v as DashboardFilters["type"]) : null))}>
+          <option value="">Any</option>
+          {ISSUE_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {ISSUE_TYPE_LABEL[t]}
+            </option>
+          ))}
+          <option value="none">No type</option>
         </select>
       </Field>
       <Field label="Category">

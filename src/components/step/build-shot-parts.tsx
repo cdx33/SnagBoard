@@ -96,7 +96,7 @@ function HistoryList({
               className="flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-neutral-100 aria-[current]:bg-indigo-50"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- storage URL, small preview */}
-              <img src={shot.url} alt="" width={36} height={Math.round((36 * shot.height) / shot.width)} className="h-12 w-9 shrink-0 rounded border object-cover object-top" />
+              <img src={shot.url} alt="" crossOrigin="anonymous" width={36} height={Math.round((36 * shot.height) / shot.width)} className="h-12 w-9 shrink-0 rounded border object-cover object-top" />
               <span className="flex min-w-0 flex-col text-xs">
                 <span className="font-medium">{current ? "Current" : `Older · round ${shot.round}`}</span>
                 <span className="text-muted-foreground">

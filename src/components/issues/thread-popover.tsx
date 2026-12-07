@@ -18,7 +18,9 @@ import { entryOn, isOnPlatform } from "@/lib/issues/platforms";
 import { STATUS_LABEL } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
+import { specLine } from "@shared/expected-specs";
 import { AnchoredPopover } from "./draft-popover";
+import { TypeChip, TypeChips } from "./issue-type";
 import { SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
 import type { ScreenIssues } from "./use-screen-issues";
 
@@ -199,6 +201,7 @@ export function ThreadPopover({
         collisionPadding={12}
         className="flex max-h-[min(36rem,calc(100dvh-2rem))] w-88 flex-col gap-0 overflow-hidden p-0"
         aria-label={`Issue #${issue.number}`}
+        data-thread
         onOpenAutoFocus={(e) => {
           // Mouse users keep their place on the canvas; keyboard users land in the thread.
           if (!autoFocus) e.preventDefault();
@@ -214,6 +217,7 @@ export function ThreadPopover({
           <span className="text-sm font-semibold tabular-nums">#{issue.number}</span>
           <SeverityChip severity={issue.severity} />
           <StatusChip status={issue.status} />
+          {readOnly && issue.type ? <TypeChip type={issue.type} /> : null}
           {multi ? <span className="text-muted-foreground text-xs">on {PLATFORM_LABEL[platform]}</span> : null}
           <div className="ml-auto flex items-center">
             <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={() => onCopyLink(issue)}>
@@ -280,6 +284,11 @@ export function ThreadPopover({
               <p className="text-sm break-words whitespace-pre-wrap" data-testid="issue-body">
                 {issue.body}
               </p>
+              {issue.expectedSpecs ? (
+                <p className="text-muted-foreground text-xs" data-testid="issue-expected">
+                  <span className="font-medium text-neutral-700">Expected:</span> {specLine(issue.expectedSpecs)}
+                </p>
+              ) : null}
               <p className="text-muted-foreground text-xs">{meta.join(" · ")}</p>
               {multi ? (
                 <ul aria-label="Platforms" className="flex flex-wrap gap-1.5 pt-1" data-testid="platform-chips">
@@ -312,6 +321,7 @@ export function ThreadPopover({
                 onChange={(severity) => severity !== issue.severity && quiet(actions.setSeverity(issue, severity))}
                 options={SEVERITIES.map((s) => ({ value: s, label: s }))}
               />
+              <TypeChips label="Type" value={issue.type} onChange={(type) => quiet(actions.setType(issue, type))} />
               <div className="flex flex-wrap gap-2">
                 {issue.status === "open" ? (
                   <>

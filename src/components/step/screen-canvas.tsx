@@ -17,9 +17,12 @@ import {
 } from "react";
 import { clientToNormalized, isInside, normalizedToClient, scrollForZoomAnchor, type Point } from "@/lib/step/coords";
 import { clampZoom, fitZoom, stepZoom } from "@/lib/step/zoom";
+import type { OverlayTransform } from "@shared/expected-specs";
+import { IDENTITY, overlayStyle } from "@/lib/step/overlay";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
 import type { StepPrefs } from "@/hooks/use-project-prefs";
 import { CanvasCoordsContext, type CanvasCoords, type CanvasTarget, type CanvasTool } from "./canvas-coords";
+import { AlignLayer } from "./align-layer";
 import { CanvasToolbar } from "./canvas-toolbar";
 
 /** Space around images inside each pane (SPEC §6.1 "generous space around images"). */
@@ -45,6 +48,14 @@ export interface ScreenCanvasProps {
   designLayer?: ReactNode;
   /** Pins/boxes: rendered on top of each image, sized to the displayed image. */
   renderLayer?: (target: CanvasTarget, size: { width: number; height: number }) => ReactNode;
+  /** Above the pins (colour picker click layer). */
+  topLayer?: (target: CanvasTarget) => ReactNode;
+  /** Overlay alignment of the build shot (drawn only in Overlay, SPEC §6.1). */
+  overlayTransform?: OverlayTransform | null;
+  /** Align mode on: dragging the build shot moves it, its corner handle scales it. */
+  align?: { onChange: (t: OverlayTransform) => void } | null;
+  /** Extra toolbar controls while Overlay is on. */
+  overlayControls?: ReactNode;
   /** Current tool (owned by the step so `C`/`H` work everywhere). */
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
@@ -87,6 +98,9 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   const displayW = frame.width * zoom;
   const designH = displayW * (design.height / design.width);
   const buildH = build ? displayW * (build.height / build.width) : 0;
+  const transform = props.overlayTransform ?? IDENTITY;
+  /** Bottom of the aligned build shot in Overlay (display px). */
+  const overlayBuildBottom = transform.dy * zoom + buildH * transform.scale;
 
   // ---------- pane width (fit) ----------
   const measured = useRef<HTMLDivElement | null>(null);
@@ -387,10 +401,12 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         draggable={false}
         decoding="async"
         fetchPriority="high"
+        crossOrigin="anonymous"
         className="block size-full select-none"
       />
       {props.designLayer}
       {props.renderLayer?.("design", { width: displayW, height: designH })}
+      {props.topLayer?.("design")}
     </div>
   );
 
@@ -399,8 +415,15 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
       <div
         ref={buildImageRef}
         data-canvas-target="build"
-        className={cn("absolute top-0 left-0 has-[>[data-crosshair]]:cursor-crosshair", !inOverlay && "bg-white shadow-sm ring-1 ring-black/5")}
-        style={{ width: displayW, height: buildH }}
+        className={cn(
+          "absolute top-0 left-0 has-[>[data-crosshair]]:cursor-crosshair",
+          !inOverlay && "bg-white shadow-sm ring-1 ring-black/5",
+          inOverlay && props.align && "ring-2 ring-indigo-500",
+        )}
+        style={{ width: displayW, height: buildH, ...(inOverlay ? overlayStyle(transform, zoom) : null) }}
+        data-overlay-dx={inOverlay ? transform.dx : undefined}
+        data-overlay-dy={inOverlay ? transform.dy : undefined}
+        data-overlay-scale={inOverlay ? transform.scale : undefined}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- storage URL with explicit size */}
         <img
@@ -410,10 +433,13 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           height={build.height}
           draggable={false}
           decoding="async"
+          crossOrigin="anonymous"
           className="pointer-events-none block size-full select-none"
           style={inOverlay ? { opacity: prefs.opacity, mixBlendMode: prefs.difference ? "difference" : "normal" } : undefined}
         />
         {props.renderLayer?.("build", { width: displayW, height: buildH })}
+        {props.topLayer?.("build")}
+        {inOverlay && props.align ? <AlignLayer transform={transform} zoom={zoom} buildWidth={displayW} onChange={props.align.onChange} /> : null}
       </div>
     ) : null;
 
@@ -464,7 +490,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
       <section aria-label="Overlay" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {header("Design + build overlay", props.buildHeader)}
         <div ref={overlayRef} className={paneClass} {...paneHandlers} data-pane="overlay">
-          {content(Math.max(designH, buildH), (
+          {content(Math.max(designH, overlayBuildBottom), (
             <>
               {designStage}
               {buildStage(true)}
@@ -505,6 +531,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           setPrefs={setPrefs}
           hasBuild={build !== null}
           narrow={Boolean(narrow)}
+          overlayControls={props.overlayControls}
         />
       </div>
     </CanvasCoordsContext.Provider>

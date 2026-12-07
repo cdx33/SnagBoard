@@ -14,7 +14,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@2)", () => {
+describe("export.md (snag-report@3)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -24,7 +24,7 @@ describe("export.md (snag-report@2)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@2 -->");
+    expect(md).toContain("<!-- snag-report@3 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -34,6 +34,12 @@ describe("export.md (snag-report@2)", () => {
     const md = renderReport(dataset());
     expect(md.match(/Expected \(design specs\)/g)).toHaveLength(1);
     expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+  });
+
+  it("shows the Type line only when the issue has a type", () => {
+    const md = renderReport(dataset());
+    expect(md.match(/\*\*Type:\*\*/g)).toHaveLength(1);
+    expect(md).toContain("- **Type:** Colour");
   });
 
   it("says so when nothing matches", () => {
@@ -72,6 +78,7 @@ describe("export.csv (Jira)", () => {
       "Summary",
       "Description",
       "Priority",
+      "Component",
       "Labels",
       "Labels",
       "Labels",
@@ -82,9 +89,9 @@ describe("export.csv (Jira)", () => {
       "Snag link",
       "Image link",
     ]);
-    expect(csv).toContain(",High,snag-abc234defghj-14,ios,,SNAG-14,iOS,");
-    expect(csv).toContain(',Medium,snag-abc234defghj-12,ios,android,SNAG-12,"iOS, Android",');
-    expect(csv).toContain(",Low,snag-abc234defghj-3,ios,,SNAG-3,iOS,");
+    expect(csv).toContain(",High,,snag-abc234defghj-14,ios,,SNAG-14,iOS,");
+    expect(csv).toContain(',Medium,Colour,snag-abc234defghj-12,ios,android,SNAG-12,"iOS, Android",');
+    expect(csv).toContain(",Low,,snag-abc234defghj-3,ios,,SNAG-3,iOS,");
   });
 
   it("escapes quotes, commas and line breaks", () => {
@@ -100,7 +107,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@2)", () => {
+describe("export.json (snag-export@3)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -111,7 +118,7 @@ describe("export.json (snag-export@2)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@2");
+    expect(json.format).toBe("snag-export@3");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -159,6 +166,7 @@ describe("helpers", () => {
       filterText({
         status: ["open", "resolved"],
         severity: ["P1"],
+        type: ["colour", "none"],
         category: "c2",
         round: 2,
         source: "claude",
@@ -167,7 +175,7 @@ describe("helpers", () => {
         assignee: "Ben",
         numbers: [3, 12],
       }),
-    ).toBe("status=open,resolved · severity=P1 · category=c2 · round=2 · source=claude · hasJira=false · platform=android · assignee=Ben · numbers=3,12");
+    ).toBe("status=open,resolved · severity=P1 · type=colour,none · category=c2 · round=2 · source=claude · hasJira=false · platform=android · assignee=Ben · numbers=3,12");
   });
 
   it("builds export links from the dashboard filters (never exporting suggestions)", () => {
@@ -223,7 +231,7 @@ describe("expectedSpecs", () => {
 
   it("picks the smallest text box around the centre and formats font and colour", () => {
     const pin = { target: "design" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
   });
 
   it("falls back to the bigger box, with 'auto' line height and a colour without a name", () => {
@@ -238,7 +246,7 @@ describe("expectedSpecs", () => {
 
   it("maps build-shot positions only when the shot has the design's shape", () => {
     const pin = { target: "build" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, { width: 1290, height: 2796 })).toBe("Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(expectedSpecs(pin, annotations, { width: 1290, height: 2796 })).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
     expect(expectedSpecs(pin, annotations, { width: 1290, height: 1000 })).toBeNull();
     expect(expectedSpecs(pin, annotations, null)).toBeNull();
   });

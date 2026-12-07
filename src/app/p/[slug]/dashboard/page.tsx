@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
-import { CategoryCard, SeverityCard, TopScreensCard } from "@/components/dashboard/breakdowns";
+import { CategoryCard, SeverityCard, TopScreensCard, TypeCard } from "@/components/dashboard/breakdowns";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { FirstPassCard } from "@/components/dashboard/first-pass-card";
 import { IssueFilters } from "@/components/dashboard/issue-filters";
@@ -71,6 +71,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const onlySuggested =
     filters.status === "suggested" &&
     !filters.severity &&
+    !filters.type &&
     !filters.category &&
     !filters.round &&
     !filters.source &&
@@ -164,7 +165,10 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 isTeam={isTeam && firstPassDone}
                 readOnly={archived}
               />
-              <SeverityCard slug={slug} bySeverity={stats.bySeverity} />
+              <div className="flex flex-col gap-4">
+                <SeverityCard slug={slug} bySeverity={stats.bySeverity} />
+                <TypeCard slug={slug} byType={stats.byType} />
+              </div>
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <CategoryCard slug={slug} rows={stats.byCategory} />

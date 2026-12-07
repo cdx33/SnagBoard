@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { PLATFORMS, SEVERITIES, type IssueStatus, type Platform, type Severity } from "@shared/constants";
+import { ISSUE_TYPES, PLATFORMS, SEVERITIES, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { platformKeys } from "@/lib/issues/platforms";
 import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFields } from "@/lib/issues/rules";
 import type { CategoryStat, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
@@ -42,6 +42,8 @@ export interface StatsIssue {
   status: IssueStatus;
   platforms: readonly StatsIssuePlatform[];
   severity: Severity;
+  /** Optional issue type (SPEC §1); missing = none. */
+  type?: IssueType | null;
   roundCreated: number;
   elementName: string;
   body: string;
@@ -125,6 +127,9 @@ export function computeStats(input: StatsInput): ProjectStats {
 
   const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, open.filter((i) => i.severity === s).length])) as Record<Severity, number>;
 
+  const byType = Object.fromEntries([...ISSUE_TYPES, "none"].map((t) => [t, 0])) as ProjectStats["byType"];
+  for (const i of open) byType[i.type ?? "none"] += 1;
+
   const byCategory: CategoryStat[] = input.categories
     .filter((c) => input.screens.some((s) => s.categoryId === c.id))
     .map((c) => {
@@ -156,6 +161,7 @@ export function computeStats(input: StatsInput): ProjectStats {
     counts: countsFor(input, platforms, resolvedNow),
     byPlatform,
     bySeverity,
+    byType,
     byCategory,
     topScreens,
     recheck,
@@ -268,6 +274,7 @@ export async function loadStatsRows(project: Project) {
         status: issues.status,
         platformState: issues.platformState,
         severity: issues.severity,
+        type: issues.type,
         roundCreated: issues.roundCreated,
         elementName: issues.elementName,
         body: issues.body,

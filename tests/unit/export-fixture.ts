@@ -62,6 +62,8 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   platforms: [on("ios", "open", 2)],
   jiraKey: null,
   assignee: null,
+  type: null,
+  expectedSpecs: null,
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Anna",
@@ -77,6 +79,17 @@ export const issues: ExportIssue[] = [
   issue(12, {
     platforms: [on("ios", "open", 2), on("android", "resolved", null, { at: "2026-12-02T12:00:00.000Z", by: "Ben" })],
     assignee: "Ben",
+    type: "colour",
+    expectedSpecs: {
+      kind: "text",
+      nodeId: "1:2",
+      name: "Price",
+      box: { x: 160, y: 100, w: 80, h: 20 },
+      font: { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 14, letterSpacingPx: 0 },
+      color: "#542338",
+      colorName: "Cherry Cocoa",
+      styleName: null,
+    },
     expected: "Gotham Medium 14/14 · #542338 (Cherry Cocoa)",
     replies: [
       { authorName: "Ben", body: "Checked on build 1.4.1", createdAt: "2026-12-02T11:00:00.000Z" },
@@ -107,7 +120,7 @@ export function dataset(over: Partial<ExportDataset> = {}): ExportDataset {
   return {
     exportedAt: new Date("2026-12-03T14:20:00.000Z"),
     appUrl: APP,
-    filter: { status: ["open"], severity: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, numbers: null },
+    filter: { status: ["open"], severity: null, type: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, numbers: null },
     project: {
       slug: "abc234defghj",
       name: "Sample app — App Design",

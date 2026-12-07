@@ -268,7 +268,7 @@ const ScreenCard = memo(function ScreenCard({
         <div className="relative aspect-[3/5] w-full overflow-hidden bg-neutral-100">
           {/* Thumbs are cropped to the top for long screens; loaded lazily (SPEC §7). */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={s.thumb} alt="" width={s.tw} height={s.th} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover object-top" />
+          <img src={s.thumb} alt="" crossOrigin="anonymous" width={s.tw} height={s.th} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover object-top" />
         </div>
         <div className="flex flex-col gap-1 px-2 pt-1.5 pb-1">
           <span className="line-clamp-2 text-xs leading-tight font-medium" title={s.name}>

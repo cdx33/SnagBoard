@@ -1,4 +1,5 @@
-import type { IssueShape, IssueSource, IssueStatus, IssueTarget, Platform, Severity } from "@shared/constants";
+import type { IssueShape, IssueSource, IssueStatus, IssueTarget, IssueType, Platform, Severity } from "@shared/constants";
+import type { ExpectedSpecs } from "@shared/expected-specs";
 import type { IssuePlatformDto } from "./platforms";
 
 /** Issue as the API and the step view see it (SPEC §4). Plain JSON: dates are ISO strings. */
@@ -28,6 +29,9 @@ export interface IssueDto {
   roundCreated: number;
   jiraKey: string | null;
   assignee: string | null;
+  type: IssueType | null;
+  /** The annotated element the issue was created over (SPEC §6.2 "Expected"); null when none. */
+  expectedSpecs: ExpectedSpecs | null;
   lastSentAt: string | null;
   lastSentTo: string | null;
   authorName: string;
