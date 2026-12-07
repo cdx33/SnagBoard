@@ -36,6 +36,13 @@
       "when": 1796397424169,
       "tag": "0004_platforms",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796400382703,
+      "tag": "0005_inspect",
+      "breakpoints": true
     }
   ]
 }

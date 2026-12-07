@@ -5,8 +5,8 @@ import type { ImageRect, Point } from "@/lib/step/coords";
 
 export type CanvasTarget = "design" | "build";
 
-/** Canvas tool (SPEC §6.2): Comment (default) or Hand. */
-export type CanvasTool = "comment" | "hand";
+/** Canvas tool (SPEC §6.2): Comment (default), Hand or Colour picker. */
+export type CanvasTool = "comment" | "hand" | "picker";
 
 /**
  * Live coordinate helpers for the canvas (B05 pins use these). Rects come from the image elements,

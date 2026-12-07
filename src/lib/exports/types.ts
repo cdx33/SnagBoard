@@ -1,4 +1,4 @@
-import type { IssueSource, IssueStatus, Platform, Severity, VariantKind } from "@shared/constants";
+import type { IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
 import type { StatCounts } from "@/lib/stats-types";
 
@@ -48,6 +48,8 @@ export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount"> & {
 export interface ExportFilter {
   status: IssueStatus[];
   severity: Severity[] | null;
+  /** Issue types; `none` = untyped. */
+  type: (IssueType | "none")[] | null;
   category: string | null;
   round: number | null;
   source: IssueSource | null;

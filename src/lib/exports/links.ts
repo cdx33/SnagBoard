@@ -1,7 +1,7 @@
 import type { DashboardFilters } from "@/lib/dashboard/filters";
 
 /**
- * Query string that applies the dashboard's filters to an export (SPEC §9: platform, status, severity, category,
+ * Query string that applies the dashboard's filters to an export (SPEC §9: platform, status, severity, type, category,
  * round, source, hasJira, assignee, numbers). Suggestions are never exported, so that status falls back to open.
  */
 export function exportSearch(f: DashboardFilters, numbers?: readonly number[]): string {
@@ -9,6 +9,7 @@ export function exportSearch(f: DashboardFilters, numbers?: readonly number[]): 
   if (f.platform) p.set("platform", f.platform);
   p.set("status", f.status === "suggested" ? "open" : f.status === "all" ? "all" : f.status);
   if (f.severity) p.set("severity", f.severity);
+  if (f.type) p.set("type", f.type);
   if (f.category) p.set("category", f.category);
   if (f.round) p.set("round", String(f.round));
   if (f.source) p.set("source", f.source);

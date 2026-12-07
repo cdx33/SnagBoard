@@ -137,20 +137,20 @@ export async function drag(page: Page, from: { x: number; y: number }, to: { x: 
   await page.mouse.up();
 }
 
-/** Pastes a grey PNG of the given size into the page (like ⌘V of a screenshot). */
-export async function pasteImage(page: Page, width: number, height: number) {
+/** Pastes a PNG of the given size and colour (default grey) into the page (like ⌘V of a screenshot). */
+export async function pasteImage(page: Page, width: number, height: number, fill = "#b0b0b0") {
   await page.evaluate(
-    async ({ width, height }) => {
+    async ({ width, height, fill }) => {
       const canvas = new OffscreenCanvas(width, height);
       const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#b0b0b0";
+      ctx.fillStyle = fill;
       ctx.fillRect(0, 0, width, height);
       const blob = await canvas.convertToBlob({ type: "image/png" });
       const dt = new DataTransfer();
       dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
       document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     },
-    { width, height },
+    { width, height, fill },
   );
 }
 

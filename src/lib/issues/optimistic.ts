@@ -1,4 +1,4 @@
-import type { IssueStatus, Platform, Severity } from "@shared/constants";
+import type { IssueStatus, IssueType, Platform, Severity } from "@shared/constants";
 import {
   addPlatform,
   deriveStateStatus,
@@ -24,6 +24,7 @@ export interface IssueChange {
   alsoOn?: Platform;
   removeFrom?: Platform;
   assignee?: string | null;
+  type?: IssueType | null;
 }
 
 /** True when a geometry change on `p` moves the issue's own place there instead of its base position. */

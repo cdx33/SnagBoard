@@ -16,6 +16,7 @@ export function SidePanel({
   issueCount,
   footer,
   narrow,
+  inspector,
   top,
 }: {
   prefs: StepPrefs;
@@ -27,6 +28,8 @@ export function SidePanel({
   issueCount: number;
   footer: ReactNode;
   narrow: boolean;
+  /** Inspector card, pinned at the very top while the panel is open (SPEC §6.1). */
+  inspector?: ReactNode;
   /** Pinned above the tabs (the re-check list); keeps the panel open while shown. */
   top?: ReactNode;
 }) {
@@ -41,6 +44,7 @@ export function SidePanel({
   }
   return (
     <aside aria-label="Side panel" className={cn("flex shrink-0 flex-col bg-white", narrow ? "border-t" : "w-80 border-l")}>
+      {inspector}
       {top}
       <Tabs
         value={prefs.panelTab}

@@ -82,7 +82,7 @@ describe.skipIf(!hasDb)("Send to… (database, SPEC §9.1)", () => {
     const first = await buildSend(project, jira, open(), true, APP);
     expect(first.numbers).toEqual([a.number, b.number, c.number]);
     expect(first.text.startsWith(jira.body.trimEnd())).toBe(true);
-    expect(first.text).toContain("snag-report@2");
+    expect(first.text).toContain("snag-report@3");
 
     expect(await recordSend(project, jira, first.numbers, "Ann")).toEqual({ recorded: 3 });
     const [row] = await getDb().select().from(issues).where(and(eq(issues.projectId, project.id), eq(issues.number, a.number)));
@@ -103,7 +103,7 @@ describe.skipIf(!hasDb)("Send to… (database, SPEC §9.1)", () => {
     // Another template's sends don't count; summaries record nothing.
     const cursor = await getSendTemplate("fix-in-cursor");
     expect((await buildSend(project, cursor, open(), true, APP)).numbers).toHaveLength(3);
-    expect((await buildSend(project, cursor, open(), false, APP)).text).toContain("snag-tasks@1");
+    expect((await buildSend(project, cursor, open(), false, APP)).text).toContain("snag-tasks@2");
     expect(await recordSend(project, await getSendTemplate("standup-summary"), [a.number], "Ann")).toEqual({ recorded: 0 });
   }, 60_000);
 });

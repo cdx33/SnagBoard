@@ -1,3 +1,4 @@
+import type { OverlayTransform } from "@shared/expected-specs";
 import type { Platform, ProjectStatus, VariantKind } from "@shared/constants";
 
 /** Step view data (B04). Plain JSON (dates as ISO strings) so server render and API polling match. */
@@ -29,6 +30,8 @@ export interface StepBuildShot {
   round: number;
   uploadedBy: string | null;
   createdAt: string;
+  /** Overlay alignment (SPEC §6.1 Align); null = not aligned. */
+  overlay: OverlayTransform | null;
 }
 
 /** "Light" screen: everything the step needs except annotation content. */

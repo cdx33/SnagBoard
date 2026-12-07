@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { overlayTransformSchema } from "@shared/expected-specs";
 import { LIMITS, PLATFORMS, type Platform } from "@shared/constants";
 import { isProjectSlug } from "@shared/slug";
 
@@ -46,6 +47,10 @@ export const addBuildShotBodySchema = z.object({
   platform: z.enum(PLATFORMS).optional(),
 });
 export type AddBuildShotBody = z.infer<typeof addBuildShotBodySchema>;
+
+/** Overlay Align (SPEC §6.1): `null` resets to "not aligned". */
+export const patchBuildShotBodySchema = z.object({ overlay: overlayTransformSchema.nullable() }).strict();
+export type PatchBuildShotBody = z.infer<typeof patchBuildShotBodySchema>;
 
 export const setReviewedBodySchema = z.object({ reviewed: z.boolean(), platform: z.enum(PLATFORMS).optional() });
 

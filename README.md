@@ -119,6 +119,9 @@ so nothing is lost.
 4. **Review** each screen: paste a build screenshot (Cmd/Ctrl+V), click to pin an issue or drag a box, name the element, pick P1–P3.
    Projects check **iOS and Android** by default: the **[iOS | Android]** toggle (or **P**) above the build picks the
    platform; build shots, Reviewed and each issue's status are kept per platform ("Also on Android" in the thread).
+   **Inspect**: hover the design to see an element's specs in the Inspector, hold **Alt/⌥** to measure spacing, press
+   **I** for the colour picker (click copies the hex; on the build it shows ✓/✗ against the design colour). In Overlay
+   (**O**), **Align** lines the build shot up with the arrows. Issues can carry a type (Colour, Font, Spacing…).
 5. Press **R** (or "Mark reviewed & next") on each screen, per platform. **M** opens the map, **?** lists every shortcut.
 6. When every screen is reviewed on every platform the **dashboard** unlocks: counts per platform, issue list with
    filters (platform, assignee / Mine), exports.

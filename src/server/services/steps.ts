@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
-import { buildShotPrefix, type AddBuildShotBody } from "@/lib/step/build-shot";
+import { LIMITS, PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
+import { buildShotPrefix, type AddBuildShotBody, type PatchBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
 import { getStorage } from "../storage";
 import { getDb } from "../db";
@@ -60,7 +60,7 @@ function reviewOf(s: ScreenRow, p: Platform) {
   return at ? { at: at.toISOString(), by } : null;
 }
 
-function toStepShot(b: typeof buildShots.$inferSelect): StepBuildShot {
+function toStepShot(b: Omit<typeof buildShots.$inferSelect, "overlayUpdatedAt">): StepBuildShot {
   return {
     id: b.id,
     platform: b.platform,
@@ -70,6 +70,7 @@ function toStepShot(b: typeof buildShots.$inferSelect): StepBuildShot {
     round: b.round,
     uploadedBy: b.uploadedBy,
     createdAt: b.createdAt.toISOString(),
+    overlay: b.overlay ?? null,
   };
 }
 
@@ -108,6 +109,7 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
         uploadedBy: buildShots.uploadedBy,
         createdAt: buildShots.createdAt,
         deletedAt: buildShots.deletedAt,
+        overlay: buildShots.overlay,
       })
       .from(buildShots)
       .innerJoin(screens, eq(screens.id, buildShots.screenId))
@@ -213,6 +215,27 @@ export async function addBuildShot(project: Project, key: string, body: AddBuild
     data: { buildShotId: row!.id, round: project.currentRound, platform },
   });
   return toStepShot(row!);
+}
+
+/**
+ * Saves (or resets with null) a build shot's overlay alignment (SPEC §6.1 Align). Last write wins; no event
+ * (no event type fits, and it is a view setting). Offsets are capped at twice the frame size.
+ */
+export async function setBuildShotOverlay(project: Project, key: string, shotId: string, body: PatchBuildShotBody): Promise<StepBuildShot> {
+  const screen = await requireScreen(project.id, key);
+  const o = body.overlay;
+  if (o) {
+    const maxX = screen.frameW * LIMITS.overlayMaxOffsetFrames;
+    const maxY = screen.frameH * LIMITS.overlayMaxOffsetFrames;
+    if (Math.abs(o.dx) > maxX || Math.abs(o.dy) > maxY) throw new ApiError("bad_request", "The build shot is too far off the design.");
+  }
+  const [row] = await getDb()
+    .update(buildShots)
+    .set({ overlay: o, overlayUpdatedAt: new Date() })
+    .where(and(eq(buildShots.id, shotId), eq(buildShots.screenId, screen.id), isNull(buildShots.deletedAt)))
+    .returning();
+  if (!row) throw new ApiError("not_found", "That build shot isn't on this screen any more.");
+  return toStepShot(row);
 }
 
 export interface SetReviewedResult {

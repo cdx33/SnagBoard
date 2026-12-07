@@ -55,6 +55,7 @@ All of these are optional query parameters and combine with AND:
 |---|---|---|
 | `status` | comma list of `open`, `resolved`, `wont_fix` (`suggested` only on the issue list), or `all` | exports: `open` · issue list: every status |
 | `severity` | comma list of `P1`, `P2`, `P3` | any |
+| `type` | comma list of `colour`, `font`, `spacing`, `missing`, `copy`, `layout`, `behaviour`; `none` = issues without a type | any |
 | `category` | category key, e.g. `c5` | any |
 | `round` | round the issue was created in | any |
 | `source` | `human` or `claude` | any |
@@ -74,8 +75,9 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@2`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
-issue number. "Expected (design specs)" appears only when a text layer of the design contains the centre of the pin/box.
+Markdown snag report (`snag-report@3`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
+text layer of the design contains the centre of the pin/box. "Type" appears when the issue has one.
 
 ```bash
 curl "<app>/api/p/<slug>/export.md?status=open&severity=P1,P2"
@@ -90,14 +92,15 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@2 -->
+<!-- snag-report@3 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
 Jira CSV import file, UTF-8 **with BOM**, CRLF line ends, delivered as a download (`snag-issues-<slug>.csv`).
-Columns, in order: `Summary, Description, Priority, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link, Snag link, Image link`.
+Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link, Snag link, Image link`.
 
 - `Priority`: P1 → High, P2 → Medium, P3 → Low.
+- `Component`: the issue type label (`Colour`, `Font`, `Spacing`, `Missing`, `Copy`, `Layout`, `Behaviour`), empty when none.
 - `Labels` ×3: `snag-<slug>-<number>`, then `ios` and `android` (empty when the issue isn't on it). Jira imports
   repeated `Labels` columns as several labels.
 - `Platform`: `iOS`, `Android` or `iOS, Android`. The description lists each platform's status.
@@ -106,13 +109,13 @@ Columns, in order: `Summary, Description, Priority, Labels, Labels, Labels, Snag
 
 **Import it into Jira:** Jira → *Settings → System → External System Import → CSV* (or *Create → Import issues* in
 team-managed projects) → choose the file → pick the project → map `Summary → Summary`, `Description → Description`,
-`Priority → Priority`, `Labels → Labels`; map the other columns to custom fields or leave them unmapped.
+`Priority → Priority`, `Component → Component/s`, `Labels → Labels`; map the other columns to custom fields or leave them unmapped.
 Afterwards paste the new issue keys back with *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@2` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@3` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs) and the
-filtered `issues` with replies, links and the "expected" specs. `@2` adds project `platforms`, screens' build shot and
+filtered `issues` with replies, links and the "expected" specs. `@3` adds issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -142,7 +145,7 @@ build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shor
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@2`, or `snag-tasks@1` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@3`, or `snag-tasks@2` for
 `fix-in-cursor`, or the JSON export). `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
 is this template and that has no edit, move, status change or reply since `lastSentAt` is left out.
 `GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew`).
@@ -215,7 +218,7 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 |---|---|---|
 | `GET /api/p/<slug>/issues` | Link | List with the filters above. `{ "issues": [ … ] }`, ordered by number. |
 | `GET /api/p/<slug>/issues/<number>` | Link | One issue and its replies: `{ "issue": …, "replies": [ … ] }`. |
-| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?`). `platform` is required when the project checks both platforms. `201 { "issue": … }`. |
+| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?, type?, expectedSpecs?`). `platform` is required when the project checks both platforms. `type` is optional (`null` = none); `expectedSpecs` is the annotated element the issue was created over (`{kind: "text", nodeId, name, box, font, color, colorName, styleName}` or `{kind: "layer", nodeId, name, box}`, frame px). `201 { "issue": … }`. |
 | `PATCH /api/p/<slug>/issues/<number>` | Browser **or Passcode** | Change an issue — see below. |
 | `DELETE /api/p/<slug>/issues/<number>` | Browser | Soft delete `{ "version" }` (undo = PATCH `{ "version", "restore": true }`). |
 | `POST /api/p/<slug>/issues/<number>/replies` | Browser + name | `{ "body" }`. `DELETE`/`PATCH {restore:true}` on `…/replies/<id>` undo it. |
@@ -224,7 +227,8 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 ### `PATCH /api/p/<slug>/issues/<number>`
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
 (`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`,
-`alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears).
+`alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
+`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears).
 
 - **`platform`** scopes `status` and `geometry` to one platform. Without it, `status` applies to every platform of the
   issue where the move is allowed. `geometry` + `platform` + `buildShotId` on a build issue's other platform moves the
@@ -279,6 +283,7 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `DELETE /api/p/<slug>/s/<key>` | Team | Soft-delete a screen: it and its issues drop out of steps, map, counts and exports. `{ "key", "issueCount", "firstPassCompletedAt" }` (deleting the last unreviewed screen completes the first pass). |
 | `POST /api/p/<slug>/s/<key>/restore` | Team | Undo a screen delete. `404` if the screen isn't deleted. |
 | `GET` · `POST /api/p/<slug>/s/<key>/build-shots` | Link · Browser | Build shot history (`?platform=`); record an uploaded build shot `{ url, width, height, platform }` (the platform must be enabled). |
+| `PATCH /api/p/<slug>/s/<key>/build-shots/<id>` | Browser | Overlay Align: `{ "overlay": { "dx", "dy", "scale" } }` (design px offset, scale 0.25–4 × the fitted width; offsets within ±2 frames) or `{ "overlay": null }` to reset. Last write wins. `200 { "buildShot": … }`. |
 | `POST /api/p/<slug>/s/<key>/reviewed` | Browser | `{ "reviewed": true, "platform"? }` (`platform` required when both are enabled). Idempotent. |
 | `POST /api/p/<slug>/first-pass` | Team | Finish the first pass now. |
 | `POST /api/p/<slug>/rounds` | Team | Start a new round `{ "fromRound": 1 }` (`409` if the round already moved on). |

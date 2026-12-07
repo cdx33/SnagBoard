@@ -125,7 +125,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@2`)
+## 2. Snag report — `export.md` (format `snag-report@3`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -136,7 +136,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@2 -->
+<!-- snag-report@3 -->
 
 ## <Category name>
 
@@ -147,8 +147,9 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Assignee:** Ben            (only when set)
 - **Element:** Price
+- **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (only when a text layer matches the pin)
+- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (the issue's stored Expected; else a text layer under the pin)
 - **Description:**
   > Price shows in black in the app; design uses Cherry Cocoa.
 - **Links:** [Open in Snagboard](<url>/p/<slug>/s/101-530?issue=12) · [Figma frame](<figmaLink>) · [Crop image](<url>/api/p/<slug>/issues/12/crop.png)
@@ -158,12 +159,16 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 
 Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element> — <first line of body, max 80 chars>`.
 
-Changes from `@1`: the `Last confirmed` part of **Status** moved into **Platforms** (one entry per platform the issue
+Changes from `@2`: new **Type** line; **Expected** comes from the issue's stored `expectedSpecs` (the element it was
+created over, SPEC §6.2) — a layer reads `image-VGallery · 430×500` — and falls back to the text layer under the
+pin/box centre as before; letter spacing (`· ls 1`) is included when it isn't 0.
+
+Changes from `@1` to `@2`: the `Last confirmed` part of **Status** moved into **Platforms** (one entry per platform the issue
 is on, with its own status and last confirmed round); new **Assignee** line; links carry `?platform=` (the filter's
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@1` (Send to… → fix-in-cursor)
+### 2.1 Developer tasks — `snag-tasks@2` (Send to… → fix-in-cursor)
 
 Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
 
@@ -174,12 +179,13 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 - Platforms: iOS, Android
 - Tasks: 12
 
-<!-- snag-tasks@1 -->
+<!-- snag-tasks@2 -->
 
 ## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Platform:** iOS (open), Android (resolved)
 - **Element:** Price
+- **Type:** Colour            (only when set)
 - **Where:** design pin at 41% / 12%
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
 - **Problem:**
@@ -193,11 +199,13 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 
 ### 2.2 Jira CSV and JSON export
 
-- `export.csv` columns: `Summary, Description, Priority, Labels, Labels, Labels, Snag ID, Platform, Screen, Figma link,
-  Snag link, Image link`. The three `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it).
-- `export.json` is `snag-export@2` (schema in `shared/export-schema.ts`): adds project `platforms`, screens'
-  `buildShots`/`reviewed` per platform, issues' `platforms[]`, `assignee`, `lastSentAt`, `lastSentTo`, and
-  `counts.byPlatform`.
+- `export.csv` columns: `Summary, Description, Priority, Component, Labels, Labels, Labels, Snag ID, Platform, Screen,
+  Figma link, Snag link, Image link`. `Component` is the issue type label (`Colour`, `Font`…; empty when none). The
+  three `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it).
+- `export.json` is `snag-export@3` (schema in `shared/export-schema.ts`). `@3` adds issues' `type` (`colour`, `font`,
+  `spacing`, `missing`, `copy`, `layout`, `behaviour` or `null`) and `expectedSpecs` (the stored element, see SPEC §4,
+  or `null`). `@2` added project `platforms`, screens' `buildShots`/`reviewed` per platform, issues' `platforms[]`,
+  `assignee`, `lastSentAt`, `lastSentTo`, and `counts.byPlatform`.
 
 ---
 
@@ -224,6 +232,8 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 Rules: `x, y, w, h` in 0..1 relative to the target image; `w`/`h` omitted for `shape: "pin"`. `target: "build"`
 requires the screen to have a current build shot. Max 200 suggestions per paste. The app creates them as
 `status: "suggested"`, `source: "claude"`.
+
+Optional `type`: one of `colour`, `font`, `spacing`, `missing`, `copy`, `layout`, `behaviour` (SPEC §1).
 
 Optional `platform`: `"ios"`, `"android"` or `"both"`. Default: the project's only platform; on a two-platform project
 `both` for design targets. A **build** target on a two-platform project must name `ios` or `android` (that platform

@@ -136,6 +136,7 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
       body: p.suggestion.body,
       severity: p.suggestion.severity,
       platform_state: stateFor(p.platforms, "suggested"),
+      type: p.suggestion.type ?? null,
     })),
   );
   const n = planned.length;
@@ -147,14 +148,15 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, platform_state, source, round_created, author_name)
+       element_name, body, severity, status, platform_state, source, round_created, author_name, type)
     select
       ${project.id}::text, e.item->>'screen_id', (bump.base + e.ord)::int,
       (e.item->>'target')::issue_target, e.item->>'build_shot_id', (e.item->>'shape')::issue_shape,
       (e.item->>'x')::double precision, (e.item->>'y')::double precision,
       (e.item->>'w')::double precision, (e.item->>'h')::double precision,
       e.item->>'element_name', e.item->>'body', (e.item->>'severity')::severity,
-      'suggested'::issue_status, e.item->'platform_state', 'claude'::issue_source, ${project.currentRound}::int, ${SUGGESTION_AUTHOR}::text
+      'suggested'::issue_status, e.item->'platform_state', 'claude'::issue_source, ${project.currentRound}::int, ${SUGGESTION_AUTHOR}::text,
+      (e.item->>'type')::issue_type
     from bump, jsonb_array_elements(${payload}::jsonb) with ordinality as e(item, ord)
     returning id, number, screen_id`);
   if (result.rows.length !== n) throw new ApiError("internal", "Couldn't save the suggestions. Try again.");

@@ -145,7 +145,8 @@ describe("element autocomplete", () => {
   it("puts text layers under the point first, smallest first, then all names once", () => {
     const list = elementSuggestions(annotations, { x: 20, y: 15 });
     expect(list.map((s) => s.label)).toEqual(["Price", "Card title", "Footer", "Hero image"]);
-    expect(list[0]).toMatchObject({ near: true, hint: "£20" });
+    expect(list[0]).toMatchObject({ near: true, hint: "£20", element: { kind: "text", index: 1 } });
+    expect(list.find((s) => s.label === "Hero image")?.element).toMatchObject({ kind: "layer", index: 0 });
   });
   it("filters by what was typed", () => {
     const list = elementSuggestions(annotations, null);
@@ -173,6 +174,17 @@ describe("issue request schemas", () => {
     expect(patchIssueBodySchema.safeParse({ status: "resolved" }).success).toBe(false);
     expect(patchIssueBodySchema.safeParse({ version: 3, status: "resolved" }).success).toBe(true);
     expect(patchIssueBodySchema.safeParse({ version: 3, jiraKey: "X-1" }).success).toBe(false);
+  });
+  it("takes an optional type and expected specs", () => {
+    const expectedSpecs = { kind: "layer", nodeId: "1:2", name: "Hero image", box: { x: 0, y: 0, w: 430, h: 300 } };
+    expect(createIssueBodySchema.parse({ ...base, type: "colour", expectedSpecs })).toMatchObject({ type: "colour", expectedSpecs });
+    expect(createIssueBodySchema.safeParse({ ...base, type: "color" }).success).toBe(false);
+    expect(createIssueBodySchema.safeParse({ ...base, expectedSpecs: { kind: "text", nodeId: "1", name: "x", box: expectedSpecs.box } }).success).toBe(false);
+    expect(patchIssueBodySchema.safeParse({ version: 2, type: null }).success).toBe(true);
+    expect(patchIssueBodySchema.safeParse({ version: 2, type: "font" }).success).toBe(true);
+    expect(patchIssueBodySchema.safeParse({ type: "font" }).success).toBe(false);
+    expect(listIssuesQuerySchema.parse({ type: "colour,none" })).toEqual({ type: ["colour", "none"] });
+    expect(listIssuesQuerySchema.safeParse({ type: "red" }).success).toBe(false);
   });
   it("parses list filters", () => {
     const q = listIssuesQuerySchema.parse(searchParamsObject(new URLSearchParams("status=open,resolved&severity=P1&round=2&hasJira=0&screen=101-1&category=")));

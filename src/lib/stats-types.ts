@@ -1,4 +1,4 @@
-import type { Platform, Severity } from "@shared/constants";
+import type { IssueType, Platform, Severity } from "@shared/constants";
 
 /** Dashboard / map / re-check numbers as the API and the pages see them (SPEC §5, §7, §8). Plain JSON. */
 
@@ -52,6 +52,8 @@ export interface ProjectStats {
   counts: StatCounts;
   byPlatform: Partial<Record<Platform, StatCounts>>;
   bySeverity: Record<Severity, number>;
+  /** Open issues per type (SPEC §8), `none` = untyped. */
+  byType: Record<IssueType | "none", number>;
   byCategory: CategoryStat[];
   topScreens: TopScreen[];
   recheck: Partial<Record<Platform, RecheckSummary>>;

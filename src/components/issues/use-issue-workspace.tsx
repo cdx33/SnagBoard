@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
-import type { Platform } from "@shared/constants";
+import { SEVERITIES, type Platform } from "@shared/constants";
+import { specsAt, specsOf, type AnnotatedElement } from "@shared/expected-specs";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
 import { Segmented } from "@/components/app/segmented";
@@ -11,9 +12,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ApiRequestError, getJson } from "@/lib/api-client";
 import { copyText } from "@/lib/clipboard";
 import { isOnPlatform, placeOn, viewOn } from "@/lib/issues/platforms";
-import { belongsTo, elementSuggestions, geometryCenter, isActive, matchesFilter, type CanvasFilter, type ListFilter } from "@/lib/issues/rules";
+import { belongsTo, elementSuggestions, geometryCenter, isActive, matchesFilter, newestFirst, type CanvasFilter, type ListFilter } from "@/lib/issues/rules";
 import { issueLink, issuePath, type IssueDto, type IssueGeometry, type IssueWithReplies } from "@/lib/issues/types";
 import type { Point } from "@/lib/step/coords";
+import { buildToFrame } from "@/lib/step/overlay";
+import { isEditableTarget } from "@/hooks/use-shortcuts";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
 import type { CanvasCoords, CanvasTarget, CanvasTool } from "@/components/step/canvas-coords";
 import { DraftPopover, EMPTY_DRAFT, isDirty, type DraftValues } from "./draft-popover";
@@ -105,7 +108,8 @@ export function useIssueWorkspace({
   const pendingOpen = useRef<number | null>(initial.open);
   const [openTick, setOpenTick] = useState(0);
   const resolving = useRef(false);
-  const effectiveTool: CanvasTool = readOnly ? "hand" : tool;
+  // Read-only layouts can't comment; the colour picker never writes, so it stays available.
+  const effectiveTool: CanvasTool = readOnly && tool === "comment" ? "hand" : tool;
   const currentShotId = screen?.buildShots[platform]?.id ?? null;
   const shownShotId = shownShot?.id ?? null;
 
@@ -267,22 +271,36 @@ export function useIssueWorkspace({
     return true;
   }, [clearDraft, closeThread, confirmLeave, draft, openNumber]);
 
+  /** A point on a target image in design frame px (build: through the shot's alignment or the 15 % rule), or null. */
+  const framePoint = useCallback(
+    (target: CanvasTarget, p: Point): Point | null => {
+      if (!annotations) return null;
+      if (target === "design") return { x: p.x * annotations.frame.width, y: p.y * annotations.frame.height };
+      return shownShot ? buildToFrame(p, shownShot, annotations.frame) : null;
+    },
+    [annotations, shownShot],
+  );
+
   const onCreate = useCallback(
     (target: CanvasTarget, geometry: IssueGeometry, at: Point) => {
       if (!screenKey || (target === "build" && !shownShotId)) return;
-      draftValues.current = EMPTY_DRAFT;
+      // SPEC §6.2 Expected: the annotated element under the pin (or the box's centre), smallest box wins.
+      const centre = framePoint(target, geometryCenter(geometry));
+      const values: DraftValues = { ...EMPTY_DRAFT, expectedSpecs: annotations && centre ? specsAt(annotations, centre) : null };
+      draftValues.current = values;
       setDraft({
         screenKey: screenKey,
         target,
         buildShotId: target === "build" ? shownShotId : null,
         geometry,
         at,
-        values: EMPTY_DRAFT,
+        values,
         nonce: ++draftNonce,
       });
     },
-    [screenKey, shownShotId],
+    [annotations, framePoint, screenKey, shownShotId],
   );
+  const resolveSpecs = useCallback((el: AnnotatedElement) => (annotations ? specsOf(annotations, el) : null), [annotations]);
 
   const saveDraft = useCallback(
     (values: DraftValues) => {
@@ -319,8 +337,8 @@ export function useIssueWorkspace({
 
   const suggestions = useMemo(() => {
     if (!draft || !annotations) return [];
-    return elementSuggestions(annotations, { x: draft.at.x * annotations.frame.width, y: draft.at.y * annotations.frame.height });
-  }, [annotations, draft]);
+    return elementSuggestions(annotations, framePoint(draft.target, draft.at));
+  }, [annotations, draft, framePoint]);
 
   const copyLink = useCallback(
     (issue: IssueDto) => {
@@ -351,6 +369,43 @@ export function useIssueWorkspace({
     [actions, platform, shownShotId],
   );
 
+  // ---------- thread keyboard (SPEC §6.2): 1/2/3 severity, E resolve/reopen, ↑/↓ previous/next issue ----------
+  const listOrder = useMemo(() => newestFirst(shown.filter((i) => matchesFilter(i, listFilter, me))), [listFilter, me, shown]);
+  useEffect(() => {
+    if (!openIssue) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+      const el = e.target instanceof Element ? e.target : null;
+      // Inside another dialog or menu (not the thread itself): leave the keys alone.
+      if (el?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']") && !el.closest("[data-thread]")) return;
+      const issue = openIssue;
+      const sev = SEVERITIES[Number(e.key) - 1];
+      if (sev && /^[123]$/.test(e.key)) {
+        e.preventDefault();
+        if (!readOnly && !e.repeat && sev !== issue.severity) void actions.setSeverity(issue, sev).catch(() => undefined);
+        return;
+      }
+      if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        if (readOnly || e.repeat) return;
+        if (issue.status === "open") void actions.setStatus(issue, "resolved", platform).catch(() => undefined);
+        else if (issue.status === "resolved" || issue.status === "wont_fix") void actions.setStatus(issue, "open", platform).catch(() => undefined);
+        else toast("Accept or reject this suggestion first.");
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (el?.closest("[role='radiogroup']")) return; // arrows move within a segmented control
+        e.preventDefault();
+        const order = listOrder.some((i) => i.number === issue.number) ? listOrder : newestFirst(shown);
+        const at = order.findIndex((i) => i.number === issue.number);
+        const next = order[at + (e.key === "ArrowDown" ? 1 : -1)];
+        if (next) select(next);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [actions, listOrder, openIssue, platform, readOnly, select, shown]);
+
   // ---------- render pieces ----------
   const renderLayer = (target: CanvasTarget): ReactNode => {
     const visible = shown.filter(
@@ -380,6 +435,7 @@ export function useIssueWorkspace({
             geometry={draftHere.geometry}
             target={draftHere.target}
             suggestions={suggestions}
+            resolveSpecs={resolveSpecs}
             initial={draftHere.values}
             onChange={(v) => {
               draftValues.current = v;

@@ -14,6 +14,7 @@ import {
   listIssues,
   updateIssue,
 } from "@/server/services/issues";
+import { setBuildShotOverlay } from "@/server/services/steps";
 
 /**
  * Runs against the real database (DATABASE_URL, the dev branch) with a throw-away project that is
@@ -173,6 +174,27 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     expect(thread.replies[0]).toMatchObject({ authorName: "Bob", body: "On it" });
     const types = (await getDb().select({ type: events.type }).from(events).where(eq(events.issueId, issue.id))).map((e) => e.type);
     expect(types).toEqual(expect.arrayContaining(["issue_created", "issue_deleted", "issue_restored", "reply_added"]));
+  }, 30_000);
+
+  it("stores type and expected specs; a type change is logged (B10)", async () => {
+    const expectedSpecs = { kind: "layer" as const, nodeId: "9:9", name: "Hero", box: { x: 0, y: 0, w: 430, h: 300 } };
+    const issue = await createIssue(project, pin({ type: "colour", expectedSpecs }), "Tester");
+    expect(issue).toMatchObject({ type: "colour", expectedSpecs });
+    expect((await listIssues(project, { type: ["colour"] })).map((i) => i.number)).toContain(issue.number);
+    expect((await listIssues(project, { type: ["none"] })).map((i) => i.number)).not.toContain(issue.number);
+    const changed = await updateIssue(project, issue.number, { version: issue.version, type: null }, "Ann");
+    expect(changed.type).toBeNull();
+    const edits = await getDb().select({ type: events.type, data: events.data }).from(events).where(eq(events.issueId, issue.id));
+    expect(edits.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes("colour"))).toBe(true);
+  }, 30_000);
+
+  it("saves, resets and bounds a build shot's overlay alignment (B10)", async () => {
+    const saved = await setBuildShotOverlay(project, KEY, shotId, { overlay: { dx: 3, dy: -10, scale: 1.02 } });
+    expect(saved.overlay).toEqual({ dx: 3, dy: -10, scale: 1.02 });
+    const reset = await setBuildShotOverlay(project, KEY, shotId, { overlay: null });
+    expect(reset.overlay).toBeNull();
+    await expect(setBuildShotOverlay(project, KEY, shotId, { overlay: { dx: 5000, dy: 0, scale: 1 } })).rejects.toMatchObject({ code: "bad_request" });
+    await expect(setBuildShotOverlay(project, KEY, "00000000-0000-0000-0000-000000000000", { overlay: null })).rejects.toMatchObject({ code: "not_found" });
   }, 30_000);
 
   it("needs a name to create", async () => {

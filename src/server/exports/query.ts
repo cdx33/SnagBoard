@@ -7,7 +7,7 @@ import { ApiError } from "../http";
 /** Statuses an export may contain: suggestions are never exported (SPEC §5). */
 const EXPORTABLE: IssueStatus[] = ["open", "resolved", "wont_fix"];
 
-/** The shared filter parser of every export (SPEC §9): platform, `status` (default open), severity, category, round, source, hasJira, assignee, numbers. */
+/** The shared filter parser of every export (SPEC §9): platform, `status` (default open), severity, type, category, round, source, hasJira, assignee, numbers. */
 export function parseExportFilter(params: URLSearchParams): ExportFilter & { screen?: string } {
   const parsed = listIssuesQuerySchema.safeParse(searchParamsObject(params));
   if (!parsed.success) {
@@ -19,6 +19,7 @@ export function parseExportFilter(params: URLSearchParams): ExportFilter & { scr
   return {
     status,
     severity: q.severity?.length ? q.severity : null,
+    type: q.type?.length ? q.type : null,
     category: q.category ?? null,
     round: q.round ?? null,
     source: q.source ?? null,
@@ -36,6 +37,7 @@ export function toListQuery(f: ExportFilter & { screen?: string }): ListIssuesQu
     screen: f.screen,
     status: f.status,
     severity: f.severity ?? undefined,
+    type: f.type ?? undefined,
     category: f.category ?? undefined,
     round: f.round ?? undefined,
     source: f.source ?? undefined,

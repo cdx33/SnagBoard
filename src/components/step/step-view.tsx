@@ -20,7 +20,8 @@ import { nextPending } from "@/lib/step/recheck";
 import type { RecheckSummary } from "@/lib/stats-types";
 import { BUILD_SHOT_TYPES } from "@/lib/step/build-shot";
 import { saveLastScreen } from "@/lib/step/last-screen";
-import type { SpecsSelection } from "@/lib/step/specs";
+import { fontKey, type SpecsSelection } from "@/lib/step/specs";
+import { isIdentity } from "@/lib/step/overlay";
 import { stepPath, type StepBuildShot, type StepData, type StepReview, type StepScreen } from "@/lib/step/types";
 import { SendDialog } from "@/components/send/send-dialog";
 import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-parts";
@@ -35,8 +36,14 @@ import { ScreenNotFound } from "./screen-not-found";
 import { PasteSuggestionsDialog } from "@/components/outputs/paste-suggestions-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { ReviewFooter, SidePanel } from "./side-panel";
+import { AlignControls } from "./align-controls";
+import { InspectLayer } from "./inspect-layer";
+import { InspectorCard } from "./inspector-card";
+import { PickerLayer } from "./picker-layer";
 import { SpecsLayer } from "./specs-layer";
-import { SpecsList } from "./specs-list";
+import { SpecsList, type InspectedSpecs } from "./specs-list";
+import { useInspector } from "./use-inspector";
+import { useOverlayAlign } from "./use-overlay-align";
 import { StepTopBar } from "./step-top-bar";
 import { useBuildShotUpload } from "./use-build-shot-upload";
 
@@ -199,6 +206,7 @@ export function StepView({
   useEffect(() => {
     if (!next) return;
     const img = new Image();
+    img.crossOrigin = "anonymous"; // same cache entry as the canvas image (CORS mode)
     img.decoding = "async";
     img.src = next.imageUrl;
     preloadAnnotations(next.annotationsUrl);
@@ -250,6 +258,20 @@ export function StepView({
         (list) => (list ?? latest.current).map((x) => (x.key === key ? { ...x, buildShots: { ...x.buildShots, [shot.platform]: shot } } : x)),
         { revalidate: false },
       );
+    },
+    [mutate],
+  );
+  /** Overlay Align saved (SPEC §6.1): patch the shot in the list (and the older shot being viewed). */
+  const onAlignSaved = useCallback(
+    (shot: StepBuildShot) => {
+      void mutate(
+        (list) =>
+          (list ?? latest.current).map((x) =>
+            x.buildShots[shot.platform]?.id === shot.id ? { ...x, buildShots: { ...x.buildShots, [shot.platform]: shot } } : x,
+          ),
+        { revalidate: false },
+      );
+      setViewing((v) => (v && v.shot.id === shot.id ? { ...v, shot } : v));
     },
     [mutate],
   );
@@ -309,6 +331,33 @@ export function StepView({
   useEffect(() => {
     leaveGuard.current = issues.confirmLeave;
   }, [issues.confirmLeave]);
+
+  // ---------- inspect, colour picker, overlay Align (SPEC §6.1) ----------
+  const frame = useMemo(() => ({ width: screen?.frameW ?? 1, height: screen?.frameH ?? 1 }), [screen?.frameW, screen?.frameH]);
+  const align = useOverlayAlign({
+    slug,
+    screenKey: screen?.key ?? "",
+    shot: shownShot,
+    frame,
+    enabled: prefs.overlay && shownShot !== null && !readOnly,
+    onSaved: onAlignSaved,
+  });
+  const liveShot = useMemo(
+    () => (shownShot ? { ...shownShot, overlay: isIdentity(align.transform) ? null : align.transform } : null),
+    [align.transform, shownShot],
+  );
+  const inspector = useInspector({
+    coordsRef,
+    annotations: annotations.data,
+    frame,
+    tool: issues.tool,
+    designUrl: screen?.imageUrl ?? "",
+    shot: liveShot,
+  });
+  const inspectedSpecs = useMemo<InspectedSpecs>(() => {
+    const s = inspector.shown?.specs;
+    return s?.kind === "text" ? { fontKey: fontKey(s.font), hex: s.color } : null;
+  }, [inspector.shown]);
 
   // ---------- re-check actions ----------
   /** Issues open on the shown platform from earlier rounds (re-check is per platform, SPEC §5). */
@@ -387,6 +436,8 @@ export function StepView({
     "?": () => setShortcutsOpen(true),
     c: () => issues.setTool("comment"),
     h: () => issues.setTool(issues.tool === "hand" ? "comment" : "hand"),
+    ...(narrow ? {} : { i: () => issues.setTool(issues.tool === "picker" ? "comment" : "picker") }),
+    ...(issues.tool === "picker" ? { Escape: () => issues.setTool("comment") } : {}),
   });
 
   const categoryName = useMemo(
@@ -421,6 +472,7 @@ export function StepView({
       error={Boolean(annotations.error)}
       selection={selection}
       onSelect={setSelection}
+      inspected={inspectedSpecs}
       size={size}
     />
   );
@@ -474,9 +526,18 @@ export function StepView({
           setPrefs={setPrefs}
           legend={specsList("compact")}
           designLayer={
-            annotations.data ? <SpecsLayer annotations={annotations.data} overlayOn={prefs.specsOverlay} selection={selection} /> : null
+            annotations.data ? (
+              <>
+                <SpecsLayer annotations={annotations.data} overlayOn={prefs.specsOverlay} selection={selection} />
+                <InspectLayer hover={inspector.hover} measurement={inspector.measurement} frame={frame} />
+              </>
+            ) : null
           }
           renderLayer={issues.renderLayer}
+          topLayer={inspector.picker ? (target) => <PickerLayer target={target} onPick={inspector.pick} /> : undefined}
+          overlayTransform={align.transform}
+          align={align.active ? { onChange: align.change } : null}
+          overlayControls={readOnly ? null : <AlignControls align={align} />}
           tool={issues.tool}
           onToolChange={issues.setTool}
           canComment={!readOnly}
@@ -538,6 +599,11 @@ export function StepView({
           specs={specsList("large")}
           issues={issues.list}
           issueCount={issues.openCount}
+          inspector={
+            inspector.enabled && !narrow ? (
+              <InspectorCard hit={inspector.shown} picker={inspector.picker} measurement={inspector.measurement} samplerError={inspector.samplerError} />
+            ) : null
+          }
           top={
             recheckMode ? (
               <RecheckPanel

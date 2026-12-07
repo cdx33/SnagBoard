@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { PLATFORM_LABEL, type EventType, type Platform } from "@shared/constants";
 import {
   addPlatform,
@@ -57,6 +57,8 @@ export function toIssueDto(r: IssueRow): IssueDto {
     roundCreated: r.roundCreated,
     jiraKey: r.jiraKey,
     assignee: r.assignee,
+    type: r.type,
+    expectedSpecs: r.expectedSpecs,
     lastSentAt: iso(r.lastSentAt),
     lastSentTo: r.lastSentTo,
     authorName: r.authorName,
@@ -125,6 +127,13 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   if (q.assignee) where.push(sql`lower(${issues.assignee}) = lower(${q.assignee})`);
   if (q.numbers) where.push(inArray(issues.number, q.numbers));
   if (q.severity) where.push(inArray(issues.severity, q.severity));
+  if (q.type) {
+    const types = q.type.filter((t) => t !== "none");
+    const parts: SQL[] = [];
+    if (types.length > 0) parts.push(inArray(issues.type, types));
+    if (q.type.includes("none")) parts.push(isNull(issues.type));
+    where.push(or(...parts));
+  }
   if (q.round) where.push(eq(issues.roundCreated, q.round));
   if (q.source) where.push(eq(issues.source, q.source));
   if (q.hasJira !== undefined) where.push(q.hasJira ? isNotNull(issues.jiraKey) : isNull(issues.jiraKey));
@@ -202,6 +211,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const state = JSON.stringify(stateFor([platform], "open"));
   const w = input.shape === "box" ? (input.w ?? null) : null;
   const h = input.shape === "box" ? (input.h ?? null) : null;
+  const expected = input.expectedSpecs ? JSON.stringify(input.expectedSpecs) : null;
 
   const result = await getDb().execute<{ id: string }>(sql`
     with n as (
@@ -211,11 +221,12 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, platform_state, source, round_created, author_name)
+       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs)
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
-       ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author})
+       ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
+       ${input.type ?? null}, ${expected}::jsonb)
     returning id`);
   const id = result.rows[0]?.id;
   if (!id) throw new ApiError("internal", "Couldn't save the issue. Try again.");
@@ -264,6 +275,11 @@ export async function updateIssue(project: Project, number: number, change: Patc
   if (change.assignee !== undefined && change.assignee !== current.assignee) {
     set.assignee = change.assignee;
     log.push({ type: "issue_edited", data: { from: { assignee: current.assignee }, to: { assignee: change.assignee } } });
+  }
+
+  if (change.type !== undefined && change.type !== current.type) {
+    set.type = change.type;
+    log.push({ type: "issue_edited", data: { from: { type: current.type }, to: { type: change.type } } });
   }
 
   if (change.alsoOn && !state[change.alsoOn]) {

@@ -4,6 +4,7 @@ import { annotationsSchema, type Annotations } from "@shared/package-schema";
 import { figmaFrameUrl } from "@/lib/step/types";
 import { sortExportIssues } from "@/lib/exports/format";
 import { expectedSpecs } from "@/lib/exports/specs";
+import { specLine } from "@shared/expected-specs";
 import type { ExportCounts, ExportDataset, ExportFilter, ExportIssue, ExportReply, ExportScreen } from "@/lib/exports/types";
 import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
@@ -102,7 +103,12 @@ export async function loadExportData(
     return {
       ...i,
       replies: repliesByIssue.get(id) ?? [],
-      expected: opts.specs && (i.target === "design" || shot) ? expectedSpecs(i, annotations.get(i.screenKey) ?? null, shot) : null,
+      // Stored at creation (B10); older issues: the text layer under the pin, from the annotations.
+      expected: i.expectedSpecs
+        ? specLine(i.expectedSpecs)
+        : opts.specs && (i.target === "design" || shot)
+          ? expectedSpecs(i, annotations.get(i.screenKey) ?? null, shot)
+          : null,
     };
   });
 
@@ -113,6 +119,7 @@ export async function loadExportData(
     filter: {
       status: filter.status,
       severity: filter.severity,
+      type: filter.type,
       category: filter.category,
       round: filter.round,
       source: filter.source,

@@ -33,25 +33,6 @@ export function letterSpacing(f: FontLike): string {
   return `ls ${num(f.letterSpacingPx)}`;
 }
 
-export function colorNames(a: Annotations): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const c of a.colors) if (c.name) m.set(c.hex, c.name);
-  return m;
-}
-
-/** `#3D3935 (Charcoal)` or `#3D3935`. */
-export function colorLabel(hex: string, names: ReadonlyMap<string, string>): string {
-  const name = names.get(hex);
-  return name ? `${hex} (${name})` : hex;
-}
-
-/** Hover tooltip: `Gotham Medium · 14/14 · ls 1 · #3D3935 (Charcoal)`. */
-export function textTooltip(t: AnnotationText, names: ReadonlyMap<string, string>): string {
-  const parts = [fontName(t.font), fontSize(t.font), letterSpacing(t.font)];
-  if (t.color) parts.push(colorLabel(t.color, names));
-  return parts.join(" · ");
-}
-
 export function textMatches(t: AnnotationText, sel: SpecsSelection): boolean {
   if (!sel) return false;
   if (sel.kind === "font") return fontKey(t.font) === sel.key;

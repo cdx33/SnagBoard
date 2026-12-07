@@ -12,7 +12,7 @@ From the snag report below, write a handoff note for the developers who build th
 - Start with two or three sentences: what was checked (project, round, platforms) and how many issues need work.
 - Then group the issues by platform (iOS, Android; issues on both go under "Both platforms"), and inside that by screen,
   with P1 issues first.
-- For each issue give one line: `SNAG-n` · element · what is wrong · what it should be (use **Expected (design specs)**
-  when given) · assignee if set · the Snagboard link.
+- For each issue give one line: `SNAG-n` · type (if set) · element · what is wrong · what it should be (use
+  **Expected (design specs)** when given) · assignee if set · the Snagboard link.
 - End with "Questions for design" only if some issues are unclear or contradict each other; otherwise leave it out.
 - Plain Markdown, no tables wider than four columns, no extra commentary. Don't invent issues or details.

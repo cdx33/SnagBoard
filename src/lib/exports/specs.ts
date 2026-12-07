@@ -1,10 +1,12 @@
 import type { Annotations } from "@shared/package-schema";
 import { LIMITS } from "@shared/constants";
+import { specLine, specsAt } from "@shared/expected-specs";
 import { geometryCenter } from "@/lib/issues/rules";
 
-/** "Expected (design specs)" for a pin/box (docs/PACKAGE-FORMAT.md §2): the text layer under its centre. */
-
-const num = (n: number) => String(Number(n.toFixed(2)));
+/**
+ * "Expected (design specs)" for an issue without stored `expectedSpecs` (created before B10; docs/PACKAGE-FORMAT.md §2):
+ * the text layer under its centre.
+ */
 
 interface Target {
   target: "design" | "build";
@@ -33,13 +35,6 @@ export function expectedSpecs(i: Target, annotations: Annotations | null, shot: 
   if (!annotations) return null;
   const p = frameUnitPoint(i, annotations.frame, shot);
   if (!p) return null;
-  const hit = annotations.texts
-    .filter((t) => p.x >= t.box.x && p.x <= t.box.x + t.box.w && p.y >= t.box.y && p.y <= t.box.y + t.box.h)
-    .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0];
-  if (!hit) return null;
-  const f = hit.font;
-  const font = `${f.family} ${f.style} ${num(f.size)}/${f.lineHeightPx === null ? "auto" : num(f.lineHeightPx)}`;
-  if (!hit.color) return font;
-  const name = annotations.colors.find((c) => c.hex === hit.color)?.name;
-  return `${font} · ${hit.color}${name ? ` (${name})` : ""}`;
+  const hit = specsAt(annotations, p, "text");
+  return hit ? specLine(hit) : null;
 }

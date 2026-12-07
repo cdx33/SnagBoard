@@ -1,5 +1,6 @@
 import type { IssueStatus, Platform } from "@shared/constants";
 import type { Annotations } from "@shared/package-schema";
+import type { AnnotatedElement } from "@shared/expected-specs";
 import type { Point } from "@/lib/step/coords";
 import { entryOn, placeOn } from "./platforms";
 import type { IssueDto, IssueGeometry } from "./types";
@@ -142,6 +143,8 @@ export interface ElementSuggestion {
   hint: string | null;
   /** True for text layers under the click point. */
   near: boolean;
+  /** The annotated element it names (first one with that name); picking it sets the draft's Expected. */
+  element: AnnotatedElement | null;
 }
 
 /**
@@ -152,21 +155,22 @@ export function elementSuggestions(annotations: Annotations | null | undefined, 
   if (!annotations) return [];
   const seen = new Set<string>();
   const out: ElementSuggestion[] = [];
-  const add = (label: string, hint: string | null, near: boolean) => {
+  const add = (label: string, hint: string | null, near: boolean, element: AnnotatedElement) => {
     const name = label.trim();
     const key = name.toLowerCase();
     if (name.length < 2 || seen.has(key)) return;
     seen.add(key);
-    out.push({ label: name.slice(0, 60), hint: hint && hint !== name ? hint : null, near });
+    out.push({ label: name.slice(0, 60), hint: hint && hint !== name ? hint : null, near, element });
   };
   if (p) {
     annotations.texts
-      .filter((t) => p.x >= t.box.x && p.x <= t.box.x + t.box.w && p.y >= t.box.y && p.y <= t.box.y + t.box.h)
-      .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)
-      .forEach((t) => add(t.name, t.text, true));
+      .map((t, index) => ({ t, index }))
+      .filter(({ t }) => p.x >= t.box.x && p.x <= t.box.x + t.box.w && p.y >= t.box.y && p.y <= t.box.y + t.box.h)
+      .sort((a, b) => a.t.box.w * a.t.box.h - b.t.box.w * b.t.box.h)
+      .forEach(({ t, index }) => add(t.name, t.text, true, { kind: "text", index, box: t.box }));
   }
-  annotations.texts.forEach((t) => add(t.name, t.text, false));
-  annotations.layers.forEach((l) => add(l.name, null, false));
+  annotations.texts.forEach((t, index) => add(t.name, t.text, false, { kind: "text", index, box: t.box }));
+  annotations.layers.forEach((l, index) => add(l.name, null, false, { kind: "layer", index, box: l.box }));
   return out;
 }
 

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Annotations } from "@shared/package-schema";
 import { aspectDifference, hasAspectWarning } from "./aspect";
 import { buildShotPath, parseBuildShotPath } from "./build-shot";
-import { colorNames, countMatches, fontKey, textTooltip } from "./specs";
+import { specLine, specsOf } from "@shared/expected-specs";
+import { countMatches, fontKey } from "./specs";
 import { fitZoom, stepZoom } from "./zoom";
 
 const PROJECT = "0b6a3c5e-3f1d-4b9a-9c1e-2d7f8a6b5c4d";
@@ -69,9 +70,10 @@ describe("specs", () => {
     fonts: [{ ...font, name: null, uses: 1 }],
   };
 
-  it("formats the hover tooltip like the spec", () => {
-    expect(textTooltip(annotations.texts[0]!, colorNames(annotations))).toBe("Gotham Medium · 14/14 · ls 1 · #3D3935 (Charcoal)");
-    expect(textTooltip(annotations.texts[1]!, colorNames(annotations))).toBe("Gotham Medium · 20/14 · ls 1 · #C5587A");
+  it("formats the spec line like the spec", () => {
+    const at = (index: number) => specLine(specsOf(annotations, { kind: "text", index, box: annotations.texts[index]!.box }));
+    expect(at(0)).toBe("Gotham Medium 14/14 · ls 1 · #3D3935 (Charcoal)");
+    expect(at(1)).toBe("Gotham Medium 20/14 · ls 1 · #C5587A");
   });
 
   it("matches text boxes to a font or colour row", () => {

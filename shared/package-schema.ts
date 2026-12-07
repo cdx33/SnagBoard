@@ -15,7 +15,8 @@ export const figmaNodeIdSchema = z.string().regex(/^\d+:\d+$/, "Figma node id mu
 export const hexColorSchema = z.string().regex(/^#[0-9A-F]{6}$/, "Colour must be uppercase #RRGGBB");
 
 const positiveInt = z.number().int().positive();
-const box = z.object({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative() });
+export const boxSchema = z.object({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative() });
+const box = boxSchema;
 
 export const categorySchema = z.object({
   key: z.string().min(1),

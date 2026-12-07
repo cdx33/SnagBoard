@@ -16,10 +16,12 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B08-hardening.md` | QA, e2e, edge cases, polish, docs | B07 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B0R | Storage: Vercel Blob → Cloudflare R2 | B08, R2 bucket + token (README §2) | Opus 5.5 | high | **on** |
 | [~] | `prompts/B09-platforms-send.md` | Platforms (iOS / Android) + "Send to…" handoff | B0R, working `DATABASE_URL` | Opus 5.5 | high | **on** |
+| [~] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…) is
-built; `[~]` until migration `0004_platforms` is applied and the DB + e2e tests run (the session's `DATABASE_URL` was
-rejected: "password authentication failed"). From here on, use the usage prompts below.
+built and merged; B10 (inspect & polish) is built. Both stay `[~]` until migrations `0004_platforms` + `0005_inspect` are
+applied and the DB + e2e tests run (the session's `DATABASE_URL` is rejected: "password authentication failed"). From here
+on, use the usage prompts below.
 
 ## Usage prompts (any time after the build)
 
@@ -299,6 +301,30 @@ rejected: "password authentication failed"). From here on, use the usage prompts
   The platform toggle is hidden on one-platform projects, and all copy stays as before there ("Reviewed", "Resolve",
   "Start re-check"), so existing one-platform e2e specs keep their wording; they import the sample as iOS only.
 
+- 2026-12-07 · B10 · **Expected specs are computed in the browser** at creation (annotation under the pin / box centre,
+  smallest box wins; build targets mapped through the shot's alignment, else the shared width within the 15 % aspect rule)
+  and sent as `expectedSpecs`; the server validates the shape only. Picking an autocomplete element switches it; × clears it.
+  Exports use the stored value and fall back to the old computed text line for older issues.
+- 2026-12-07 · B10 · **Overlay alignment = `build_shots.overlay` jsonb** `{dx, dy, scale}` (design px, × fitted width), saved
+  400 ms after the last nudge, last write wins, **no event** (no event type fits; it's a view setting). Other viewers pick it
+  up through the ETag revision (now includes `overlay_updated_at`). Scale 0.25–4, offsets within ±2 frames. Drawn only in
+  Overlay; side by side stays untransformed. Pins on the build follow the CSS transform.
+- 2026-12-07 · B10 · **Colour match = CIEDE2000 ΔE ≤ 3.0** (`LIMITS.colorMatchDeltaE`, `src/lib/step/color.ts`, tested with
+  the Sharma reference pairs). Pixels are read from an off-screen canvas of the same image with `crossOrigin="anonymous"`;
+  every storage `<img>` and the next-screen prefetch now load in CORS mode so the browser cache entry is shared (a cached
+  no-CORS copy would otherwise block the canvas). R2 CORS already allows GET from `*`.
+- 2026-12-07 · B10 · **Neighbour** (Alt measure) = an annotated box (text or layer) lying entirely on that side of the hovered
+  box (touching allowed) and overlapping it on the other axis; nearest wins; none → dashed line to the frame edge.
+  Boxes that contain the hovered one (its own layer) are never neighbours.
+- 2026-12-07 · B10 · **Formats bumped**: `snag-report@3` (Type line; Expected from the stored specs, `· ls N` included),
+  `snag-export@3` (`type`, `expectedSpecs`), `snag-tasks@2` (Type line), CSV `Component` column after Priority.
+  Suggestions (`snag-suggestions@1`) accept an optional `type` (additive, so no version bump).
+- 2026-12-07 · B10 · The Specs overlay's hover tooltip is replaced by the Inspector (`textTooltip`/`colorLabel` removed;
+  one formatter `specLine` in `shared/expected-specs.ts`). The colour picker works on read-only projects (archived) on
+  desktop; it is hidden on small screens with the rest of the editing tools. Inspect is off on `(hover: none)` devices.
+- 2026-12-07 · B10 · Thread keys use their own listener (`isEditableTarget` + `[data-thread]`), because `isTypingTarget`
+  treats every open popover as typing. `↑`/`↓` follow the side-panel list order (falls back to every shown issue).
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -342,3 +368,11 @@ rejected: "password authentication failed"). From here on, use the usage prompts
   276 unit green (incl. new platforms / send / per-platform stats tests); lint + typecheck green. **Not run**: migration, 23 DB
   unit tests (5 files, incl. new `send-db`) and e2e (incl. new `platforms.spec`) — the session's `DATABASE_URL` is rejected
   ("password authentication failed for user 'neondb_owner'").
+- 2026-12-07 · B10 · PR (see hand-off) · Inspect & polish: SPEC §1–§11, migration `0005_inspect` (additive: `issue_type` enum,
+  `issues.type/expected_specs`, `build_shots.overlay/overlay_updated_at`), hover Inspector + Alt measure, colour picker (`I`,
+  ΔE00, copy toast with manual fallback), overlay Align (arrows / Shift / +− / drag / handle, Reset, saved per shot), Expected
+  + type chips in the draft and thread, thread keys 1/2/3/E/↑↓, grouped `?` sheet, dashboard By type + filter, exports @3 /
+  tasks @2 / CSV Component, docs (API, PACKAGE-FORMAT, send templates, USE-03). 307 unit green (new: measure, ΔE, overlay,
+  schemas, byType, filters); lint + typecheck green. **Not run**: migrations 0004 + 0005, DB unit tests (5 files, incl. new
+  type/overlay cases) and e2e (incl. new `inspect.spec`) — `DATABASE_URL` still rejected ("password authentication failed
+  for user 'neondb_owner'").

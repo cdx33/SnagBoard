@@ -1,4 +1,4 @@
-import { ISSUE_SOURCES, LIMITS, PLATFORMS, SEVERITIES, type IssueSource, type Platform, type Severity } from "@shared/constants";
+import { ISSUE_SOURCES, ISSUE_TYPES, LIMITS, PLATFORMS, SEVERITIES, type IssueSource, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { isNewThisRound, isNotRechecked, isPersisting, roundView, type RoundFields } from "@/lib/issues/rules";
 import type { ListIssuesQuery } from "@/lib/issues/schemas";
 import type { IssueDto } from "@/lib/issues/types";
@@ -24,6 +24,8 @@ export const GROUP_LABEL: Record<DashboardGroup, string> = {
 export interface DashboardFilters {
   status: DashboardStatus;
   severity: Severity | null;
+  /** Issue type; `none` = issues without one. */
+  type: IssueType | "none" | null;
   /** Category key. */
   category: string | null;
   round: number | null;
@@ -40,6 +42,7 @@ export interface DashboardFilters {
 export const DEFAULT_FILTERS: DashboardFilters = {
   status: "open",
   severity: null,
+  type: null,
   category: null,
   round: null,
   source: null,
@@ -62,6 +65,7 @@ export function parseDashboardFilters(params: Params): DashboardFilters {
   return {
     status: oneOf(DASHBOARD_STATUSES, first(params.status)) ?? DEFAULT_FILTERS.status,
     severity: oneOf(SEVERITIES, first(params.severity)),
+    type: oneOf([...ISSUE_TYPES, "none"] as const, first(params.type)),
     category: first(params.category)?.slice(0, 200) || null,
     round: Number.isInteger(round) && round > 0 && round < 10_000 ? round : null,
     source: oneOf(ISSUE_SOURCES, first(params.source)),
@@ -78,6 +82,7 @@ export function filtersToSearch(f: DashboardFilters): string {
   const p = new URLSearchParams();
   if (f.status !== DEFAULT_FILTERS.status) p.set("status", f.status);
   if (f.severity) p.set("severity", f.severity);
+  if (f.type) p.set("type", f.type);
   if (f.category) p.set("category", f.category);
   if (f.round) p.set("round", String(f.round));
   if (f.source) p.set("source", f.source);
@@ -103,6 +108,7 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
   return {
     status: f.status === "all" ? "all" : [f.status],
     severity: f.severity ? [f.severity] : undefined,
+    type: f.type ? [f.type] : undefined,
     category: f.category ?? undefined,
     round: f.round ?? undefined,
     source: f.source ?? undefined,

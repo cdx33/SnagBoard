@@ -34,6 +34,14 @@ describe("suggestions schema", () => {
     if (r.success) expect(r.data.suggestions[0]!.severity).toBe("P2");
   });
 
+  it("takes an optional issue type (B10)", () => {
+    const withType = (type: string) => ({ ...base, suggestions: [{ ...base.suggestions[0], type }] });
+    const r = suggestionsSchema.safeParse(withType("colour"));
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.suggestions[0]!.type).toBe("colour");
+    expect(suggestionsSchema.safeParse(withType("color")).success).toBe(false);
+  });
+
   it("rejects w/h on a pin, coordinates outside 0..1 and boxes without size", () => {
     const pinWithSize = { ...base.suggestions[0], shape: "pin" };
     expect(suggestionsSchema.safeParse({ ...base, suggestions: [pinWithSize] }).success).toBe(false);
