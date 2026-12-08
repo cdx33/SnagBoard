@@ -76,9 +76,10 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@4`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@5`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
-text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one.
+text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
+"Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
 
 ```bash
 curl "<app>/api/p/<slug>/export.md?status=open&severity=P1,P2"
@@ -93,12 +94,12 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@4 -->
+<!-- snag-report@5 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
 Jira CSV import file, UTF-8 **with BOM**, CRLF line ends, delivered as a download (`snag-issues-<slug>.csv`).
-Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, Labels, Labels, Snag ID, Platform, Feature, Screen, Figma link, Snag link, Image link`.
+Duplicates are left out (one ticket per real problem). Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, Labels, Labels, Snag ID, Platform, Feature, Screen, Figma link, Snag link, Image link`.
 
 - `Priority`: P1 → High, P2 → Medium, P3 → Low.
 - `Component`: the issue type label (`Colour`, `Font`, `Spacing`, `Missing`, `Copy`, `Layout`, `Behaviour`), empty when none.
@@ -112,13 +113,13 @@ Columns, in order: `Summary, Description, Priority, Component, Labels, Labels, L
 **Import it into Jira:** Jira → *Settings → System → External System Import → CSV* (or *Create → Import issues* in
 team-managed projects) → choose the file → pick the project → map `Summary → Summary`, `Description → Description`,
 `Priority → Priority`, `Component → Component/s`, `Labels → Labels`; map the other columns to custom fields or leave them unmapped.
-Afterwards paste the new issue keys back with *Paste Jira keys* (or `POST …/jira-keys`).
+Afterwards paste the new issue keys back with *Paste from Claude* / *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@4` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@5` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
 filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
-platform, screens, open issues). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+platform, screens, open issues). `@5` adds issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -150,13 +151,34 @@ build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shor
 `400` for a bad `tile`, `404` for a tile past the end. Header `Cache-Control: public, max-age=300`.
 `?platform=ios|android` picks that platform's current build shot (default: the project's first platform).
 
+### Export for Claude (SPEC §9.2, format in `PACKAGE-FORMAT.md` §5)
+All link level and data only. Scope = the filters above (default `status=open`); options:
+`mode=full|compact|since_last|since` (default `full`), `since=<ISO date>` or `sinceRound=<N>` (with `mode=since`),
+`cards=0` (no issue cards), `screens=1` (full screens; ignored in Compact). A bad option is a `400`.
+
+| Path | What |
+|---|---|
+| `GET /api/p/<slug>/claude/estimate?<filters>&<options>` | `{ estimate: {tokens, bytes, cards, screenFiles, screens, issues, warnings[]}, text, since, note, lastClaudeExportAt }` — what the dialog shows ("≈ 38,000 tokens · 24 issue cards · 0 screens · ≈ 7 MB"). |
+| `GET /api/p/<slug>/claude.zip?<filters>&<options>` | The ZIP, streamed (`snagboard-<project>-<yyyymmdd-hhmm>.zip`): text files first, then cards, then screen files. Sets the project's `lastClaudeExportAt` (not on archived projects). |
+| `GET /p/<slug>/claude.md?<filters>` | **Live link**: README + overview + compact issues + the last 7 days of activity, absolute `card.png` URLs, no screen images. `Cache-Control: public, max-age=60`. |
+| `GET /api/p/<slug>/claude.json?<filters>` | The live link as `snag-claude-export@1` JSON (zod: `shared/claude-export-schema.ts`). Cached 60 s. |
+| `GET /api/p/<slug>/issues/<number>/card.png?platform=ios\|android` | The issue card: design crop and build crop side by side, marker on both, caption. `ETag` + `304`. |
+
+```bash
+curl -o snag.zip "<app>/api/p/<slug>/claude.zip?status=all&mode=since&sinceRound=2"
+curl "<app>/p/<slug>/claude.md?platform=ios"
+```
+
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@4`, `snag-tasks@3` for
-`fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), or the JSON export).
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@5`, `snag-tasks@3` for
+`fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
+`claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
+`dev-handoff`) leave duplicates out.
 `groupByFeature=true` (dev-handoff) adds one line asking to group the work by feature instead of by screen. `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
 is this template and that has no edit, move, status change or reply since `lastSentAt` is left out.
-`GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew`).
+`GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew, groupByFeature, expects`); `expects` is a list of
+`send` (the data Copy adds), `zip` (an Export for Claude ZIP) and `live` (the live link).
 
 ### `POST /api/p/<slug>/sends`
 Browser (or passcode). Records a send: `{ "template", "numbers": [1, 2] }` (1–1000 numbers). Only the handoff templates
@@ -206,6 +228,35 @@ curl -X POST "<app>/api/p/<slug>/suggestions" \
 Errors: `400` wrong envelope (format, empty list, more than 200); `422` the paste names another project, or **none** of
 the suggestions can be added (`error.skipped` lists why); `401`/`403`/`429` as above.
 
+### `POST /api/p/<slug>/changes` (`snag-changes@1`)
+What **Paste from Claude** uses for a `snag-changes@1` block (`PACKAGE-FORMAT.md` §6). Auth: **Browser or Passcode**;
+rows that change an existing issue (severity, type, assignee, duplicateOf, jiraKey, status) need **Team** (cookie or
+passcode); `new` rows (suggestions) need only the link. Body limit 1 MB.
+
+- `?dryRun=1` → `{ "note", "rows": [ {id, index, issue, field, platform, label, from, to, warning, needsTeam, where} ], "team", "versions": {"12": 3} }`.
+  Nothing is written. A row with a `warning` is skipped on Apply.
+- Without `dryRun` it applies: the same JSON, optionally with `"apply": ["0:severity", "3:new", …]` (row ids from the
+  preview; default = every row that can apply) and the preview's `"versions"`. Field changes are all-or-nothing: if an issue changed since the
+  preview, `409` and nothing is applied. A field row without team → `403`. `201`:
+
+```json
+{ "batch": "6f1c…", "applied": 3, "issues": [12, 14, 16], "created": [31], "note": "Triage of round 2" }
+```
+
+Every change is logged as a normal event with `source: "claude"`, the `batch` id and the `note`, plus one
+`changes_applied` summary.
+
+```bash
+curl -X POST "<app>/api/p/<slug>/changes?dryRun=1" -H "x-snag-passcode: $TEAM_PASSCODE" \
+  -H "content-type: application/json" \
+  -d '{"format":"snag-changes@1","project":"<slug>","note":"Triage","changes":[{"issue":14,"set":{"duplicateOf":12}}]}'
+```
+
+### `POST /api/p/<slug>/changes/undo`
+`{ "batch": "<id>" }` — undoes one batch: each field that still has the value the batch set goes back; the batch's new
+suggestions that are still untouched are rejected. Same permissions as applying. `404` unknown batch, `409` already
+undone. `200 { "batch", "reverted": 3, "rejected": 1, "skipped": ["SNAG-14 severity changed since"] }`.
+
 ### `POST /api/p/<slug>/issues/<number>/accept` · `POST …/reject`
 Auth: Browser. Body `{ "version": 1 }`. Accept moves `suggested → open`; reject soft-deletes the suggestion.
 `409` if it was already decided (the response carries the current row).
@@ -236,7 +287,9 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
 (`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`,
 `alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
-`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `featureId` (catalogue feature id, `null` unlinks).
+`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `featureId` (catalogue feature id, `null` unlinks),
+`duplicateOf` (the original's number, `null` clears; the original must exist, not be suggested or deleted, and not be
+a duplicate itself; an issue that has duplicates can't become one — `422` with the reason).
 
 - **`platform`** scopes `status` and `geometry` to one platform. Without it, `status` applies to every platform of the
   issue where the move is allowed. `geometry` + `platform` + `buildShotId` on a build issue's other platform moves the
@@ -261,7 +314,7 @@ curl -X PATCH "<app>/api/p/<slug>/issues/12" -H "x-snag-passcode: $TEAM_PASSCODE
 Response `200 { "issue": { "number": 12, "jiraKey": "ABC-123", "version": 4, "…": "…" } }`.
 
 ### `POST /api/p/<slug>/jira-keys`
-Auth: **Team** (cookie or passcode). Sets or clears many Jira keys at once — what "Paste Jira keys" uses.
+Auth: **Team** (cookie or passcode). Sets or clears many Jira keys at once — what Paste from Claude uses for Jira-key lines.
 Body `{ "keys": { "12": "ABC-123", "13": null } }` (`null` clears; at most 500). Issue numbers that don't exist
 come back in `missing` and are skipped.
 

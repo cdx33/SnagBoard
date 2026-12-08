@@ -11,6 +11,7 @@ import {
   toPlatformDtos,
   type PlatformState,
 } from "@/lib/issues/platforms";
+import { duplicateProblem, type DuplicateTarget } from "@/lib/issues/duplicates";
 import { STATUS_LABEL } from "@/lib/issues/rules";
 import { geometryProblem, type CreateIssueBody, type ListIssuesQuery, type PatchIssueBody } from "@/lib/issues/schemas";
 import type { IssueDto, IssueGeometry, IssueWithReplies, ReplyDto } from "@/lib/issues/types";
@@ -37,7 +38,7 @@ import { requireScreen } from "./steps";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-type IssueRow = Issue & { screenKey: string; replyCount: number; buildPlatform: Platform | null };
+type IssueRow = Issue & { screenKey: string; replyCount: number; buildPlatform: Platform | null; duplicates: number[] };
 
 const issueSelection = {
   ...getTableColumns(issues),
@@ -45,6 +46,11 @@ const issueSelection = {
   buildPlatform: sql<Platform | null>`(select ${buildShots.platform} from ${buildShots} where ${buildShots.id} = ${issues.buildShotId})`,
   replyCount: sql<number>`(select count(*)::int from ${replies} where ${replies.issueId} = ${issues.id} and ${replies.deletedAt} is null)`.mapWith(
     Number,
+  ),
+  /** Live duplicates pointing at this issue (SPEC §5), ascending; text so every driver returns the same thing. */
+  duplicates: sql<number[]>`(select coalesce(string_agg(d.number::text, ',' order by d.number), '') from issues d join screens ds on ds.id = d.screen_id
+    where d.project_id = ${issues.projectId} and d.duplicate_of = ${issues.number} and d.deleted_at is null and ds.deleted_at is null)`.mapWith((v: string | null) =>
+    v ? v.split(",").map(Number) : [],
   ),
 };
 
@@ -73,6 +79,8 @@ export function toIssueDto(r: IssueRow): IssueDto {
     type: r.type,
     expectedSpecs: r.expectedSpecs,
     featureId: r.featureId,
+    duplicateOf: r.duplicateOf,
+    duplicates: r.duplicates,
     lastSentAt: iso(r.lastSentAt),
     lastSentTo: r.lastSentTo,
     authorName: r.authorName,
@@ -267,6 +275,39 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
 
 // ---------- update ----------
 
+/** The duplicate facts for rule checks (SPEC §5): the target issues by number and which subjects have duplicates. */
+export async function duplicateFacts(
+  projectId: string,
+  subjects: readonly number[],
+  targets: readonly number[],
+): Promise<{ targets: Map<number, DuplicateTarget>; withDuplicates: Set<number> }> {
+  const db = getDb();
+  const [targetRows, dupRows] = await Promise.all([
+    targets.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({ number: issues.number, status: issues.status, duplicateOf: issues.duplicateOf, deletedAt: issues.deletedAt, screenDeleted: screens.deletedAt })
+          .from(issues)
+          .innerJoin(screens, eq(screens.id, issues.screenId))
+          .where(and(eq(issues.projectId, projectId), inArray(issues.number, [...targets]))),
+    subjects.length === 0
+      ? Promise.resolve([])
+      : db
+          .selectDistinct({ number: issues.duplicateOf })
+          .from(issues)
+          .where(and(eq(issues.projectId, projectId), isNull(issues.deletedAt), inArray(issues.duplicateOf, [...subjects]))),
+  ]);
+  return {
+    targets: new Map(
+      targetRows.map((r) => [
+        r.number,
+        { number: r.number, status: r.status, duplicateOf: r.duplicateOf, deleted: r.deletedAt !== null || r.screenDeleted !== null },
+      ]),
+    ),
+    withDuplicates: new Set(dupRows.map((r) => r.number).filter((n): n is number => n !== null)),
+  };
+}
+
 const geometryOf = (r: Pick<Issue, "x" | "y" | "w" | "h">): IssueGeometry => ({ x: r.x, y: r.y, w: r.w, h: r.h });
 const sameNum = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
 const sameGeometry = (a: IssueGeometry, b: IssueGeometry) => sameNum(a.x, b.x) && sameNum(a.y, b.y) && sameNum(a.w, b.w) && sameNum(a.h, b.h);
@@ -383,6 +424,20 @@ export async function updateIssue(project: Project, number: number, change: Patc
     log.push({ type: "issue_restored" });
   }
 
+  if (change.duplicateOf !== undefined && change.duplicateOf !== current.duplicateOf) {
+    if (change.duplicateOf !== null) {
+      const facts = await duplicateFacts(project.id, [current.number], [change.duplicateOf]);
+      const problem = duplicateProblem(
+        { number: current.number, status: current.status, hasDuplicates: facts.withDuplicates.has(current.number) },
+        change.duplicateOf,
+        facts.targets.get(change.duplicateOf) ?? null,
+      );
+      if (problem) throw new ApiError("unprocessable", problem);
+    }
+    set.duplicateOf = change.duplicateOf;
+    log.push({ type: "issue_edited", data: { from: { duplicateOf: current.duplicateOf }, to: { duplicateOf: change.duplicateOf } } });
+  }
+
   // Team only (the route checks). `null` clears the key.
   if (change.jiraKey !== undefined && change.jiraKey !== current.jiraKey) {
     set.jiraKey = change.jiraKey;
@@ -404,7 +459,7 @@ export async function updateIssue(project: Project, number: number, change: Patc
   const opened =
     change.featureId !== undefined || change.alsoOn !== undefined || change.restore !== undefined || change.status === "open";
   if (opened && row.featureId && !row.deletedAt) await syncHasIssues(project.id, [row.featureId], by ?? "api");
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform, duplicates: current.duplicates });
 }
 
 /**
@@ -455,7 +510,7 @@ export async function deleteIssue(
     .returning();
   if (!row) throw conflict(await findIssue(project.id, number));
   await logEvents(project, row, [{ type: "issue_deleted", data }], by);
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform, duplicates: current.duplicates });
 }
 
 async function requireSuggested(project: Project, number: number, version: number): Promise<IssueRow> {
@@ -524,7 +579,7 @@ export async function confirmStillThere(
     ],
     by,
   );
-  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform });
+  return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform, duplicates: current.duplicates });
 }
 
 // ---------- replies ----------

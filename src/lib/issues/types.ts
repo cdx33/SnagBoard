@@ -34,6 +34,10 @@ export interface IssueDto {
   expectedSpecs: ExpectedSpecs | null;
   /** Catalogue feature the issue belongs to (SPEC §6.2); null when none. */
   featureId: string | null;
+  /** Number of the original when this issue is a duplicate (SPEC §5); null otherwise. */
+  duplicateOf: number | null;
+  /** Numbers of live issues marked as duplicates of this one (SPEC §5), ascending. */
+  duplicates: number[];
   lastSentAt: string | null;
   lastSentTo: string | null;
   authorName: string;

@@ -4,10 +4,11 @@ import { expectedSpecsSchema } from "./expected-specs";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@4` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
- * @4 = issue `feature` + project `features[]`, B11). Served by `GET /api/p/[slug]/export.json`.
+ * Machine-readable export — `snag-export@5` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * @4 = issue `feature` + project `features[]`, B11;
+ * @5 = issue `duplicateOf` + `duplicates`, B12). Served by `GET /api/p/[slug]/export.json`.
  */
-export const EXPORT_FORMAT = "snag-export@4";
+export const EXPORT_FORMAT = "snag-export@5";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -93,6 +94,10 @@ export const exportIssueSchema = z.object({
   type: z.enum(ISSUE_TYPES).nullable(),
   /** B11: the linked catalogue feature. */
   feature: z.object({ key: z.string(), name: z.string(), kind: z.enum(FEATURE_KINDS) }).nullable(),
+  /** B12: number of the original when this is a duplicate (SPEC §5). */
+  duplicateOf: z.number().int().positive().nullable(),
+  /** B12: numbers of the issues marked as duplicates of this one. */
+  duplicates: z.array(z.number().int().positive()),
   roundCreated: z.number().int().positive(),
   jiraKey: z.string().nullable(),
   assignee: z.string().nullable(),

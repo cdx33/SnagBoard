@@ -34,7 +34,8 @@ import { MapDialog, preloadMap } from "./map-dialog";
 import { RecheckFooter, RecheckPanel } from "./recheck-panel";
 import { ScreenCanvas } from "./screen-canvas";
 import { ScreenNotFound } from "./screen-not-found";
-import { PasteSuggestionsDialog } from "@/components/outputs/paste-suggestions-dialog";
+import { ExportClaudeDialog } from "@/components/claude/export-claude-dialog";
+import { PasteFromClaudeDialog } from "@/components/outputs/paste-from-claude-dialog";
 import { HelpPopover } from "./shortcuts-dialog";
 import { ReviewFooter, SidePanel, type ReviewNextLabel } from "./side-panel";
 import { AlignPanel } from "./align-panel";
@@ -113,7 +114,8 @@ export function StepView({
   const [narrowTarget, setNarrowTarget] = useState<CanvasTarget>("design");
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
@@ -426,7 +428,7 @@ export function StepView({
   const earlierOpen = useMemo(
     () =>
       issues.screenIssues.issues.filter(
-        (i) => i.status !== "suggested" && i.roundCreated < recheckRound && i.platforms.some((e) => e.platform === platform && e.status === "open"),
+        (i) => i.status !== "suggested" && i.duplicateOf === null && i.roundCreated < recheckRound && i.platforms.some((e) => e.platform === platform && e.status === "open"),
       ),
     [issues.screenIssues.issues, platform, recheckRound],
   );
@@ -645,7 +647,8 @@ export function StepView({
         onShowTips={narrow ? undefined : tour.restart}
         reviewOrder={prefs.reviewOrder}
         onReviewOrder={(reviewOrder) => setPrefs({ reviewOrder })}
-        onPasteSuggestions={() => setSuggestOpen(true)}
+        onPasteFromClaude={() => setPasteOpen(true)}
+        onExportClaude={() => setExportOpen(true)}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         readOnly={readOnly}
         platform={platform}
@@ -886,14 +889,14 @@ export function StepView({
           }}
         />
       ) : null}
-      <PasteSuggestionsDialog
-        open={suggestOpen}
-        onOpenChange={setSuggestOpen}
+      <PasteFromClaudeDialog open={pasteOpen} onOpenChange={setPasteOpen} slug={slug} isTeam={isTeam} onChanged={() => issues.screenIssues.revalidate()} />
+      <ExportClaudeDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
         slug={slug}
-        onAdded={(count) => {
-          toast.success(`Added ${count} ${count === 1 ? "suggestion" : "suggestions"}. Accept or reject them in the Issues tab.`);
-          issues.screenIssues.revalidate();
-        }}
+        round={project.currentRound}
+        platforms={project.platforms}
+        categories={categories.map((c) => ({ key: c.key, name: c.name }))}
       />
     </div>
   );

@@ -15,7 +15,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@4)", () => {
+describe("export.md (snag-report@5)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -23,11 +23,11 @@ describe("export.md (snag-report@4)", () => {
   it("orders by category, screen position and issue number, and keeps the format markers", () => {
     const d = dataset();
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
-    expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20]);
+    expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@4 -->");
+    expect(md).toContain("<!-- snag-report@5 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
-    expect(order).toEqual([3, 12, 14, 20]);
+    expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
   });
 
@@ -45,6 +45,19 @@ describe("export.md (snag-report@4)", () => {
 
   it("says so when nothing matches", () => {
     expect(renderReport(dataset({ issues: [] }))).toContain("No issues match this filter.");
+  });
+
+  it("marks duplicates and their original, and leaves duplicates out of the counts (SPEC §5)", () => {
+    const md = renderReport(dataset());
+    expect(md).toContain("- **Duplicate of:** SNAG-20");
+    expect(md).toContain("- **Duplicates:** SNAG-21");
+    expect(md).toContain("- Counts: 4 open");
+  });
+
+  it("leaves duplicates out of the Jira CSV", () => {
+    const csv = renderCsv(dataset());
+    expect(csv).toContain("SNAG-20");
+    expect(csv).not.toContain("SNAG-21");
   });
 
   it("lists every issue's platforms with their status, the assignee, and platform links", () => {
@@ -110,7 +123,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@4)", () => {
+describe("export.json (snag-export@5)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -121,7 +134,7 @@ describe("export.json (snag-export@4)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@4");
+    expect(json.format).toBe("snag-export@5");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();

@@ -33,7 +33,7 @@ function screenBlock(d: ExportDataset, s: ExportScreen): string[] {
   );
   for (const i of issues) {
     lines.push(
-      `  - #${i.number} · ${i.severity}${i.type ? ` · ${ISSUE_TYPE_LABEL[i.type]}` : ""} · ${platformsText(i)} · ${i.elementName} — ${firstLine(i.body, 100)} (${whereText(i)}) ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`,
+      `  - #${i.number} · ${i.severity}${i.type ? ` · ${ISSUE_TYPE_LABEL[i.type]}` : ""} · ${platformsText(i)} · ${i.elementName} — ${firstLine(i.body, 100)} (${whereText(i)})${i.duplicateOf !== null ? ` (duplicate of #${i.duplicateOf})` : ""} ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`,
     );
   }
   return lines;
@@ -69,6 +69,7 @@ export function renderBrief(d: ExportDataset): string {
     "- Compare tiles show the design on the left and that platform's current build shot on the right, 600 px wide each, at most 1600 px high per tile.",
     "- Annotation files list the text layers of a design with their boxes, fonts and colours, in Figma frame units.",
     "- Suggested issues come from Claude and are not counted until a person accepts them.",
+    "- An issue marked \"duplicate of #n\" describes the same problem as #n and is not counted.",
     `- Other formats: [Markdown report](${base}/export.md) · [Jira CSV](${base}/export.csv) · [JSON](${base}/export.json)`,
     "",
   ];

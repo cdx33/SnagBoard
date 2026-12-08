@@ -40,7 +40,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
     db
       .select({ projectId: issues.projectId, n: count() })
       .from(issues)
-      .where(and(isNull(issues.deletedAt), eq(issues.status, "open")))
+      .where(and(isNull(issues.deletedAt), isNull(issues.duplicateOf), eq(issues.status, "open")))
       .groupBy(issues.projectId),
   ]);
   const screensBy = new Map(screenCounts.map((r) => [r.projectId, r.n]));

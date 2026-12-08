@@ -568,8 +568,8 @@ export function useIssueWorkspace({
     list,
     toolbarFilter,
     dialogs,
-    /** Same rule as the list's "Open" filter: open + suggested (still need a decision). */
-    openCount: shown.filter(isActive).length,
+    /** Same rule as the list's "Open" filter: open + suggested (still need a decision); duplicates don't count (SPEC §5). */
+    openCount: shown.filter((i) => isActive(i) && i.duplicateOf === null).length,
     confirmLeave,
     /** This screen's issues and the write actions (re-check uses them). */
     screenIssues: actions,

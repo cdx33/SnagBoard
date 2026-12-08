@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MoreHorizontalIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MoreHorizontalIcon, PackageIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { LinkPending } from "@/components/app/link-pending";
@@ -102,7 +102,8 @@ export function StepTopBar({
   onShowTips,
   reviewOrder,
   onReviewOrder,
-  onPasteSuggestions,
+  onPasteFromClaude,
+  onExportClaude,
   onDeleteScreen,
   readOnly,
   recheck,
@@ -127,7 +128,8 @@ export function StepTopBar({
   onShowTips?: () => void;
   reviewOrder: ReviewOrder;
   onReviewOrder: (order: ReviewOrder) => void;
-  onPasteSuggestions: () => void;
+  onPasteFromClaude: () => void;
+  onExportClaude: () => void;
   /** Team only (SPEC §2); absent for everyone else and when read-only. */
   onDeleteScreen?: () => void;
   readOnly: boolean;
@@ -249,9 +251,12 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onFirst}>
               <SkipBackIcon /> Go to the first screen
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onExportClaude}>
+              <PackageIcon /> Export for Claude…
+            </DropdownMenuItem>
             {readOnly ? null : (
-              <DropdownMenuItem onSelect={onPasteSuggestions}>
-                <SparklesIcon /> Paste Claude suggestions
+              <DropdownMenuItem onSelect={onPasteFromClaude}>
+                <SparklesIcon /> Paste from Claude…
               </DropdownMenuItem>
             )}
             {onDeleteScreen ? (

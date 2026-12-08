@@ -50,11 +50,20 @@ export interface SuggestionRow {
 
 export type ParsedSuggestions = { ok: false; error: string } | { ok: true; project: string; rows: SuggestionRow[] };
 
-/** Pasted chat answers often come in a ```json fence: take what is inside it. */
+/** Every non-empty line starts with an issue number (`#12 …`, `SNAG-12 …`, `12 …`): Jira-key lines. */
+const keyLines = (t: string) => t.trim() !== "" && t.split(/\r?\n/).every((l) => l.trim() === "" || /^\s*(#|SNAG-)?\d+\b/i.test(l));
+
+/**
+ * Pasted chat answers often come in a ```json fence: take what is inside it. A whole answer (prose + blocks) gives its
+ * last JSON block that has a `format`, else its last block of Jira-key lines.
+ */
 export function stripCodeFence(text: string): string {
   const t = text.trim();
   const m = /^```[a-zA-Z]*\s*\n([\s\S]*?)\n?```$/.exec(t);
-  return (m ? m[1]! : t).trim();
+  if (m && !m[1]!.includes("```")) return m[1]!.trim();
+  if (t.startsWith("{") || keyLines(t)) return t;
+  const blocks = [...t.matchAll(/```[a-zA-Z]*[^\S\n]*\n([\s\S]*?)\n?```/g)].map((b) => b[1]!.trim());
+  return blocks.filter((b) => b.startsWith("{") && b.includes('"format"')).at(-1) ?? blocks.filter(keyLines).at(-1) ?? t;
 }
 
 function issueMessage(err: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {

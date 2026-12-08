@@ -10,12 +10,32 @@ export const SEND_TEMPLATE_IDS = [
   "standup-summary",
   "client-summary",
   "feature-checklist",
+  "claude-project-update",
+  "triage",
 ] as const;
 export type SendTemplateId = (typeof SEND_TEMPLATE_IDS)[number];
 
 /** What data follows a template's instructions. */
-export const SEND_DATA_KINDS = ["report", "tasks", "json", "features"] as const;
+export const SEND_DATA_KINDS = ["report", "tasks", "json", "features", "claude"] as const;
 export type SendDataKind = (typeof SEND_DATA_KINDS)[number];
+
+/**
+ * B12: which data a template is written for — `send` (the data Copy adds), `zip` (an attached Export for Claude ZIP),
+ * `live` (the live link `/p/<slug>/claude.md`). Front matter: one value or a comma list, e.g. `expects: live, zip`.
+ */
+export const SEND_EXPECTS = ["send", "zip", "live"] as const;
+export type SendExpects = (typeof SEND_EXPECTS)[number];
+
+export const SEND_EXPECTS_LABEL: Record<SendExpects, string> = {
+  send: "the data Copy adds",
+  zip: "an Export for Claude ZIP",
+  live: "the live link",
+};
+
+const expectsSchema = z
+  .string()
+  .transform((v) => [...new Set(v.split(",").map((x) => x.trim()).filter(Boolean))])
+  .pipe(z.array(z.enum(SEND_EXPECTS)).min(1));
 
 export const sendTemplateMetaSchema = z.object({
   title: z.string().min(2).max(60),
@@ -27,6 +47,7 @@ export const sendTemplateMetaSchema = z.object({
   onlyNew: z.boolean(),
   /** B11: offers a "Group by feature" checkbox (adds one instruction line). */
   groupByFeature: z.boolean().default(false),
+  expects: expectsSchema,
 });
 
 export interface SendTemplateInfo extends z.infer<typeof sendTemplateMetaSchema> {
@@ -76,3 +97,6 @@ export function sendText(template: Pick<SendTemplate, "body">, data: string, opt
 
 /** Templates whose data is the feature checklist: issue scope and "only new" don't apply, nothing is recorded. */
 export const isFeatureData = (t: Pick<SendTemplateInfo, "data">) => t.data === "features";
+
+/** "Works with: the live link or an Export for Claude ZIP". */
+export const expectsText = (t: Pick<SendTemplateInfo, "expects">) => t.expects.map((e) => SEND_EXPECTS_LABEL[e]).join(" or ");

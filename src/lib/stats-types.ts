@@ -1,4 +1,5 @@
 import type { IssueType, Platform, Severity } from "@shared/constants";
+import type { FeatureStatus } from "@shared/features";
 
 /** Dashboard / map / re-check numbers as the API and the pages see them (SPEC §5, §7, §8). Plain JSON. */
 
@@ -42,6 +43,37 @@ export interface RecheckSummary {
   pending: { key: string; count: number }[];
 }
 
+/** One round's numbers (SPEC §9.2 overview): the current round equals the dashboard tiles. */
+export interface RoundStat {
+  round: number;
+  /** Issues created in the round (not suggested). */
+  opened: number;
+  /** Issues resolved during the round. */
+  resolved: number;
+  /** Issues re-checked "Still there" during the round. */
+  persisting: number;
+}
+
+/** Open issues per assignee (`name` null = unassigned), most first. */
+export interface AssigneeStat {
+  name: string | null;
+  open: number;
+}
+
+/** Feature checklist coverage on one platform (SPEC §8 item 7): checked = any status but Not checked. */
+export interface FeatureCoverage {
+  checked: number;
+  total: number;
+  byStatus: Record<FeatureStatus, number>;
+}
+
+export interface FeatureStats {
+  total: number;
+  coverage: Partial<Record<Platform, FeatureCoverage>>;
+  /** Feature ids not checked on at least one covered platform, in catalogue order of the input. */
+  notChecked: string[];
+}
+
 export interface ProjectStats {
   round: number;
   /** Platforms these numbers cover (the enabled ones, or the one the filter picked), UI order. */
@@ -55,8 +87,18 @@ export interface ProjectStats {
   /** Open issues per type (SPEC §8), `none` = untyped. */
   byType: Record<IssueType | "none", number>;
   byCategory: CategoryStat[];
+  /** Up to 10 screens with the most open issues (the dashboard shows the first 8). */
   topScreens: TopScreen[];
   recheck: Partial<Record<Platform, RecheckSummary>>;
+  /** Live, non-suggested duplicates on a covered platform: left out of every number above (SPEC §5). */
+  duplicates: number;
+  /** Open issues per covered platform and severity. */
+  openByPlatformSeverity: Partial<Record<Platform, Record<Severity, number>>>;
+  byAssignee: AssigneeStat[];
+  /** Open issues per feature id (`null` = no feature), most first. */
+  byFeature: { featureId: string | null; open: number }[];
+  /** Round 1 … current. */
+  perRound: RoundStat[];
 }
 
 // ---------- map (SPEC §7) ----------

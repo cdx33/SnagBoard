@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { ISSUE_TYPES, PLATFORMS, SEVERITIES, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { platformKeys } from "@/lib/issues/platforms";
 import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFields } from "@/lib/issues/rules";
-import type { CategoryStat, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
+import { FEATURE_STATUSES, statusOn, type FeaturePlatformStates, type FeatureStatus } from "@shared/features";
+import type { CategoryStat, FeatureStats, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
 import { getDb } from "./db";
 import { buildShots, categories, events, issues, screens, type Project } from "./db/schema";
 
@@ -47,6 +48,17 @@ export interface StatsIssue {
   roundCreated: number;
   elementName: string;
   body: string;
+  /** Original's number when this is a duplicate (SPEC §5): left out of every number. */
+  duplicateOf?: number | null;
+  assignee?: string | null;
+  featureId?: string | null;
+}
+
+/** Events of an earlier round (SPEC §9.2 overview "Rounds"): `<issueId>:<platform>` keys. */
+export interface PastRoundEvents {
+  round: number;
+  resolved: readonly string[];
+  stillThere: readonly string[];
 }
 
 export interface StatsInput {
@@ -60,10 +72,12 @@ export interface StatsInput {
   issues: readonly StatsIssue[];
   /** `<issueId>:<platform>` of platforms with a `resolved` status event in the current round. */
   resolvedThisRound: readonly string[];
+  /** Events of rounds before the current one (missing rounds count 0). */
+  pastRounds?: readonly PastRoundEvents[];
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { P1: 0, P2: 1, P3: 2 };
-const TOP_SCREENS = 8;
+const TOP_SCREENS = 10;
 
 /** The round view of an issue on one platform (null when it isn't on it). */
 export function viewOf(i: StatsIssue, p: Platform): RoundFields | null {
@@ -117,7 +131,11 @@ function recheckFor(input: StatsInput, p: Platform, resolvedNow: ReadonlySet<str
   return { round, platform: p, total: carried.length + fixedNow.length, done: persisting + fixedNow.length, pending };
 }
 
-export function computeStats(input: StatsInput): ProjectStats {
+/** SPEC §5: duplicates are left out of every number. */
+const counted = (i: StatsIssue) => i.duplicateOf === null || i.duplicateOf === undefined;
+
+export function computeStats(raw: StatsInput): ProjectStats {
+  const input: StatsInput = { ...raw, issues: raw.issues.filter(counted) };
   const { round, platforms } = input;
   const resolvedNow = new Set(input.resolvedThisRound);
   const categoryOf = new Map(input.screens.map((s) => [s.id, s.categoryId]));
@@ -154,17 +172,89 @@ export function computeStats(input: StatsInput): ProjectStats {
     reviewed[p] = input.screens.filter((s) => s.reviewed[p]).length;
   }
 
+  const openByPlatformSeverity: ProjectStats["openByPlatformSeverity"] = {};
+  for (const p of platforms) {
+    const onP = live.filter((i) => viewOf(i, p)?.status === "open");
+    openByPlatformSeverity[p] = Object.fromEntries(SEVERITIES.map((s) => [s, onP.filter((i) => i.severity === s).length])) as Record<Severity, number>;
+  }
+
+  const assignees = new Map<string, { name: string | null; open: number }>();
+  for (const i of open) {
+    const name = i.assignee ?? null;
+    const key = name === null ? "" : name.toLowerCase();
+    const row = assignees.get(key) ?? { name, open: 0 };
+    row.open += 1;
+    assignees.set(key, row);
+  }
+  const byAssignee = [...assignees.values()].sort(
+    (a, b) => b.open - a.open || (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name)),
+  );
+
+  const features = new Map<string | null, number>();
+  for (const i of open) features.set(i.featureId ?? null, (features.get(i.featureId ?? null) ?? 0) + 1);
+  const byFeature = [...features].map(([featureId, n]) => ({ featureId, open: n })).sort((a, b) => b.open - a.open);
+
+  const counts = countsFor(input, platforms, resolvedNow);
+  const liveIds = new Set(live.map((i) => i.id));
+  const distinctOn = (keys: readonly string[]) =>
+    new Set(
+      keys
+        .map((k) => k.split(":") as [string, string])
+        .filter(([id, p]) => liveIds.has(id) && platforms.includes(p as Platform))
+        .map(([id]) => id),
+    ).size;
+  const perRound = Array.from({ length: round }, (_, idx) => {
+    const r = idx + 1;
+    if (r === round) return { round: r, opened: counts.newThisRound, resolved: counts.resolvedThisRound, persisting: counts.persisting };
+    const past = input.pastRounds?.find((x) => x.round === r);
+    return {
+      round: r,
+      opened: live.filter((i) => i.roundCreated === r).length,
+      resolved: past ? distinctOn(past.resolved) : 0,
+      persisting: past ? distinctOn(past.stillThere) : 0,
+    };
+  });
+
+  const duplicates = raw.issues.filter(
+    (i) => !counted(i) && i.status !== "suggested" && i.platforms.some((x) => platforms.includes(x.platform)),
+  ).length;
+
   return {
     round,
     platforms: [...platforms],
     screens: { total: input.screens.length, reviewed, complete: input.screens.filter((s) => platforms.every((p) => s.reviewed[p])).length },
-    counts: countsFor(input, platforms, resolvedNow),
+    counts,
     byPlatform,
     bySeverity,
     byType,
     byCategory,
     topScreens,
     recheck,
+    duplicates,
+    openByPlatformSeverity,
+    byAssignee,
+    byFeature,
+    perRound,
+  };
+}
+
+// ---------- features (SPEC §8 item 7) ----------
+
+/** Coverage per platform and the features not checked yet; the dashboard card and Export for Claude both use it. */
+export function computeFeatureStats(
+  features: readonly { id: string; platformState: FeaturePlatformStates }[],
+  platforms: readonly Platform[],
+): FeatureStats {
+  const coverage: FeatureStats["coverage"] = {};
+  for (const p of platforms) {
+    const byStatus = Object.fromEntries(FEATURE_STATUSES.map((st) => [st, 0])) as Record<FeatureStatus, number>;
+    for (const f of features) byStatus[statusOn(f.platformState, p)] += 1;
+    coverage[p] = { checked: features.length - byStatus.not_checked, total: features.length, byStatus };
+  }
+  return {
+    total: features.length,
+    coverage,
+    notChecked: features.filter((f) => platforms.some((p) => statusOn(f.platformState, p) === "not_checked")).map((f) => f.id),
   };
 }
 
@@ -188,7 +278,7 @@ const MAP_LINES = 3;
 export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "screens"> {
   const p = input.platform;
   const byScreen = new Map<string, StatsIssue[]>();
-  for (const i of input.issues) byScreen.set(i.screenId, [...(byScreen.get(i.screenId) ?? []), i]);
+  for (const i of input.issues.filter(counted)) byScreen.set(i.screenId, [...(byScreen.get(i.screenId) ?? []), i]);
   const catKey = new Map(input.categories.map((c) => [c.id, c.key]));
 
   const rows: MapScreen[] = input.screens.map((s) => {
@@ -229,22 +319,40 @@ export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "sc
 
 // ---------- DB wrapper ----------
 
-/** When the current round began: the latest `round_started` event, else the project's creation. */
-async function roundStart(project: Project): Promise<Date> {
-  if (project.currentRound <= 1) return project.createdAt;
-  const [row] = await getDb()
-    .select({ at: events.createdAt })
+/**
+ * When each round began: round 1 at the project's creation, round N at the `round_started` event that moved to it
+ * (`data.round`, else the N-1th such event). Index 0 = round 1.
+ */
+export async function roundStarts(project: Pick<Project, "id" | "createdAt" | "currentRound">): Promise<Date[]> {
+  const starts: Date[] = [project.createdAt];
+  if (project.currentRound <= 1) return starts;
+  const rows = await getDb()
+    .select({ at: events.createdAt, data: events.data })
     .from(events)
     .where(and(eq(events.projectId, project.id), eq(events.type, "round_started")))
-    .orderBy(desc(events.createdAt))
-    .limit(1);
-  return row?.at ?? project.createdAt;
+    .orderBy(asc(events.createdAt));
+  rows.forEach((r, idx) => {
+    const to = typeof r.data?.round === "number" ? r.data.round : idx + 2;
+    if (to >= 2 && to <= project.currentRound) starts[to - 1] = r.at;
+  });
+  for (let r = 1; r < project.currentRound; r += 1) starts[r] ??= starts[r - 1]!;
+  return starts;
+}
+
+/** Round the time falls in (1-based) given `roundStarts`. */
+export function roundAt(starts: readonly Date[], at: Date): number {
+  let r = 1;
+  starts.forEach((s, idx) => {
+    if (at.getTime() >= s.getTime()) r = idx + 1;
+  });
+  return r;
 }
 
 export async function loadStatsRows(project: Project) {
   const db = getDb();
-  const since = await roundStart(project);
-  const [cats, screenRows, issueRows, shotRows, resolvedEvents] = await Promise.all([
+  const starts = await roundStarts(project);
+  const since = starts[starts.length - 1]!;
+  const [cats, screenRows, issueRows, shotRows, resolvedEvents, pastEvents] = await Promise.all([
     db
       .select({ id: categories.id, key: categories.key, name: categories.name })
       .from(categories)
@@ -278,6 +386,9 @@ export async function loadStatsRows(project: Project) {
         roundCreated: issues.roundCreated,
         elementName: issues.elementName,
         body: issues.body,
+        duplicateOf: issues.duplicateOf,
+        assignee: issues.assignee,
+        featureId: issues.featureId,
       })
       .from(issues)
       .innerJoin(screens, eq(screens.id, issues.screenId))
@@ -299,6 +410,21 @@ export async function loadStatsRows(project: Project) {
           sql`${events.createdAt} >= ${since.toISOString()}::timestamptz`,
         ),
       ),
+    project.currentRound <= 1
+      ? Promise.resolve([] as { issueId: string | null; type: string; platform: string; at: Date }[])
+      : db
+          .select({ issueId: events.issueId, type: events.type, platform: sql<string>`coalesce(${events.data}->>'platform', 'ios')`, at: events.createdAt })
+          .from(events)
+          .where(
+            and(
+              eq(events.projectId, project.id),
+              sql`${events.createdAt} < ${since.toISOString()}::timestamptz`,
+              or(
+                and(eq(events.type, "status_changed"), sql`${events.data}->>'to' = 'resolved'`),
+                and(eq(events.type, "issue_edited"), sql`${events.data}->>'recheck' = 'still_there'`),
+              ),
+            ),
+          ),
   ]);
 
   // Only issues that are still live (and resolved) matter; `computeStats` intersects.
@@ -318,7 +444,18 @@ export async function loadStatsRows(project: Project) {
       lastConfirmedRound: platformState[p]!.lastConfirmedRound,
     })),
   }));
-  return { categories: cats, screens: statsScreens, issues: statsIssues, resolvedThisRound };
+  const pastRounds: PastRoundEvents[] = Array.from({ length: Math.max(0, project.currentRound - 1) }, (_, idx) => ({
+    round: idx + 1,
+    resolved: [] as string[],
+    stillThere: [] as string[],
+  }));
+  for (const e of pastEvents) {
+    if (e.issueId === null) continue;
+    const row = pastRounds[roundAt(starts, e.at) - 1];
+    if (!row) continue;
+    (e.type === "status_changed" ? (row.resolved as string[]) : (row.stillThere as string[])).push(`${e.issueId}:${e.platform}`);
+  }
+  return { categories: cats, screens: statsScreens, issues: statsIssues, resolvedThisRound, pastRounds };
 }
 
 export type StatsRows = Awaited<ReturnType<typeof loadStatsRows>>;
@@ -337,6 +474,7 @@ export function statsFromRows(project: Project, rows: StatsRows, only?: Platform
     screens: rows.screens,
     issues: rows.issues,
     resolvedThisRound: rows.resolvedThisRound,
+    pastRounds: rows.pastRounds,
   });
 }
 
@@ -360,6 +498,7 @@ export async function countFoundIssues(projectId: string): Promise<number> {
         eq(issues.projectId, projectId),
         isNull(issues.deletedAt),
         isNull(screens.deletedAt),
+        isNull(issues.duplicateOf),
         inArray(issues.status, ["open", "resolved", "wont_fix"]),
       ),
     );

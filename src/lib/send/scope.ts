@@ -34,9 +34,10 @@ export function linkNumbers(scope: SendScope, onlyNew: boolean, numbers: readonl
   return [...numbers];
 }
 
-/** "Copy link": the filtered data-only export URL for the template's data (report and tasks → Markdown report). */
+/** "Copy link": the filtered data-only export URL for the template's data (report and tasks → Markdown report; claude → the live link). */
 export function sendLinkPath(slug: string, scope: SendScope, data: SendDataKind, onlyNew: boolean, numbers: readonly number[]): string {
   if (data === "features") return `/api/p/${slug}/features.md`;
+  if (data === "claude") return `/p/${slug}/claude.md${scopeSearch(scope, linkNumbers(scope, onlyNew, numbers))}`;
   const file = data === "json" ? "export.json" : "export.md";
   return `/api/p/${slug}/${file}${scopeSearch(scope, linkNumbers(scope, onlyNew, numbers))}`;
 }

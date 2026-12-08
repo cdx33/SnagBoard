@@ -120,7 +120,8 @@ export async function planSuggestions(project: Project, input: unknown): Promise
  * `projects.last_issue_number` by N and inserts N rows (Neon HTTP has no interactive transactions),
  * so numbers stay unique and are never reused (SPEC §4).
  */
-export async function addSuggestions(project: Project, plan: SuggestionPlan, by: string | null): Promise<IssueDto[]> {
+/** `extra`: added to every event's data (Paste from Claude: `source`, `batch`, `note`). */
+export async function addSuggestions(project: Project, plan: SuggestionPlan, by: string | null, extra: Record<string, unknown> = {}): Promise<IssueDto[]> {
   const { planned } = plan;
   if (planned.length === 0) return [];
   const payload = JSON.stringify(
@@ -171,13 +172,13 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
       screenId: c.screenId,
       type: "issue_created" as const,
       by,
-      data: { number: c.number, source: "claude" },
+      data: { number: c.number, source: "claude", ...extra },
     })),
     {
       projectId: project.id,
       type: "suggestions_imported" as const,
       by,
-      data: { count: n, skipped: plan.rows.length - n, numbers: created.map((c) => c.number).sort((a, b) => a - b), format: SUGGESTIONS_FORMAT },
+      data: { count: n, skipped: plan.rows.length - n, numbers: created.map((c) => c.number).sort((a, b) => a - b), format: SUGGESTIONS_FORMAT, ...extra },
     },
   ]);
   return listIssuesByIds(created.map((c) => c.id));

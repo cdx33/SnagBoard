@@ -138,6 +138,7 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
           isNull(issues.deletedAt),
           isNull(screens.deletedAt),
           ne(issues.status, "suggested"),
+          isNull(issues.duplicateOf),
         ),
       )
       .orderBy(asc(issues.number)),
@@ -328,6 +329,7 @@ export async function syncHasIssues(projectId: string, featureIds: readonly (str
         inArray(issues.featureId, ids),
         isNull(issues.deletedAt),
         isNull(screens.deletedAt),
+        isNull(issues.duplicateOf),
         eq(issues.status, "open"),
       ),
     );

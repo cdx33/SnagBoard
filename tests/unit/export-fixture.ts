@@ -65,6 +65,8 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   type: null,
   expectedSpecs: null,
   feature: null,
+  duplicateOf: null,
+  duplicates: [],
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Anna",
@@ -115,7 +117,8 @@ export const issues: ExportIssue[] = [
     roundCreated: 2,
     platforms: [on("ios", "open", 2)],
   }),
-  issue(20, { screenKey: "101-3", elementName: "Checkout button", body: "Button label is missing", severity: "P1", roundCreated: 2, platforms: [on("ios", "open", null), on("android", "open", null)] }),
+  issue(20, { screenKey: "101-3", elementName: "Checkout button", body: "Button label is missing", severity: "P1", roundCreated: 2, platforms: [on("ios", "open", null), on("android", "open", null)], duplicates: [21] }),
+  issue(21, { screenKey: "101-3", elementName: "Checkout CTA", body: "No text on the checkout button", severity: "P2", roundCreated: 2, platforms: [on("ios", "open", null)], duplicateOf: 20 }),
 ];
 
 export const features: ExportFeature[] = [

@@ -6,6 +6,7 @@ import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
 import { CategoryCard, FeaturesCard, SeverityCard, TopScreensCard, TypeCard } from "@/components/dashboard/breakdowns";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
+import { ExportClaudeButton } from "@/components/claude/export-claude-button";
 import { FirstPassCard } from "@/components/dashboard/first-pass-card";
 import { IssueFilters } from "@/components/dashboard/issue-filters";
 import { IssueTable, type IssueRowInfo } from "@/components/dashboard/issue-table";
@@ -28,7 +29,7 @@ import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
 import { projectRevision } from "@/server/revision";
 import { listAssignees } from "@/server/services/issues";
-import { loadStatsRows, statsFromRows, statsPlatforms } from "@/server/stats";
+import { computeFeatureStats, loadStatsRows, statsFromRows, statsPlatforms } from "@/server/stats";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -86,7 +87,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     !filters.q;
   const emptyText = hasActiveFilters(filters) ? (
     onlySuggested ? (
-      "No suggestions waiting. Use “Paste Claude suggestions” under Outputs to add some."
+      "No suggestions waiting. Use “Paste from Claude” under Outputs to add some."
     ) : (
       "No issues match these filters. Clear a filter to see more."
     )
@@ -104,6 +105,12 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     </>
   );
 
+  const claude = {
+    round: project.currentRound,
+    categories: rows.categories.map((c) => ({ key: c.key, name: c.name })),
+    features: [...featureData.features].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ key: f.key, name: f.name })),
+  };
+
   return (
     <PageShell>
       <AutoRefresh slug={slug} revision={revision} />
@@ -114,7 +121,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         </h1>
         {archived ? <Badge variant="secondary">Archived</Badge> : null}
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
-        <Button asChild variant="outline" size="sm" className="ml-auto">
+        <span className="ml-auto" />
+        <ExportClaudeButton slug={slug} platforms={platforms} {...claude} testId="export-claude-header" />
+        <Button asChild variant="outline" size="sm">
           <Link href={`/p/${slug}/features`}>
             <ListChecksIcon /> Features
           </Link>
@@ -181,11 +190,20 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <CategoryCard slug={slug} rows={stats.byCategory} />
-              <TopScreensCard slug={slug} rows={stats.topScreens} />
-              <FeaturesCard slug={slug} data={featureData} platforms={filters.platform ? [filters.platform] : platforms} />
+              <TopScreensCard slug={slug} rows={stats.topScreens.slice(0, 8)} />
+              <FeaturesCard
+                slug={slug}
+                data={featureData}
+                platforms={stats.platforms}
+                featureStats={computeFeatureStats(featureData.features, stats.platforms)}
+                byFeature={stats.byFeature}
+              />
             </div>
             <section id="issues" aria-label="Issue list" className="flex scroll-mt-16 flex-col gap-3">
-              <h2 className="font-medium">Issues</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="font-medium">Issues</h2>
+                <ExportClaudeButton slug={slug} platforms={platforms} filters={filters} {...claude} variant="ghost" label="Export these for Claude" testId="export-claude-list" />
+              </div>
               <PendingRegion className="flex flex-col gap-3">
                 <IssueFilters
                   filters={filters}
@@ -193,7 +211,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                   round={project.currentRound}
                   platforms={platforms}
                   assignees={assignees}
-                  features={[...featureData.features].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ key: f.key, name: f.name }))}
+                  features={claude.features}
                 />
                 <PendingContent>
                   {filters.status === "suggested" && shown.length > 0 ? (
@@ -219,6 +237,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
               isTeam={isTeam}
               readOnly={archived}
               project={{ id: project.id, version: project.version, platforms }}
+              claude={claude}
             />
           </div>
         </div>

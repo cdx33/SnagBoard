@@ -33,17 +33,26 @@ import { toListQuery } from "./query";
 export async function loadExportData(
   project: Project,
   filter: ExportFilter & { screen?: string },
-  /** `skip`: issue numbers to leave out (Send to… "only new or changed"). */
-  opts: { appUrl: string; specs: boolean; skip?: ReadonlySet<number> | null },
+  /**
+   * `skip`: issue numbers to leave out (Send to… "only new or changed"); `only`: keep just these (Export for Claude
+   * "changes since"); `preloaded`: stats rows / features the caller already has.
+   */
+  opts: {
+    appUrl: string;
+    specs: boolean;
+    skip?: ReadonlySet<number> | null;
+    only?: ReadonlySet<number> | null;
+    preloaded?: { rows: Awaited<ReturnType<typeof loadStatsRows>>; features: ProjectFeaturesData };
+  },
 ): Promise<ExportDataset> {
   const [rows, stepScreens, listed, featureData] = await Promise.all([
-    loadStatsRows(project),
+    opts.preloaded?.rows ?? loadStatsRows(project),
     listStepScreens(project.id),
-    filter.status.length === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
-    listProjectFeatures(project),
+    filter.status.length === 0 || opts.only?.size === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
+    opts.preloaded?.features ?? listProjectFeatures(project),
   ]);
-  const skip = opts.skip;
-  const issueList = skip?.size ? listed.filter((i) => !skip.has(i.number)) : listed;
+  const { skip, only } = opts;
+  const issueList = listed.filter((i) => !skip?.has(i.number) && (!only || only.has(i.number)));
   const stats = statsFromRows(project, rows, filter.platform);
 
   const catKey = new Map(rows.categories.map((c) => [c.id, c.key]));

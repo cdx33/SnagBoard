@@ -6,7 +6,9 @@ import { renderFeatures } from "@/lib/exports/features";
 import { renderTasks } from "@/lib/exports/tasks";
 import { buildExportJson } from "@/lib/exports/json";
 import type { ExportDataset, ExportFilter } from "@/lib/exports/types";
+import { renderLiveMarkdown } from "@/lib/claude/bundle";
 import { sendText, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
+import { loadClaudeData } from "../claude/data";
 import { getDb } from "../db";
 import { events, issues, type Project } from "../db/schema";
 import { loadExportData, loadFeaturesExport } from "../exports/data";
@@ -38,8 +40,10 @@ export async function unchangedSince(projectId: string, template: SendTemplateId
   return new Set(rows.map((r) => r.number));
 }
 
+/** The data of an export-dataset template (`claude` data is built by `buildSend` from the live link instead). */
 export function renderSendData(template: Pick<SendTemplate, "data">, d: ExportDataset): string {
   switch (template.data) {
+    case "claude":
     case "report":
       return renderReport(d);
     case "tasks":
@@ -67,8 +71,15 @@ export async function buildSend(
 ): Promise<SendPayload> {
   // The feature checklist covers every project feature: no issue scope, nothing to record (SPEC §9.1).
   if (template.data === "features") return { text: sendText(template, renderFeatures(await loadFeaturesExport(project, appUrl))), numbers: [] };
+  // B12: the live link's content (README + overview + compact issues + last 7 days), the same text Claude reads there.
+  if (template.data === "claude") {
+    const c = await loadClaudeData(project, filter, { mode: "compact", since: null, cards: true, screens: false }, { appUrl, live: true });
+    return { text: sendText(template, renderLiveMarkdown(c)), numbers: c.data.issues.map((i) => i.number) };
+  }
   const skip = onlyNew ? await unchangedSince(project.id, template.id) : null;
-  const data = await loadExportData(project, filter, { appUrl, specs: true, skip });
+  const loaded = await loadExportData(project, filter, { appUrl, specs: true, skip });
+  // Handoffs leave duplicates out (SPEC §9.1): one ticket / task per real problem.
+  const data = template.track ? { ...loaded, issues: loaded.issues.filter((i) => i.duplicateOf === null) } : loaded;
   const groupByFeature = template.groupByFeature && opts.groupByFeature === true;
   return { text: sendText(template, renderSendData(template, data), { groupByFeature }), numbers: data.issues.map((i) => i.number) };
 }

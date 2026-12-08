@@ -19,6 +19,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B10-inspect-polish.md` | Inspect & polish: Inspector, measure, colour picker, overlay Align, issue types | B09, working `DATABASE_URL` | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B10.1 | Step view fixes + UX pass: platform toggle, Align panel, two-platform review, toolbar, help, tips, control audit | B10 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -33,6 +34,7 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 | `prompts/USE-01-make-package.md` | Claude Code in this repo | Sonnet 5.5 | medium |
 | `prompts/USE-02-review-with-claude.md` | Claude Code (visual review) or claude.ai (triage) | Opus 5.5 | high |
 | `prompts/USE-03-jira-from-export.md` | Cursor or Claude with the Jira (Atlassian) connector | Sonnet 5.5 | medium |
+| `docs/CLAUDE-PROJECT.md` (B12) | claude.ai Project or chat: Export for Claude → Claude → Paste from Claude | Opus 5.5 | high |
 
 ## Decisions & deviations
 <!-- Claude adds dated notes here: anything that differs from docs/SPEC.md and why. -->
@@ -381,6 +383,37 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-07 · B11 · Optimistic feature updates start from the rendered data (`fallbackData` isn't in the SWR cache) — the
   e2e run caught status clicks that didn't show until the next poll.
 
+- 2026-12-07 · B12 · **Duplicates** (user decision): a duplicate keeps its own per-platform statuses; it is left out of
+  every number (counts incl. Suggested, map, re-check, feature open counts, project card, step badge), nests under its
+  original in lists, shows in export.md / export.json / the Claude export, and is left out of export.csv and the handoff
+  sends (create-jira, fix-in-cursor, dev-handoff). Rules: original exists, isn't deleted / suggested / a duplicate; an issue
+  with duplicates can't become one. Marking is link level (like editing an issue). Formats: `snag-report@5`, `snag-export@5`.
+- 2026-12-07 · B12 · **Who may paste what** (user decision): `new` rows / `snag-suggestions@1` = link holder (they arrive as
+  suggested); any row that changes an existing issue (severity, type, assignee, duplicateOf, jiraKey, status) = team
+  (cookie or `x-snag-passcode`). The preview marks those rows "Needs team" with an inline Unlock; Undo has the same rule.
+- 2026-12-07 · B12 · **One "Paste from Claude" dialog** (user decision) replaces "Paste Claude suggestions"; "Paste Jira keys"
+  (team) opens the same dialog. It detects `snag-changes@1`, `snag-suggestions@1` or Jira keys, and finds the block inside a
+  whole pasted Claude answer (last JSON block with a `format`, else the last block of `#12 KEY` lines). Old endpoints stay.
+- 2026-12-07 · B12 · **Events have no source column**: changes from Claude are ordinary events with `data.source = "claude"`,
+  `data.batch`, `data.note`; one new event type `changes_applied` holds the batch summary (an undo logs another with
+  `undoOf`). Field changes are one `db.batch` (update guarded by version + events); new suggestions are written after them
+  (not in the same transaction — harmless, they are suggestions). Apply sends the preview's issue versions back: an issue
+  edited since the preview → 409, nothing applied.
+- 2026-12-07 · B12 · **Live link uses card URLs only**: item 2 asked for compare links, item 11 for "card URLs, not screen
+  images" — went with item 11; `data.json` / `claude.json` drop `compareUrls`. Compare tiles stay reachable via `brief.md`.
+- 2026-12-07 · B12 · **Own streaming ZIP writer** (`src/server/claude/zip-stream.ts`: deflate per text file, PNG stored,
+  own CRC-32, pull-based stream) so the download starts at once and memory stays bounded; jszip only buffers. Cards render
+  one ahead; a failed card becomes a small "couldn't render" PNG instead of breaking the ZIP.
+- 2026-12-07 · B12 · Card region = box + 24 px (min 160 px) or 320 frame px around a pin (PACKAGE-FORMAT §5 updated);
+  captions and pin numbers use the 5×7 pixel font (extended to A–Z, digits, punctuation; NFKD, unknown → `?`).
+- 2026-12-08 · B12 · **Estimate constants**: tokens = ceil(chars/4) + 1,200 per image; bytes = text × 0.35 + 260 KB per
+  card + 700 KB per screen file. On the sample: design-only cards ≈ 8 KB (flat test screens), cards with photo-like build
+  shots ≈ 530 KB, screen files ≈ 1.3 MB — kept the middle values; re-measure on a real project if the hint is off.
+- 2026-12-08 · B12 · Send templates gain `expects` (`send` / `zip` / `live`, list allowed) and say it in their first lines;
+  new `claude-project-update` and `triage` (data kind `claude` = the live link's Markdown; Copy link = `claude.md`).
+  `duplicates` now answers with a `snag-changes@1` block. README.md in the ZIP describes `snag-changes@1` inline (the ZIP
+  goes to claude.ai without the repo).
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -450,3 +483,12 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   full e2e suite (new `features.spec`) on local Postgres; lint + typecheck green.
   Vercel preview builds failed on the first B11 commits (log not visible from the session) and went green on a later
   docs-only commit with no code change — treated as a Vercel-side hiccup. Merged with the user's OK.
+- 2026-12-08 · B12 · PR (see hand-off) · Export for Claude + write-back: SPEC §1/§2/§4/§5/§6/§8/§9/§9.1/§9.2, PACKAGE-FORMAT
+  §2 (@5), §5 (`snag-claude-export@1` ZIP, cards, estimate, live link), §6 (`snag-changes@1`); migration 0007 (additive:
+  `issues.duplicate_of` + index, `projects.last_claude_export_at`, event `changes_applied`). Duplicates (thread control, nested
+  lists, left out of every count), stats extensions (platform × severity, assignee, feature, per round, top 10, feature
+  coverage), Export for Claude dialog (presets, scope, modes, estimate, warnings) from the dashboard header / issue list /
+  Outputs / step ⋯, streamed `claude.zip`, `claude/estimate`, live `claude.md` + `claude.json` (60 s), `card.png`, Paste from
+  Claude (`changes`, `changes/undo`, preview + Needs team + Undo), send templates `triage` + `claude-project-update` +
+  `expects`, `docs/CLAUDE-PROJECT.md`, API/README/USE-02/USE-03. 452 unit (incl. new claude-export, cards, changes,
+  duplicates, zip-stream, claude-db) and the full e2e suite (new `claude.spec`) on local Postgres; lint + typecheck green.
