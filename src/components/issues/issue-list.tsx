@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { HistoryIcon, MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { Segmented } from "@/components/app/segmented";
+import { groupDuplicates } from "@/lib/issues/duplicates";
 import { statusOn } from "@/lib/issues/platforms";
 import { firstLine, isOnOlderShot, matchesFilter, newestFirst, type ListFilter } from "@/lib/issues/rules";
 import type { IssueDto } from "@/lib/issues/types";
@@ -17,7 +18,7 @@ const EMPTY: Record<ListFilter, string> = {
 
 /**
  * Issues tab of the side panel (SPEC §6.1): this screen's issues on the shown platform (incl. both), newest first,
- * Open / All / Mine, with the open count per platform.
+ * Open / All / Mine, with the open count per platform. Duplicates sit indented under their original (SPEC §8).
  * Rows are buttons, so the issues are reachable with Tab + Enter (SPEC §12).
  */
 export function IssueList({
@@ -68,6 +69,7 @@ export function IssueList({
           {platforms
             .map((p) => {
               const n = all.filter((i) => {
+                if (i.duplicateOf !== null) return false;
                 const st = statusOn(i, p);
                 return st === "open" || (st === "suggested" && i.status === "suggested");
               }).length;
@@ -88,20 +90,22 @@ export function IssueList({
         </div>
       ) : (
         <ul aria-label="Issues on this screen" className="flex flex-col gap-px border-t">
-          {shown.map((issue) => {
+          {groupDuplicates(shown).flatMap((g) => [g.issue, ...g.duplicates].map((issue, k) => {
+            const nested = k > 0;
             const older = isOnOlderShot(issue, platform, currentShotId);
             const both = platforms.length > 1 && issue.platforms.length > 1;
             return (
-              <li key={issue.id}>
+              <li key={issue.id} className={cn(nested && "border-l-4 border-l-neutral-200 pl-3")}>
                 <button
                   type="button"
                   aria-current={issue.number === openNumber ? "true" : undefined}
-                  aria-label={`Issue #${issue.number}: ${issue.elementName}`}
+                  aria-label={`Issue #${issue.number}: ${issue.elementName}${issue.duplicateOf !== null ? ` (duplicate of #${issue.duplicateOf})` : ""}`}
                   disabled={issue.number === 0}
                   onClick={() => onSelect(issue)}
                   className={cn(
                     "flex w-full flex-col gap-1 border-b px-3 py-2.5 text-left outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset aria-[current]:bg-indigo-50",
                     issue.status === "suggested" && "bg-purple-50/50",
+                    issue.duplicateOf !== null && "opacity-75",
                   )}
                 >
                   <span className="flex items-center gap-2 text-sm">
@@ -117,6 +121,7 @@ export function IssueList({
                   <span className="text-muted-foreground line-clamp-1 text-sm">{firstLine(issue.body)}</span>
                   <span className="text-muted-foreground flex items-center gap-2 text-xs">
                     {issue.authorName}
+                    {issue.duplicateOf !== null ? <span className="font-medium text-neutral-700">· Duplicate of #{issue.duplicateOf}</span> : null}
                     {issue.target === "build" ? <span>· Build</span> : null}
                     {both ? <span>· {issue.platforms.map((p) => PLATFORM_LABEL[p.platform]).join(" + ")}</span> : null}
                     {issue.assignee ? <span>· → {issue.assignee}</span> : null}
@@ -134,7 +139,7 @@ export function IssueList({
                 </button>
               </li>
             );
-          })}
+          }))}
         </ul>
       )}
     </div>

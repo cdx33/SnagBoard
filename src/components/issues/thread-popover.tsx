@@ -1,5 +1,6 @@
 "use client";
 
+import { DuplicateControl } from "./duplicate-control";
 import { cn } from "cn";
 import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
@@ -317,6 +318,7 @@ export function ThreadPopover({
             </div>
           )}
 
+          <DuplicateControl slug={slug} issue={issue} readOnly={readOnly} onMark={(to) => actions.markDuplicate(issue, to)} />
           {issue.status !== "suggested" ? (
             <FeatureSelect
               value={issue.featureId}

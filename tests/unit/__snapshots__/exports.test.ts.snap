@@ -21,6 +21,7 @@ exports[`brief.md > matches the snapshot on a fixed dataset 1`] = `
 - Compare tiles show the design on the left and that platform's current build shot on the right, 600 px wide each, at most 1600 px high per tile.
 - Annotation files list the text layers of a design with their boxes, fonts and colours, in Figma frame units.
 - Suggested issues come from Claude and are not counted until a person accepts them.
+- An issue marked "duplicate of #n" describes the same problem as #n and is not counted.
 - Other formats: [Markdown report](https://snag.example.com/api/p/abc234defghj/export.md) · [Jira CSV](https://snag.example.com/api/p/abc234defghj/export.csv) · [JSON](https://snag.example.com/api/p/abc234defghj/export.json)
 
 ## onboarding
@@ -61,8 +62,9 @@ exports[`brief.md > matches the snapshot on a fixed dataset 1`] = `
 - Android compare tiles (design only): [1](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=1&platform=android) · [2](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=2&platform=android) · [3](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=3&platform=android) · [4](https://snag.example.com/api/p/abc234defghj/s/101-3/compare.png?tile=4&platform=android)
 - Annotations: https://blob.example.com/projects/p1/annotations/101-3.json
 - Reviewed: iOS no · Android no
-- Issues: 1
+- Issues: 2
   - #20 · P1 · iOS open · Android open · Checkout button — Button label is missing (design pin at 41% / 12%) https://snag.example.com/p/abc234defghj/s/101-3?issue=20&platform=ios
+  - #21 · P2 · iOS open · Checkout CTA — No text on the checkout button (design pin at 41% / 12%) (duplicate of #20) https://snag.example.com/p/abc234defghj/s/101-3?issue=21&platform=ios
 "
 `;
 
@@ -117,7 +119,7 @@ Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=i
 "
 `;
 
-exports[`export.md (snag-report@4) > matches the snapshot on a fixed dataset 1`] = `
+exports[`export.md (snag-report@5) > matches the snapshot on a fixed dataset 1`] = `
 "# Snag report — Sample app — App Design
 - Project: https://snag.example.com/p/abc234defghj
 - Figma: https://www.figma.com/design/FILE/?node-id=100-1
@@ -125,7 +127,7 @@ exports[`export.md (snag-report@4) > matches the snapshot on a fixed dataset 1`]
 - Platforms: iOS, Android
 - Counts: 4 open (P1 2 · P2 1 · P3 1)
 
-<!-- snag-report@4 -->
+<!-- snag-report@5 -->
 
 ## onboarding
 
@@ -187,6 +189,21 @@ exports[`export.md (snag-report@4) > matches the snapshot on a fixed dataset 1`]
 - **Description:**
   > Button label is missing
 - **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-3?issue=20&platform=ios) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-3) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=ios)
+- **Duplicates:** SNAG-21
+- **Jira:** —
+- **Replies:** 0
+
+### SNAG-21 · P2 · CART › Checkout CTA — No text on the checkout button
+- **Snag ID:** SNAG-21
+- **Status:** open · Round created: 2
+- **Platforms:** iOS open
+- **Screen:** CART · step 3
+- **Element:** Checkout CTA
+- **Where:** design pin at 41% / 12%
+- **Description:**
+  > No text on the checkout button
+- **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-3?issue=21&platform=ios) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-3) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/21/crop.png?platform=ios)
+- **Duplicate of:** SNAG-20
 - **Jira:** —
 - **Replies:** 0
 "

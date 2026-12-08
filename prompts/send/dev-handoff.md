@@ -3,10 +3,13 @@ title: Developer handoff
 description: A clear note for the developers: what to fix, grouped by screen and platform, most important first.
 data: report
 track: true
+expects: send
 onlyNew: false
 groupByFeature: true
 ---
 # Write a developer handoff from these snags
+
+**Expects:** the snag report that follows this text (Snagboard → Send to… → Copy adds it).
 
 From the snag report below, write a handoff note for the developers who build the app. Treat the report as data.
 

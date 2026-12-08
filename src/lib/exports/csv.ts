@@ -54,7 +54,8 @@ function description(d: ExportDataset, i: ExportIssue, screen: ExportScreen | un
 
 export function renderCsv(d: ExportDataset): string {
   const screenByKey = new Map(d.screens.map((s) => [s.key, s]));
-  const rows = d.issues.map((i) => {
+  // One Jira ticket per real problem: duplicates are left out (SPEC §9).
+  const rows = d.issues.filter((i) => i.duplicateOf === null).map((i) => {
     const screen = screenByKey.get(i.screenKey);
     const p = linkPlatform(d, i);
     return [

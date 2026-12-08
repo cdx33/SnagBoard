@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { ISSUE_TYPE_LABEL, ISSUE_TYPES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
-import { compareFeatures, statusOn } from "@shared/features";
+import { compareFeatures } from "@shared/features";
 import { SEVERITY_CHIP } from "@/components/issues/issue-styles";
 import { dashboardHref } from "@/lib/dashboard/filters";
 import type { ProjectFeaturesData } from "@/lib/features/types";
-import type { ProjectStats } from "@/lib/stats-types";
+import type { FeatureStats, ProjectStats } from "@/lib/stats-types";
 import { stepPath } from "@/lib/step/types";
 
 const card = "flex flex-col gap-3 rounded-xl border bg-white p-5";
@@ -128,7 +128,21 @@ export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStat
  * Features (SPEC §8 item 7): coverage per platform (checked = any status but Not checked), features not checked yet
  * and the ones with most open issues. Platforms = the filter's one, or all enabled.
  */
-export function FeaturesCard({ slug, data, platforms }: { slug: string; data: ProjectFeaturesData; platforms: readonly Platform[] }) {
+export function FeaturesCard({
+  slug,
+  data,
+  platforms,
+  featureStats,
+  byFeature,
+}: {
+  slug: string;
+  data: ProjectFeaturesData;
+  platforms: readonly Platform[];
+  /** From the stats service (`computeFeatureStats`), for the same platforms. */
+  featureStats: FeatureStats;
+  /** `ProjectStats.byFeature` for the same platforms. */
+  byFeature: ProjectStats["byFeature"];
+}) {
   const features = [...data.features].sort(compareFeatures);
   const featuresHref = `/p/${slug}/features`;
   if (features.length === 0) {
@@ -145,9 +159,10 @@ export function FeaturesCard({ slug, data, platforms }: { slug: string; data: Pr
       </section>
     );
   }
-  const notChecked = features.filter((f) => platforms.some((p) => statusOn(f.platformState, p) === "not_checked"));
+  const notCheckedIds = new Set(featureStats.notChecked);
+  const notChecked = features.filter((f) => notCheckedIds.has(f.id));
   const withIssues = features
-    .map((f) => ({ f, open: data.issues.filter((i) => i.featureId === f.id && i.status === "open" && platforms.some((p) => i.openOn.includes(p))).length }))
+    .map((f) => ({ f, open: byFeature.find((b) => b.featureId === f.id)?.open ?? 0 }))
     .filter((r) => r.open > 0)
     .sort((a, b) => b.open - a.open || a.f.name.localeCompare(b.f.name))
     .slice(0, 5);
@@ -161,7 +176,7 @@ export function FeaturesCard({ slug, data, platforms }: { slug: string; data: Pr
       </div>
       <ul className="flex flex-col gap-2">
         {platforms.map((p) => {
-          const checked = features.filter((f) => statusOn(f.platformState, p) !== "not_checked").length;
+          const checked = featureStats.coverage[p]?.checked ?? 0;
           return (
             <li key={p} className="flex flex-col gap-1">
               <span className="flex justify-between text-sm">

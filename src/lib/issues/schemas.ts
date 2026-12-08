@@ -116,6 +116,8 @@ export const patchIssueBodySchema = z
     featureId: featureIdSchema.nullable().optional(),
     /** Team only. `null` clears the key. */
     jiraKey: jiraKeySchema.nullable().optional(),
+    /** Number of the original issue (SPEC §5); `null` = not a duplicate. */
+    duplicateOf: z.number().int().min(1).max(1_000_000).nullable().optional(),
   })
   .strict()
   .refine(
@@ -131,7 +133,8 @@ export const patchIssueBodySchema = z
       v.type !== undefined ||
       v.restore !== undefined ||
       v.featureId !== undefined ||
-      v.jiraKey !== undefined,
+      v.jiraKey !== undefined ||
+      v.duplicateOf !== undefined,
     "Nothing to change.",
   )
   .refine(
@@ -148,7 +151,8 @@ export const patchIssueBodySchema = z
         v.assignee === undefined &&
         v.type === undefined &&
         v.restore === undefined &&
-        v.featureId === undefined),
+        v.featureId === undefined &&
+        v.duplicateOf === undefined),
     { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;

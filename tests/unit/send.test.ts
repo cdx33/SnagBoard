@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { renderTasks, TASKS_FORMAT } from "@/lib/exports/tasks";
 import { chunks, linkNumbers, scopeSearch, sendApiPath, sendDownloadPath, sendLinkPath } from "@/lib/send/scope";
-import { GROUP_BY_FEATURE_LINE, parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
+import { expectsText, GROUP_BY_FEATURE_LINE, parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
 import { parseTemplate } from "@/server/send/templates";
 import { dataset } from "./export-fixture";
 
 const DIR = path.join(process.cwd(), "prompts", "send");
 
 describe("Send to… templates (prompts/send)", () => {
-  it("has exactly the six SPEC templates, each with valid front matter and instructions", () => {
+  it("has exactly the SPEC templates, each with valid front matter and instructions", () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")).sort();
     expect(files).toEqual([...SEND_TEMPLATE_IDS].sort());
     for (const id of SEND_TEMPLATE_IDS) {
@@ -28,6 +28,27 @@ describe("Send to… templates (prompts/send)", () => {
     expect(meta["fix-in-cursor"]!.data).toBe("tasks");
     expect(meta["feature-checklist"]!.data).toBe("features");
     expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.groupByFeature)).toEqual(["dev-handoff"]);
+    expect(SEND_TEMPLATE_IDS.filter((id) => meta[id]!.data === "claude")).toEqual(["claude-project-update", "triage"]);
+  });
+
+  it("every template says which export it expects, in the front matter and in its first lines (B12)", () => {
+    for (const id of SEND_TEMPLATE_IDS) {
+      const t = parseTemplate(id, readFileSync(path.join(DIR, `${id}.md`), "utf8"));
+      expect(t.expects.length, id).toBeGreaterThan(0);
+      const head = t.body.split("\n").slice(0, 4).join("\n");
+      expect(head, id).toContain("**Expects:**");
+      if (t.expects.includes("live")) expect(head, id).toMatch(/live link/);
+      if (t.expects.includes("zip")) expect(head, id).toMatch(/ZIP/);
+    }
+    const triage = parseTemplate("triage", readFileSync(path.join(DIR, "triage.md"), "utf8"));
+    expect(triage.expects).toEqual(["live", "zip"]);
+    expect(expectsText(triage)).toBe("the live link or an Export for Claude ZIP");
+    expect(triage.body).toContain('"format": "snag-changes@1"');
+    expect(readFileSync(path.join(DIR, "duplicates.md"), "utf8")).toContain('"duplicateOf": 12');
+  });
+
+  it("rejects an unknown expects value", () => {
+    expect(() => parseTemplate("triage", "---\ntitle: Triage\ndescription: Something\ndata: claude\ntrack: false\nonlyNew: false\nexpects: email\n---\nBody")).toThrow(/expects/);
   });
 
   it("parses front matter and rejects files without it", () => {
@@ -46,7 +67,7 @@ describe("fix-in-cursor tasks (snag-tasks@3)", () => {
   it("has one task per issue with screen, platform, element, specs, Figma, crop and issue link", () => {
     const md = renderTasks(dataset());
     expect(md).toContain(`<!-- ${TASKS_FORMAT} -->`);
-    expect([...md.matchAll(/^## Task \d+ — SNAG-(\d+)/gm)].map((m) => Number(m[1]))).toEqual([3, 12, 14, 20]);
+    expect([...md.matchAll(/^## Task \d+ — SNAG-(\d+)/gm)].map((m) => Number(m[1]))).toEqual([3, 12, 14, 20, 21]);
     expect(md).toContain("- **Platform:** iOS (open), Android (resolved)");
     expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
     expect(md).toContain("- **Figma frame:** https://www.figma.com/design/FILE/?node-id=101-2");
@@ -80,6 +101,7 @@ describe("send scope links", () => {
     expect(sendLinkPath("abc", selection, "json", false, [3])).toBe("/api/p/abc/export.json?status=all&numbers=3");
     expect(sendDownloadPath("abc", filters, "csv", false, [1])).toBe("/api/p/abc/export.csv?platform=ios&status=open");
     expect(sendLinkPath("abc", filters, "features", false, [])).toBe("/api/p/abc/features.md");
+    expect(sendLinkPath("abc", filters, "claude", false, [1])).toBe("/p/abc/claude.md?platform=ios&status=open");
   });
 
   it("splits long lists for the record API", () => {

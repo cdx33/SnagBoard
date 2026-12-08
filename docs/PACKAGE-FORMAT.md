@@ -1,6 +1,6 @@
-# Formats: package, snag report, suggestions
+# Formats: package, snag report, suggestions, Claude export, changes
 
-Four file formats connect Snagboard to the outside world (package, exports, suggestions, feature catalogue). They are contracts: change them only
+Six file formats connect Snagboard to the outside world (package, exports, suggestions, feature catalogue, Export for Claude, changes from Claude). They are contracts: change them only
 by bumping the version and keeping the app able to read the previous version.
 The zod schemas live in `shared/` and are the code version of this document.
 
@@ -136,7 +136,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@4`)
+## 2. Snag report — `export.md` (format `snag-report@5`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -147,7 +147,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@4 -->
+<!-- snag-report@5 -->
 
 ## <Category name>
 
@@ -165,11 +165,15 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Description:**
   > Price shows in black in the app; design uses Cherry Cocoa.
 - **Links:** [Open in Snagboard](<url>/p/<slug>/s/101-530?issue=12) · [Figma frame](<figmaLink>) · [Crop image](<url>/api/p/<slug>/issues/12/crop.png)
+- **Duplicate of:** SNAG-10            (only on a duplicate, SPEC §5)
+- **Duplicates:** SNAG-14, SNAG-15            (only on an original that has some)
 - **Jira:** — (or ABC-123)
 - **Replies:** 2 (latest: "Still there on build 1.4.2" — Anna)
 ````
 
 Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element> — <first line of body, max 80 chars>`.
+
+Changes from `@4`: **Duplicate of** / **Duplicates** lines; the header's Counts leave duplicates out (SPEC §5).
 
 Changes from `@3`: new **Feature** line (SPEC §6.2); a `feature` filter shows in the header's Filter.
 
@@ -218,7 +222,10 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   Feature, Screen, Figma link, Snag link, Image link`. `Component` is the issue type label (`Colour`, `Font`…; empty when
   none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
   without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
-- `export.json` is `snag-export@4` (schema in `shared/export-schema.ts`). `@4` adds issues' `feature` (`{key, name, kind}`
+- `export.csv` leaves duplicates out (one Jira ticket per real problem). Send handoffs (create-jira, fix-in-cursor,
+  dev-handoff, `snag-tasks@3`) leave them out too.
+- `export.json` is `snag-export@5` (schema in `shared/export-schema.ts`). `@5` adds issues' `duplicateOf` (number or
+  `null`) and `duplicates` (numbers of the issues marked as its duplicates). `@4` adds issues' `feature` (`{key, name, kind}`
   or `null`) and a top-level `features[]`: `{key, name, kind, vendor, platforms: {ios?, android?: {status, statesChecked,
   statesTotal, checked[]}}, statesToCheck[], screens[] (keys), openIssues[] (numbers), assignee, notes}` (one per project feature, enabled platforms only). `@3` adds issues' `type` (`colour`, `font`,
   `spacing`, `missing`, `copy`, `layout`, `behaviour` or `null`) and `expectedSpecs` (the stored element, see SPEC §4,
@@ -324,3 +331,172 @@ headers (case and spacing ignored; aliases in brackets) and lets you change it:
 Merge by name: a new name creates a feature; an existing one gets non-empty text cells replaced and list cells (keywords,
 states) **added** to its lists (duplicates ignored, case-insensitive). Nothing is deleted. CSV: UTF-8 (BOM allowed),
 comma or semicolon delimiter (detected from the header line), RFC 4180 quoting.
+
+---
+
+## 5. Export for Claude — ZIP (format `snag-claude-export@1`)
+
+One ZIP from **Export for Claude** (SPEC §9.2), named `snagboard-<project name as kebab>-<yyyymmdd-hhmm>.zip` (UTC).
+Everything in it is **data** — no instructions to an AI. Suggested issues are never in it.
+
+```
+README.md                      what this is, as-of, round, scope, data dictionary, file list
+overview.md                    project numbers (from the stats service = the dashboard's numbers)
+issues.md                      the issues in scope: category → screen → issue, with the card file under each issue
+activity.md                    events in scope, newest first, by day
+data.json                      everything above, machine-readable (snag-claude-export@1)
+images/issues/SNAG-12.png      issue card per issue (Compact: P1/P2 only; none when cards are off)
+images/screens/101-530-ios.png full screen, design | build (only with "Include full screens"; -1, -2 … when split)
+```
+
+Each image file is written once. Text files are deflated, PNGs stored.
+
+### README.md
+Title `# Snagboard export — <project name>`, then: one paragraph saying what Snagboard and this export are; Project
+link, Figma link, **As of** (UTC), **Round**, **Platforms**, **Scope** (the filter in words, e.g. `status=open ·
+platform=ios`), **Mode** (`Full`, `Compact`, `Changes since 2026-12-01 09:00 UTC`, `Changes since round 2 started`),
+counts (issues, cards, screen files), format line `<!-- snag-claude-export@1 -->`. Then **Files** (each text file with
+its size, then the image folders with their file counts) and the **Data dictionary**: statuses (overall and per
+platform, how overall is derived), rounds (New this round, Persisting, Not re-checked yet, Resolved this round), severity
+(P1 broken or wrong content/function · P2 visibly different from design · P3 polish), issue types, sources (human,
+claude), features (kinds, statuses), duplicates, IDs (`SNAG-n`, Jira label `snag-<slug>-<n>`, `feature-<key>`), where
+(`design pin at 41% / 12%` = relative position on the design image or build shot) and link formats (issue link, card
+image, Figma frame).
+
+### overview.md
+`# Overview — <project name>`, as-of line, `<!-- snag-claude-overview@1 -->`, then tables (numbers for the whole project,
+never narrowed by the export scope; duplicates and suggested issues are not counted except where named):
+
+- **Headline**: rows Open · Persisting · Not re-checked yet · New this round · Resolved · Resolved this round · Won't fix ·
+  Suggested; columns All and one per enabled platform. Then `Duplicates (not counted): N`.
+- **Open by platform × severity**: one row per platform + All; columns P1, P2, P3, Total.
+- **Open by category** (Open, Resolved, Total) · **Open by feature** (feature, kind, open) · **Open by type** ·
+  **Open by assignee** (incl. Unassigned).
+- **Review progress**: per platform reviewed / screens.
+- **Rounds**: per round Opened (created in it), Resolved (resolved during it), Persisting (re-checked "still there"
+  during it). The current round's row equals the dashboard (New this round, Resolved this round, Persisting).
+- **Feature coverage**: per platform checked / total and the count per feature status.
+- **Top 10 screens by open issues**.
+
+### issues.md (`<!-- snag-claude-issues@1 -->`)
+````markdown
+# Issues — <project name>
+- As of: 2026-12-07 14:20 UTC · Round 2 · Scope: status=open · Mode: Full
+- Issues: 24 · Cards: 24
+
+<!-- snag-claude-issues@1 -->
+
+## <Category name>
+
+### PDP - DEFAULT (state: Default) · screen 101-530 · step 41
+
+#### SNAG-12 · P2 · Price — wrong colour
+- **Card:** images/issues/SNAG-12.png
+- **Status:** open · Round created: 1 · Source: human
+- **Platforms:** iOS open (last confirmed: round 2) · Android resolved
+- **Element:** Price
+- **Type:** Colour            (only when set)
+- **Feature:** GWP (feature)            (only when set)
+- **Where:** design pin at 41% / 12%
+- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)            (only when known)
+- **Assignee:** Ben            (only when set)
+- **Duplicate of:** SNAG-10            (or **Duplicates:** SNAG-14, SNAG-15; only when set)
+- **Jira:** ABC-123            (only when set)
+- **Description:**
+  > Price shows in black in the app; design uses Cherry Cocoa.
+- **Latest reply:** "Still there on build 1.4.2" — Anna · 2 replies            (only when there are replies)
+- **Link:** <app>/p/<slug>/s/101-530?issue=12&platform=ios
+````
+The **Card** line always comes right under the issue heading: the file in the ZIP, `none (compact: P3)`, `none (cards
+off)`, or — in the live link — the absolute `card.png` URL. **Compact** keeps the heading and Card line and folds the
+rest into one line plus the description cut to 300 characters:
+````markdown
+#### SNAG-12 · P2 · Price — wrong colour
+- **Card:** images/issues/SNAG-12.png
+- iOS open · Android resolved · Colour · GWP · Expected: Gotham Medium 14/14 · #542338 · @Ben · Jira ABC-123
+  > Price shows in black in the app; design uses Cherry Cocoa.
+````
+
+### activity.md (`<!-- snag-claude-activity@1 -->`)
+Events of the issues in scope (and project events: rounds, first pass, Claude batches), newest first, one `## yyyy-mm-dd`
+section per UTC day, at most 2,000 lines (the header says when cut):
+````markdown
+## 2026-12-07
+- 14:20 · Anna · SNAG-12 · iOS: open → resolved
+- 14:19 · Anna · SNAG-14 · marked duplicate of SNAG-12 · via Claude ("Triage of round 2")
+- 14:02 · Ben · SNAG-12 · re-checked on Android: still there
+- 13:40 · Ben · PDP - DEFAULT · iOS build shot added (round 2)
+- 13:12 · Anna · SNAG-15 · sent to create-jira
+````
+
+### data.json (`snag-claude-export@1`, zod schema `shared/claude-export-schema.ts`)
+`{ format, asOf, project {slug, name, url, figmaUrl, round, platforms, firstPassCompletedAt, lastClaudeExportAt},
+scope {filter (snag-export@5 filter), filterText, mode: full|compact|since_last|since|live, since {at, label} | null,
+cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
+openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
+[snag-export@5 screen without compareUrls + {category, files []}], issues [snag-export@5 issue (incl. duplicateOf,
+duplicates) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
+(always the card.png URL), replyCount}], features [snag-export@5 features], activity [{at, by, type, issue, screen,
+platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
+platform?}] }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
+
+### Images
+- **Issue card** `images/issues/SNAG-<n>.png` (also `GET /api/p/<slug>/issues/<n>/card.png?platform=`): at most
+  1200 px wide. Left = the design crop, right = the same region cropped from the platform's current build shot, both at
+  the same scale (design px). The region is the box plus 24 px on each side (at least 160 px), or 320 design px around
+  a pin, clamped to the frame; a
+  build position maps to design units through the shot's saved Overlay alignment, else by the shared width. The pin/box
+  is drawn on both. Caption strip under the crops (pixel font, upper case): line 1 `SNAG-12 · P2 · IOS OPEN · ANDROID
+  RESOLVED · PDP - DEFAULT › PRICE`, line 2 `EXPECTED: GOTHAM MEDIUM 14/14 · #542338` when known. No current build shot on
+  that platform → design crop only and the caption says `NO IOS BUILD SHOT — DESIGN ONLY`. Platform = the scope's
+  platform, else the first platform where the issue is open, else its first platform.
+- **Screen** `images/screens/<key>-<platform>[-<k>].png`: design and that platform's current build shot side by side
+  at 600 px per column (as `compare.png`), numbered pins/boxes of the in-scope issues drawn on both, at most 1600 px tall
+  per file; longer screens are split into `-1`, `-2` …. Only screens that have issues in scope.
+
+### Estimate (shown in the dialog before generating)
+- **Tokens** ≈ ceil(text characters ÷ 4) + 1,200 × image files.
+- **Bytes** ≈ text bytes × 0.35 + issue cards × 260 KB + screen files × 700 KB. Measured on the sample package
+  (2026-12-08): design-only cards ≈ 8 KB (flat test screens); cards with a noisy, photo-like build shot ≈ 530 KB
+  (max 820 KB), screen files ≈ 1.3 MB. Real screenshots fall between, so the constants sit in the middle; the
+  estimate is a guide, not a promise.
+- Warning above 25 MB or 150,000 tokens. Presets: **Triage (compact)** = status open, Compact, cards on (P1/P2), no
+  screens · **Round report** = all statuses, changes since the current round started, cards on, no screens · **Full
+  archive** = all statuses, Full, cards on, screens on.
+
+### Live link — `GET /p/<slug>/claude.md` (and `GET /api/p/<slug>/claude.json`)
+README + overview + compact issues + activity of the last 7 days, in one Markdown file (sections separated by `---`).
+Card lines are absolute `card.png` URLs; no screen images. Same filters as the exports (default `status=open`).
+`claude.json` is the same data as `data.json` (Compact, cards as URLs). Cached 60 s.
+
+---
+
+## 6. Changes from Claude — `snag-changes@1` (Paste from Claude, `POST /api/p/<slug>/changes`)
+
+```json
+{
+  "format": "snag-changes@1",
+  "project": "<slug>",
+  "note": "Triage of round 2",
+  "changes": [
+    { "issue": 12, "set": { "severity": "P1" } },
+    { "issue": 14, "set": { "duplicateOf": 12 } },
+    { "issue": 15, "set": { "assignee": "Anna" } },
+    { "issue": 16, "set": { "status": { "android": "resolved" } } },
+    { "issue": 17, "set": { "jiraKey": "ABC-101" } },
+    { "new": { "screenKey": "101-530", "target": "design", "shape": "pin", "x": 0.4, "y": 0.2,
+               "elementName": "Price", "body": "Price is bold in the build.", "severity": "P3" } }
+  ]
+}
+```
+
+- `set` takes one or more of: `severity` (`P1`–`P3`), `type` (issue type or `null`), `assignee` (2–40 chars or
+  `null`), `duplicateOf` (issue number or `null`), `jiraKey` (`ABC-123` or `null`), `status` (`open`, `resolved`,
+  `wont_fix` for every platform the issue is on — where allowed — or `{ "ios": …, "android": … }`).
+- `new` = one `snag-suggestions@1` item (§3); it is created as a `suggested` issue.
+- `note` (optional, ≤ 500 chars) is shown in the activity with every change of the batch. Max 200 changes.
+- A ```` ```json ```` fence around the JSON is ignored. `project` ≠ the slug → the whole paste is refused.
+- Per row, never guessed: unknown or deleted issue, a status change SPEC §5 doesn't allow, a platform the issue isn't on,
+  a suggested issue (accept it first), duplicate rules (SPEC §5), a value equal to the current one → the row is listed
+  with its reason and skipped. Rows that change an existing issue need team (SPEC §2).
+- Applying is all-or-nothing: if an issue changed between the preview and Apply, nothing is applied (409, "check again").

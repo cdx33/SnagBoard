@@ -65,6 +65,7 @@ export const EVENT_TYPES = [
   "suggestions_imported",
   "jira_keys_set",
   "issues_sent",
+  "changes_applied",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

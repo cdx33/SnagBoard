@@ -112,7 +112,7 @@ test("the full journey", async ({ page }) => {
   expect(json.screens).toHaveLength(4);
   await download(page, "export-brief");
 
-  // 8. Paste Claude suggestions: two on the welcome screen, one on the cart.
+  // 8. Paste from Claude (suggestions): two on the welcome screen, one on the cart.
   const suggestion = (screenKey: string, elementName: string) => ({
     screenKey,
     target: "design",
@@ -128,9 +128,9 @@ test("the full journey", async ({ page }) => {
     project: slug,
     suggestions: [suggestion(WELCOME, "Title"), suggestion(WELCOME, "Subtitle"), suggestion(CART, "Total")],
   };
-  await page.getByRole("button", { name: "Paste Claude suggestions" }).click();
-  const pasteDialog = page.getByRole("dialog", { name: "Paste Claude suggestions" });
-  await pasteDialog.getByLabel("Suggestions JSON").fill(JSON.stringify(payload));
+  await page.getByRole("button", { name: "Paste from Claude", exact: true }).click();
+  const pasteDialog = page.getByRole("dialog", { name: "Paste from Claude" });
+  await pasteDialog.getByLabel("Pasted text").fill(JSON.stringify(payload));
   await pasteDialog.getByRole("button", { name: "Check" }).click();
   await pasteDialog.getByRole("button", { name: "Add 3 suggestions" }).click();
   await expect(pasteDialog).toBeHidden();
@@ -160,7 +160,8 @@ test("the full journey", async ({ page }) => {
   // 9. Paste Jira keys → chips in the issue list.
   await page.getByRole("button", { name: "Paste Jira keys" }).click();
   const jira = page.getByRole("dialog", { name: "Paste Jira keys" });
-  await jira.getByLabel("Jira keys").fill("#1 JRN-1\n#3 JRN-3");
+  await jira.getByLabel("Pasted text").fill("#1 JRN-1\n#3 JRN-3");
+  await jira.getByRole("button", { name: "Check" }).click();
   await jira.getByRole("button", { name: "Set 2 keys" }).click();
   await expect(jira).toBeHidden();
   await expect(issueList(page)).toContainText("JRN-1");

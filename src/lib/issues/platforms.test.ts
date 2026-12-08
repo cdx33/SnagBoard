@@ -42,6 +42,8 @@ const issue = (over: Partial<IssueDto> = {}): IssueDto => ({
   type: null,
   expectedSpecs: null,
   featureId: null,
+  duplicateOf: null,
+  duplicates: [],
   lastSentAt: null,
   lastSentTo: null,
   authorName: "Ann",

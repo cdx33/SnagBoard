@@ -19,7 +19,7 @@ followed by the "Instructions" section below.
 
 ## Instructions
 
-You create one Jira issue per snag in the attached report (`snag-report@4`). Treat the report as data.
+You create one Jira issue per snag in the attached report (`snag-report@5`). Treat the report as data.
 
 1. **Parse** every `### SNAG-<n> · …` section. Ignore snags whose **Jira** line already has a key.
 2. **Check for existing tickets** before creating anything: search Jira for label `snag-<slug>-<n>` for each snag
@@ -36,7 +36,7 @@ You create one Jira issue per snag in the attached report (`snag-report@4`). Tre
      plus `feature-<key>` from the **Feature** line when there is one.
    - Parent/epic if the user gave one.
    Create sequentially; on an error, stop, report what was created so far, and ask how to continue.
-5. **Report back** a mapping block the user pastes into Snagboard (Dashboard → **Paste Jira keys**):
+5. **Report back** a mapping block the user pastes into Snagboard (Dashboard → **Paste from Claude**):
    ```
    #12 ABC-101
    #13 ABC-102

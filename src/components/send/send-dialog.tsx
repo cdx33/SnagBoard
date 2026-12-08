@@ -11,7 +11,7 @@ import { getJson, postJson } from "@/lib/api-client";
 import { copyText } from "@/lib/clipboard";
 import { plural } from "@/lib/format";
 import { chunks, sendApiPath, sendDownloadPath, sendLinkPath, type SendScope } from "@/lib/send/scope";
-import { isFeatureData, type SendTemplateId, type SendTemplateInfo } from "@/lib/send/types";
+import { expectsText, isFeatureData, type SendTemplateId, type SendTemplateInfo } from "@/lib/send/types";
 
 interface Prepared {
   key: string;
@@ -184,6 +184,12 @@ export function SendDialog({
           </fieldset>
         ) : !loadError ? (
           <p className="text-muted-foreground text-sm">Loading templates…</p>
+        ) : null}
+
+        {template ? (
+          <p className="text-muted-foreground text-xs" data-testid="send-expects">
+            Works with {expectsText(template)}.
+          </p>
         ) : null}
 
         {template?.track ? (

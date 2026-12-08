@@ -84,6 +84,8 @@ export const projects = pgTable(
     /** Not in SPEC §4: last issue number handed out. Bumped in the same statement that inserts an issue (B05). */
     lastIssueNumber: integer().notNull().default(0),
     firstPassCompletedAt: timestamp({ withTimezone: true }),
+    /** When the last Export for Claude ZIP started (SPEC §9.2); "Changes since last Claude export" reads it. */
+    lastClaudeExportAt: timestamp({ withTimezone: true }),
     /** B11: last feature detection run (SPEC §4); null = never ran. */
     featureDetection: jsonb().$type<FeatureDetection>(),
     createdBy: text(),
@@ -225,6 +227,8 @@ export const issues = pgTable(
     lastSentTo: text(),
     /** B11: the feature this issue is about (SPEC §6.2). */
     featureId: text().references(() => featureCatalogue.id, { onDelete: "set null" }),
+    /** Number of the original issue in the same project when this one is a duplicate (SPEC §5). */
+    duplicateOf: integer(),
     authorName: text().notNull(),
     /** @deprecated B09: moved into `platformState`. Not read or written; dropped later. */
     resolvedAt: timestamp({ withTimezone: true }),
@@ -240,6 +244,7 @@ export const issues = pgTable(
     index("issues_project_status_idx").on(t.projectId, t.status),
     index("issues_screen_idx").on(t.screenId),
     index("issues_feature_idx").on(t.featureId),
+    index("issues_project_duplicate_idx").on(t.projectId, t.duplicateOf),
   ],
 );
 

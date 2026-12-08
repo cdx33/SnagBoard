@@ -3,14 +3,13 @@
 import { CopyIcon, DownloadIcon, SendIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
-import { PasteJiraKeysDialog } from "@/components/outputs/paste-jira-keys-dialog";
-import { PasteSuggestionsDialog } from "@/components/outputs/paste-suggestions-dialog";
+import { ExportClaudeButton } from "@/components/claude/export-claude-button";
+import { PasteFromClaudeDialog } from "@/components/outputs/paste-from-claude-dialog";
 import { SendDialog } from "@/components/send/send-dialog";
 import { Button } from "@/components/ui/button";
 import type { Platform } from "@shared/constants";
 import { PlatformsDialog } from "./platforms-dialog";
-import { dashboardHref, type DashboardFilters } from "@/lib/dashboard/filters";
+import type { DashboardFilters } from "@/lib/dashboard/filters";
 import { exportLinks } from "@/lib/exports/links";
 import { copyText } from "@/lib/clipboard";
 
@@ -18,13 +17,14 @@ function copy(path: string) {
   void copyText(`${window.location.origin}${path}`, "Link copied", "Couldn't copy. Use the download button instead.");
 }
 
-/** The Outputs buttons (SPEC §8/§9): exports with the current filters, copy-link, paste suggestions, paste Jira keys. */
+/** The Outputs buttons (SPEC §8/§9): Send to…, Export for Claude, exports with the current filters, copy-link, Paste from Claude. */
 export function OutputsActions({
   slug,
   filters,
   isTeam,
   readOnly = false,
   project,
+  claude,
 }: {
   slug: string;
   filters: DashboardFilters;
@@ -33,10 +33,11 @@ export function OutputsActions({
   project: { id: string; version: number; platforms: Platform[] };
   /** Archived project: exports only, no pasting. */
   readOnly?: boolean;
+  /** For the Export for Claude dialog. */
+  claude: { round: number; categories: { key: string; name: string }[]; features: { key: string; name: string }[] };
 }) {
   const router = useRouter();
-  const [suggestOpen, setSuggestOpen] = useState(false);
-  const [jiraOpen, setJiraOpen] = useState(false);
+  const [paste, setPaste] = useState<"any" | "jira" | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const [platformsOpen, setPlatformsOpen] = useState(false);
 
@@ -46,7 +47,8 @@ export function OutputsActions({
         <Button onClick={() => setSendOpen(true)} data-testid="send-filters">
           <SendIcon /> Send to…
         </Button>
-        <span className="text-muted-foreground text-xs">A ready-made task (Jira tickets, Cursor fixes, handoff, summaries) with these issues.</span>
+        <ExportClaudeButton slug={slug} platforms={project.platforms} filters={filters} {...claude} testId="export-claude-outputs" />
+        <span className="text-muted-foreground text-xs">A ready-made task with these issues, or one ZIP for a Claude chat or Project.</span>
       </div>
       <SendDialog slug={slug} scope={{ kind: "filters", filters }} open={sendOpen} onOpenChange={setSendOpen} readOnly={readOnly} />
       <ul aria-label="Exports" className="grid gap-2 sm:grid-cols-2">
@@ -69,11 +71,11 @@ export function OutputsActions({
       </ul>
       {readOnly ? null : (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setSuggestOpen(true)}>
-            Paste Claude suggestions
+          <Button variant="outline" onClick={() => setPaste("any")}>
+            Paste from Claude
           </Button>
           {isTeam ? (
-            <Button variant="outline" onClick={() => setJiraOpen(true)}>
+            <Button variant="outline" onClick={() => setPaste("jira")}>
               Paste Jira keys
             </Button>
           ) : null}
@@ -84,30 +86,16 @@ export function OutputsActions({
           ) : null}
         </div>
       )}
-      <PasteSuggestionsDialog
-        open={suggestOpen}
-        onOpenChange={setSuggestOpen}
+      <PasteFromClaudeDialog
+        open={paste !== null}
+        onOpenChange={(o) => !o && setPaste(null)}
+        hint={paste ?? "any"}
         slug={slug}
-        onAdded={(count) => {
-          toast.success(`Added ${count} ${count === 1 ? "suggestion" : "suggestions"}`, {
-            action: { label: "Review them", onClick: () => router.push(dashboardHref(slug, { status: "suggested" })) },
-          });
-          router.refresh();
-        }}
+        isTeam={isTeam}
+        onChanged={() => router.refresh()}
       />
       {isTeam ? (
         <PlatformsDialog projectId={project.id} version={project.version} platforms={project.platforms} open={platformsOpen} onOpenChange={setPlatformsOpen} />
-      ) : null}
-      {isTeam ? (
-        <PasteJiraKeysDialog
-          open={jiraOpen}
-          onOpenChange={setJiraOpen}
-          slug={slug}
-          onDone={(count) => {
-            toast.success(`Set ${count} Jira ${count === 1 ? "key" : "keys"}`);
-            router.refresh();
-          }}
-        />
       ) : null}
     </>
   );

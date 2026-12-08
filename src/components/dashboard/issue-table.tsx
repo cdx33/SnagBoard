@@ -10,7 +10,9 @@ import { TypeChip } from "@/components/issues/issue-type";
 import { SendDialog } from "@/components/send/send-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { groupDuplicates } from "@/lib/issues/duplicates";
 import { isOnPlatform } from "@/lib/issues/platforms";
+import { cn } from "@/lib/utils";
 import { firstLine } from "@/lib/issues/rules";
 import { issueLink, type IssueDto } from "@/lib/issues/types";
 import { jiraUrl } from "@/lib/jira";
@@ -50,6 +52,7 @@ export function IssueTable({
 }) {
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [sendOpen, setSendOpen] = useState(false);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const visible = useMemo(() => new Set(issues.map((i) => i.number)), [issues]);
   // Only issues still in the list count (filters may have changed since they were ticked).
   const selected = useMemo(() => [...picked].filter((n) => visible.has(n)).sort((a, b) => a - b), [picked, visible]);
@@ -67,6 +70,78 @@ export function IssueTable({
       return next;
     });
   const split = platforms.length > 1;
+
+  const row = (i: IssueDto, nested: boolean) => {
+          const where = info[i.screenKey];
+    const jira = i.jiraKey ? jiraUrl(i.jiraKey) : null;
+    const linkTo = platform && isOnPlatform(i, platform) ? platform : split ? (i.platforms[0]?.platform ?? null) : null;
+    return (
+      <li key={i.id} className={cn("flex items-center hover:bg-neutral-50", nested && "border-l-4 border-l-neutral-200 bg-neutral-50/40 pl-4")}>
+        {selectable ? (
+          <span className="pl-3">
+            <Checkbox
+              aria-label={`Select #${i.number}`}
+              disabled={i.status === "suggested"}
+              checked={picked.has(i.number)}
+              onCheckedChange={(v) => toggle(i.number, v === true)}
+            />
+          </span>
+        ) : null}
+        <Link
+          href={issueLink(slug, i.screenKey, i.number, linkTo ?? undefined)}
+          className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5 outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
+        >
+          <span className="flex items-center gap-2 text-sm">
+            <span className="font-semibold tabular-nums">#{i.number}</span>
+            <SeverityChip severity={i.severity} />
+            {i.type ? <TypeChip type={i.type} /> : null}
+            <span className="min-w-0 truncate font-medium" title={i.elementName}>
+              {i.elementName}
+            </span>
+            <span className="text-muted-foreground min-w-0 flex-1 truncate" title={firstLine(i.body, 300)}>
+              — {firstLine(i.body, 120)}
+            </span>
+          </span>
+          <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+            {where ? (
+              <span>
+                {where.screenName}
+                {where.stateLabel ? ` · ${where.stateLabel}` : ""} · {where.categoryName}
+              </span>
+            ) : null}
+            <span>· Round {i.roundCreated}</span>
+            <span>· {i.authorName}</span>
+            {i.assignee ? <span data-testid="row-assignee">· Assigned to {i.assignee}</span> : null}
+            {i.source === "claude" ? <span>· from Claude</span> : null}
+            {i.duplicateOf !== null ? <span className="font-medium text-neutral-700">· Duplicate of #{i.duplicateOf}</span> : null}
+          </span>
+        </Link>
+        <div className="flex shrink-0 items-center gap-2 px-3">
+          {i.jiraKey ? (
+            jira ? (
+              <a href={jira} target="_blank" rel="noreferrer" className={`${JIRA_CHIP} hover:underline`}>
+                {i.jiraKey}
+              </a>
+            ) : (
+              <span className={JIRA_CHIP}>{i.jiraKey}</span>
+            )
+          ) : null}
+          {split && i.status !== "suggested" ? (
+            <span className="flex flex-col items-end gap-0.5" data-testid="row-platforms">
+              {i.platforms.map((p) => (
+                <span key={p.platform} className="flex items-center gap-1 text-[11px]">
+                  <span className="text-muted-foreground">{PLATFORM_LABEL[p.platform]}</span>
+                  <StatusChip status={p.status} />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <StatusChip status={i.status} />
+          )}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -96,75 +171,32 @@ export function IssueTable({
         ) : null}
       </div>
       <ul aria-label="Issues" className="divide-y overflow-hidden rounded-xl border bg-white">
-        {issues.map((i) => {
-          const where = info[i.screenKey];
-          const jira = i.jiraKey ? jiraUrl(i.jiraKey) : null;
-          const linkTo = platform && isOnPlatform(i, platform) ? platform : split ? (i.platforms[0]?.platform ?? null) : null;
-          return (
-            <li key={i.id} className="flex items-center hover:bg-neutral-50">
-              {selectable ? (
-                <span className="pl-3">
-                  <Checkbox
-                    aria-label={`Select #${i.number}`}
-                    disabled={i.status === "suggested"}
-                    checked={picked.has(i.number)}
-                    onCheckedChange={(v) => toggle(i.number, v === true)}
-                  />
-                </span>
-              ) : null}
-              <Link
-                href={issueLink(slug, i.screenKey, i.number, linkTo ?? undefined)}
-                className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5 outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
-              >
-                <span className="flex items-center gap-2 text-sm">
-                  <span className="font-semibold tabular-nums">#{i.number}</span>
-                  <SeverityChip severity={i.severity} />
-                  {i.type ? <TypeChip type={i.type} /> : null}
-                  <span className="min-w-0 truncate font-medium" title={i.elementName}>
-                    {i.elementName}
-                  </span>
-                  <span className="text-muted-foreground min-w-0 flex-1 truncate" title={firstLine(i.body, 300)}>
-                    — {firstLine(i.body, 120)}
-                  </span>
-                </span>
-                <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-                  {where ? (
-                    <span>
-                      {where.screenName}
-                      {where.stateLabel ? ` · ${where.stateLabel}` : ""} · {where.categoryName}
-                    </span>
-                  ) : null}
-                  <span>· Round {i.roundCreated}</span>
-                  <span>· {i.authorName}</span>
-                  {i.assignee ? <span data-testid="row-assignee">· Assigned to {i.assignee}</span> : null}
-                  {i.source === "claude" ? <span>· from Claude</span> : null}
-                </span>
-              </Link>
-              <div className="flex shrink-0 items-center gap-2 px-3">
-                {i.jiraKey ? (
-                  jira ? (
-                    <a href={jira} target="_blank" rel="noreferrer" className={`${JIRA_CHIP} hover:underline`}>
-                      {i.jiraKey}
-                    </a>
-                  ) : (
-                    <span className={JIRA_CHIP}>{i.jiraKey}</span>
-                  )
-                ) : null}
-                {split && i.status !== "suggested" ? (
-                  <span className="flex flex-col items-end gap-0.5" data-testid="row-platforms">
-                    {i.platforms.map((p) => (
-                      <span key={p.platform} className="flex items-center gap-1 text-[11px]">
-                        <span className="text-muted-foreground">{PLATFORM_LABEL[p.platform]}</span>
-                        <StatusChip status={p.status} />
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <StatusChip status={i.status} />
-                )}
-              </div>
-            </li>
-          );
+        {groupDuplicates(issues).flatMap((g) => {
+          const open = expanded.has(g.issue.number);
+          const out = [row(g.issue, false)];
+          if (g.duplicates.length > 0) {
+            out.push(
+              <li key={`dupes-${g.issue.id}`} className="border-l-4 border-l-neutral-200 bg-neutral-50/40">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  className="text-muted-foreground w-full px-4 py-1.5 text-left text-xs hover:underline"
+                  onClick={() =>
+                    setExpanded((prev) => {
+                      const next = new Set(prev);
+                      if (open) next.delete(g.issue.number);
+                      else next.add(g.issue.number);
+                      return next;
+                    })
+                  }
+                >
+                  {open ? "Hide" : "+"} {plural(g.duplicates.length, "duplicate")} of #{g.issue.number} (not counted)
+                </button>
+              </li>,
+            );
+            if (open) out.push(...g.duplicates.map((d) => row(d, true)));
+          }
+          return out;
         })}
       </ul>
       {selectable ? (

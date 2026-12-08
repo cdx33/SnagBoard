@@ -153,6 +153,8 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         type: body.type ?? null,
         expectedSpecs: body.expectedSpecs ?? null,
         featureId: body.featureId ?? null,
+        duplicateOf: null,
+  duplicates: [],
         lastSentAt: null,
         lastSentTo: null,
         authorName,
@@ -269,6 +271,24 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     [current, slug, write],
   );
 
+  /** "Mark as duplicate of #n" / "Not a duplicate" (SPEC §6.2), with Undo. */
+  const markDuplicate = useCallback(
+    async (issue: IssueDto, duplicateOf: number | null) => {
+      const from = issue.duplicateOf;
+      const row = await patch(issue, { duplicateOf });
+      toast(duplicateOf === null ? `#${issue.number} is no longer a duplicate` : `#${issue.number} is a duplicate of #${duplicateOf} — it no longer counts`, {
+        duration: UNDO_TOAST_MS,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            const now = current(row.id);
+            if (now) void patch(now, { duplicateOf: from }).catch(() => undefined);
+          },
+        },
+      });
+    },
+    [current, patch],
+  );
   const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity }), [patch]);
   const setType = useCallback((issue: IssueDto, type: IssueType | null) => patch(issue, { type }), [patch]);
   const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
@@ -344,6 +364,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     setAssignee,
     stillThere,
     setSeverity,
+    markDuplicate,
     setFeature,
     setType,
     edit,

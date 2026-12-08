@@ -62,7 +62,8 @@ export const STATUS_WORD: Record<IssueStatus, string> = { suggested: "suggested"
 const STATUS_ORDER: IssueStatus[] = ["open", "resolved", "wont_fix", "suggested"];
 
 /** "31 open (P1 4 · P2 19 · P3 8)"; several statuses: "31 open · 5 resolved (P1 …)". */
-export function countsLine(list: readonly Pick<ExportIssue, "status" | "severity">[]): string {
+export function countsLine(all: readonly Pick<ExportIssue, "status" | "severity" | "duplicateOf">[]): string {
+  const list = all.filter((i) => i.duplicateOf === null); // SPEC §5: duplicates don't count
   const parts = STATUS_ORDER.map((s) => [s, list.filter((i) => i.status === s).length] as const)
     .filter(([, n]) => n > 0)
     .map(([s, n]) => `${n} ${STATUS_WORD[s]}`);

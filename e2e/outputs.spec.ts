@@ -30,7 +30,7 @@ test("download each export from the dashboard", async ({ page }) => {
   const md = await download(page, "export-report");
   expect(md.name).toBe(`snag-report-${slug}.md`);
   expect(md.text).toContain("# Snag report — ");
-  expect(md.text).toContain("<!-- snag-report@4 -->");
+  expect(md.text).toContain("<!-- snag-report@5 -->");
   expect(md.text).toContain("### SNAG-1 · P1 · ");
   expect(md.text).toContain("### SNAG-2 · P2 · ");
   expect(md.text).toContain(`/p/${slug}/s/${WELCOME}?issue=1`);
@@ -116,9 +116,9 @@ test("paste Claude suggestions → preview with errors → add → accept one �
     ],
   };
 
-  await page.getByRole("button", { name: "Paste Claude suggestions" }).click();
-  const dialog = page.getByRole("dialog", { name: "Paste Claude suggestions" });
-  await dialog.getByLabel("Suggestions JSON").fill("```json\n" + JSON.stringify(payload) + "\n```");
+  await page.getByRole("button", { name: "Paste from Claude", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Paste from Claude" });
+  await dialog.getByLabel("Pasted text").fill("```json\n" + JSON.stringify(payload) + "\n```");
   await dialog.getByRole("button", { name: "Check" }).click();
   await expect(dialog.getByRole("table", { name: "Suggestions preview" })).toBeVisible();
   await expect(dialog.getByTestId("suggestion-ok")).toHaveCount(3);
@@ -175,7 +175,8 @@ test("team: paste Jira keys → preview flags unknown numbers → chips show", a
   await page.goto(dashboardUrl());
   await page.getByRole("button", { name: "Paste Jira keys" }).click();
   const dialog = page.getByRole("dialog", { name: "Paste Jira keys" });
-  await dialog.getByLabel("Jira keys").fill("#1 abc-123\n#2 ABC-124\n#99 ABC-9\nnot a line");
+  await dialog.getByLabel("Pasted text").fill("#1 abc-123\n#2 ABC-124\n#99 ABC-9\nnot a line");
+  await dialog.getByRole("button", { name: "Check" }).click();
   await expect(dialog.getByRole("table", { name: "Jira keys preview" })).toContainText("No issue with this number");
   await expect(dialog.getByRole("list", { name: "Lines that can't be used" })).toContainText("not a line");
   await dialog.getByRole("button", { name: "Set 2 keys" }).click();
@@ -194,14 +195,14 @@ test("step view menu: paste suggestions and see them in the Issues list as sugge
   await rememberName(page);
   await page.goto(`/p/${slug}/s/${SPLASH}`);
   await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Paste Claude suggestions" }).click();
-  const dialog = page.getByRole("dialog", { name: "Paste Claude suggestions" });
+  await page.getByRole("menuitem", { name: "Paste from Claude…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Paste from Claude" });
   const payload = {
     format: "snag-suggestions@1",
     project: slug,
     suggestions: [{ screenKey: SPLASH, target: "design", shape: "box", x: 0.1, y: 0.1, w: 0.3, h: 0.1, elementName: "Splash logo", body: "Logo is smaller than in the design", severity: "P3" }],
   };
-  await dialog.getByLabel("Suggestions JSON").fill(JSON.stringify(payload));
+  await dialog.getByLabel("Pasted text").fill(JSON.stringify(payload));
   await dialog.getByRole("button", { name: "Check" }).click();
   await dialog.getByRole("button", { name: "Add 1 suggestion" }).click();
   await expect(dialog).toBeHidden();

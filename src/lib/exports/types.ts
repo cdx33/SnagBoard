@@ -1,3 +1,4 @@
+import type { OverlayTransform } from "@shared/expected-specs";
 import type { IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
 import type { StatCounts } from "@/lib/stats-types";
@@ -14,6 +15,8 @@ export interface ExportShot {
   round: number;
   uploadedBy: string | null;
   createdAt: string;
+  /** Overlay alignment (SPEC §6.1 Align); issue cards map build positions through it. */
+  overlay?: OverlayTransform | null;
 }
 
 /** One project feature (SPEC §8.1) with its checklist per enabled platform. */
@@ -61,6 +64,8 @@ export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "feat
   replies: ExportReply[];
   /** "Gotham Medium 14/14 · #542338 (Cherry Cocoa)" when a text layer sits under the pin/box centre. */
   expected: string | null;
+  /** Numbers of the live issues marked as duplicates of this one (SPEC §5), ascending. */
+  duplicates: number[];
 };
 
 export interface ExportFilter {

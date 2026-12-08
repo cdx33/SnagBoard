@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { postJson } from "@/lib/api-client";
 
-export function UnlockForm() {
+/** Team passcode form; `onUnlocked` runs after the cookie is set (the page is refreshed either way). */
+export function UnlockForm({ onUnlocked }: { onUnlocked?: () => void } = {}) {
   const router = useRouter();
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +22,7 @@ export function UnlockForm() {
       await postJson("/api/auth/unlock", { passcode });
       setPasscode("");
       router.refresh();
+      onUnlocked?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not unlock. Try again.");
     } finally {
