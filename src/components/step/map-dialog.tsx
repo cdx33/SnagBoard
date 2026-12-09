@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CameraIcon, CheckIcon, SearchIcon } from "lucide-react";
+import { CameraIcon, SearchIcon } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import useSWR, { preload } from "swr";
 import { Segmented } from "@/components/app/segmented";
@@ -13,7 +13,20 @@ import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { getJson } from "@/lib/api-client";
 import { plural } from "@/lib/format";
 import type { MapPayload, MapScreen } from "@/lib/stats-types";
-import { MAP_COLUMN_PX, MAP_FILTER_LABEL, MAP_FILTERS, type MapFilter, type MapSize, visibleScreens } from "@/lib/step/map";
+import {
+  MAP_COLUMN_PX,
+  MAP_FILTER_LABEL,
+  MAP_FILTERS,
+  MAP_SHOT_FILTER_LABEL,
+  MAP_SHOT_FILTERS,
+  type MapFilter,
+  type MapShotFilter,
+  type MapSize,
+  visibleScreens,
+} from "@/lib/step/map";
+import { screenStatusOn } from "@/lib/step/screen-status";
+import { EmptyState } from "@/components/app/empty-state";
+import { ScreenStatusBadge } from "./screen-status-badge";
 
 const mapKey = (slug: string, platform: Platform) => `/api/p/${slug}/map?platform=${platform}`;
 const fetchMap = (url: string) => getJson<MapPayload>(url);
@@ -86,11 +99,12 @@ function MapBody({
   const { data, error, mutate } = useSWR(mapKey(slug, platform), fetchMap, { revalidateOnFocus: false });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MapFilter>("all");
+  const [shot, setShot] = useState<MapShotFilter>("any");
   const scroller = useRef<HTMLDivElement>(null);
 
   // Typing stays responsive with 150 cards: filtering follows the input at low priority.
   const deferredQuery = useDeferredValue(query);
-  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, deferredQuery, platform) : []), [data, filter, deferredQuery, platform]);
+  const shown = useMemo(() => (data ? visibleScreens(data.screens, filter, shot, deferredQuery, platform) : []), [data, filter, shot, deferredQuery, platform]);
   const byCategory = useMemo(() => {
     const m = new Map<string, MapScreen[]>();
     for (const s of shown) m.set(s.cat, [...(m.get(s.cat) ?? []), s]);
@@ -119,7 +133,7 @@ function MapBody({
 
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || !data || !query.trim()) return;
-    const match = visibleScreens(data.screens, filter, query, platform)[0];
+    const match = visibleScreens(data.screens, filter, shot, query, platform)[0];
     if (!match) return;
     e.preventDefault();
     onGo(match.key);
@@ -149,10 +163,16 @@ function MapBody({
           />
         </div>
         <Segmented
-          label="Show screens"
+          label="Screen status"
           value={filter}
           onChange={setFilter}
           options={MAP_FILTERS.map((f) => ({ value: f, label: MAP_FILTER_LABEL[f] }))}
+        />
+        <Segmented
+          label="Screenshot"
+          value={shot}
+          onChange={setShot}
+          options={MAP_SHOT_FILTERS.map((f) => ({ value: f, label: f === "any" ? "Any screenshot" : MAP_SHOT_FILTER_LABEL[f] }))}
         />
         <Segmented
           label="Thumbnail size"
@@ -180,19 +200,23 @@ function MapBody({
             Loading the map…
           </p>
         ) : shown.length === 0 ? (
-          <div className="text-muted-foreground flex flex-col items-start gap-2 p-4 text-sm">
-            No screens match.
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-              }}
-            >
-              Clear search and filter
-            </Button>
-          </div>
+          <EmptyState
+            icon={SearchIcon}
+            text="No screens match. Clear the search and filters to see them all."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("all");
+                  setShot("any");
+                }}
+              >
+                Clear search and filters
+              </Button>
+            }
+          />
         ) : (
           <div className="flex min-w-min items-start gap-4">
             {data.categories.map((c) => {
@@ -279,6 +303,16 @@ const ScreenCard = memo(function ScreenCard({
               {s.state}
             </span>
           ) : null}
+          <span className="flex flex-col gap-0.5">
+            {platforms.map((p) => (
+              <ScreenStatusBadge
+                key={p}
+                status={screenStatusOn(s, p)}
+                open={s.counts[p]?.open}
+                tag={platforms.length > 1 ? PLATFORM_LABEL[p] : null}
+              />
+            ))}
+          </span>
           <span className="flex flex-wrap items-center gap-1">
             {s.open > 0 && s.sev ? (
               <span
@@ -294,15 +328,10 @@ const ScreenCard = memo(function ScreenCard({
             ) : null}
             {platforms.map((p) => {
               const tag = platforms.length > 1 ? PLATFORM_LABEL[p] : null;
-              if (!s.reviewed[p] && !s.shot[p]) return null;
+              if (!s.shot[p]) return null;
               return (
-                <span
-                  key={p}
-                  title={`${tag ? `${tag}: ` : ""}${s.reviewed[p] ? "reviewed" : "not reviewed"}${s.shot[p] ? " · has a build shot" : ""}`}
-                  className="text-muted-foreground flex items-center gap-0.5 text-[11px]"
-                >
-                  {s.reviewed[p] ? <CheckIcon className="size-3.5 text-green-600" aria-label={tag ? `Reviewed on ${tag}` : "Reviewed"} /> : null}
-                  {s.shot[p] ? <CameraIcon className="size-3.5" aria-label={tag ? `Has a ${tag} build shot` : "Has a build shot"} /> : null}
+                <span key={p} title={`${tag ? `${tag}: ` : ""}has a build shot`} className="text-muted-foreground flex items-center gap-0.5 text-[11px]">
+                  <CameraIcon className="size-3.5" aria-label={tag ? `Has a ${tag} build shot` : "Has a build shot"} />
                   {tag}
                 </span>
               );

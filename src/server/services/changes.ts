@@ -134,7 +134,7 @@ interface IssueWrite {
 }
 
 /** Folds the field changes per issue; status changes go through SPEC §5 per platform. */
-function buildWrites(planned: readonly PlannedChange[], facts: ReadonlyMap<number, IssueFacts>, by: string): IssueWrite[] {
+function buildWrites(planned: readonly PlannedChange[], facts: ReadonlyMap<number, IssueFacts>, by: string, round: number): IssueWrite[] {
   const byIssue = new Map<number, IssueWrite>();
   const now = new Date().toISOString();
   for (const c of planned) {
@@ -142,7 +142,7 @@ function buildWrites(planned: readonly PlannedChange[], facts: ReadonlyMap<numbe
     if (!f) continue;
     const w = byIssue.get(c.number) ?? { facts: f, set: {}, state: null, changes: [] };
     if (c.field === "status") {
-      const result = setPlatformStatus(w.state ?? f.platformState, c.platform, c.to as IssueStatus, by, now);
+      const result = setPlatformStatus(w.state ?? f.platformState, c.platform, c.to as IssueStatus, by, now, round);
       if (!result.ok) throw new ApiError("conflict", `${snagId(c.number)}: ${result.message} Check again.`);
       w.state = result.state;
     } else {
@@ -186,6 +186,9 @@ function updateStatement(writes: readonly IssueWrite[]) {
     ), u as (
       update ${issues} set
         severity = case when p.set_severity then p.severity::severity else ${issues.severity} end,
+        -- B13: a severity set by Claude waits for a person to confirm it (SPEC §4).
+        severity_confirmed_at = case when p.set_severity then null else ${issues.severityConfirmedAt} end,
+        severity_confirmed_by = case when p.set_severity then null else ${issues.severityConfirmedBy} end,
         type = case when p.set_type then p.type::issue_type else ${issues.type} end,
         assignee = case when p.set_assignee then p.assignee else ${issues.assignee} end,
         duplicate_of = case when p.set_dup then p.duplicate_of else ${issues.duplicateOf} end,
@@ -255,7 +258,7 @@ export async function applyChanges(
 
   const batch = randomUUID();
   const extra = { source: "claude", batch, ...(plan.note ? { note: plan.note } : {}) };
-  await writeAll(project, buildWrites(planned, plan.facts, opts.by ?? "api"), opts.by, extra);
+  await writeAll(project, buildWrites(planned, plan.facts, opts.by ?? "api", project.currentRound), opts.by, extra);
 
   let created: number[] = [];
   if (plan.suggestions && newPositions.length > 0) {
@@ -332,7 +335,7 @@ export async function undoChanges(project: Project, batch: string, opts: { by: s
     reverts.push({ rowId: `undo:${n}`, number: c.number, field: c.field, platform: c.platform, from: c.to, to: c.from });
   }
   const extra = { undoOf: batch };
-  await writeAll(project, buildWrites(reverts, facts, opts.by ?? "api"), opts.by, extra);
+  await writeAll(project, buildWrites(reverts, facts, opts.by ?? "api", project.currentRound), opts.by, extra);
 
   let rejected: number[] = [];
   if (b.created.length > 0) {

@@ -40,11 +40,22 @@ export interface IssueDto {
   duplicates: number[];
   lastSentAt: string | null;
   lastSentTo: string | null;
+  /** B13: a person confirmed the severity (SPEC §4). */
+  severityConfirmed: boolean;
+  /** B13: compact progress for list chips (SPEC §6.2), derived from the issue row. */
+  progress: IssueProgress;
   authorName: string;
   createdAt: string;
   updatedAt: string;
   version: number;
   replyCount: number;
+}
+
+/** B13 compact progress (SPEC §6.2): platforms where the issue is fixed, and where the fix was verified in a later round. */
+export interface IssueProgress {
+  fixed: Platform[];
+  /** Resolved in a later round than the issue was found (a re-check "Fixed" or a later-round resolve). */
+  verified: Platform[];
 }
 
 export interface ReplyDto {

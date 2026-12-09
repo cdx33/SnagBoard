@@ -27,6 +27,8 @@ export interface IssueChange {
   type?: IssueType | null;
   featureId?: string | null;
   duplicateOf?: number | null;
+  /** B13: a person confirms the severity (sent with every severity change from the UI). */
+  severityConfirmed?: true;
 }
 
 /** True when a geometry change on `p` moves the issue's own place there instead of its base position. */
@@ -36,7 +38,7 @@ export function movesPlace(issue: Pick<IssueDto, "target" | "buildPlatform">, p:
 
 /** The row after `change`, computed the way the server does (it answers with the real row). */
 export function applyChange(before: IssueDto, change: IssueChange, by: string, now: string): IssueDto {
-  const { geometry, status, platform, buildShotId, alsoOn, removeFrom, ...fields } = change;
+  const { geometry, status, platform, buildShotId, alsoOn, removeFrom, severityConfirmed, ...fields } = change;
   let state: PlatformState = toPlatformState(before.platforms);
   const next: IssueDto = { ...before, ...fields };
   if (alsoOn) state = addPlatform(state, alsoOn);
@@ -55,5 +57,9 @@ export function applyChange(before: IssueDto, change: IssueChange, by: string, n
   }
   next.platforms = toPlatformDtos(state);
   next.status = deriveStateStatus(state);
+  if (severityConfirmed) next.severityConfirmed = true;
+  else if (change.severity !== undefined) next.severityConfirmed = false;
+  const fixed = next.platforms.filter((p) => p.status === "resolved").map((p) => p.platform);
+  next.progress = { fixed, verified: before.progress.verified.filter((p) => fixed.includes(p)) };
   return next;
 }

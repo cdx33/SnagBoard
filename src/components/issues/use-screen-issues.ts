@@ -154,9 +154,11 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         expectedSpecs: body.expectedSpecs ?? null,
         featureId: body.featureId ?? null,
         duplicateOf: null,
-  duplicates: [],
+        duplicates: [],
         lastSentAt: null,
         lastSentTo: null,
+        severityConfirmed: true,
+        progress: { fixed: [], verified: [] },
         authorName,
         createdAt: now,
         updatedAt: now,
@@ -289,7 +291,9 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     },
     [current, patch],
   );
-  const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity }), [patch]);
+  // A person picking a severity confirms it (SPEC §4); Confirm severity keeps Claude's.
+  const setSeverity = useCallback((issue: IssueDto, severity: Severity) => patch(issue, { severity, severityConfirmed: true }), [patch]);
+  const confirmSeverity = useCallback((issue: IssueDto) => patch(issue, { severityConfirmed: true }), [patch]);
   const setType = useCallback((issue: IssueDto, type: IssueType | null) => patch(issue, { type }), [patch]);
   const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
 
@@ -364,6 +368,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     setAssignee,
     stillThere,
     setSeverity,
+    confirmSeverity,
     markDuplicate,
     setFeature,
     setType,

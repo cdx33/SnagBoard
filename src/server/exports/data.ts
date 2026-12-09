@@ -102,9 +102,12 @@ export async function loadExportData(
     [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
   );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    const { id, version, replyCount, featureId, ...i } = dto; // the export has no row ids, versions or reply counts
+    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@5 stays as it is).
+    const { id, version, replyCount, featureId, severityConfirmed, progress, ...i } = dto;
     void version;
     void replyCount;
+    void severityConfirmed;
+    void progress;
     const screen = screenByKey.get(i.screenKey);
     const current = i.buildPlatform ? (screen?.buildShots[i.buildPlatform] ?? null) : null;
     const shot = i.target === "build" ? (current?.id === i.buildShotId ? current : null) : null;

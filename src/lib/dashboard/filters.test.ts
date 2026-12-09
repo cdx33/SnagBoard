@@ -14,6 +14,8 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   id: "i",
   number: 1,
   screenKey: "101-1",
+  severityConfirmed: true,
+  progress: { fixed: [], verified: [] },
   target: "design",
   buildShotId: null,
   buildPlatform: null,

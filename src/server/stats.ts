@@ -297,6 +297,12 @@ export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "sc
       th: s.thumbH,
       reviewed: s.reviewed,
       shot: s.shots,
+      counts: Object.fromEntries(
+        PLATFORMS.map((q) => {
+          const on = (byScreen.get(s.id) ?? []).map((i) => viewOf(i, q)).filter((v): v is RoundFields => v !== null);
+          return [q, { open: on.filter((v) => v.status === "open").length, resolved: on.filter((v) => v.status === "resolved").length }];
+        }),
+      ),
       open: open.length,
       sev: open[0]?.severity ?? null,
       suggested: mine.filter((i) => i.status === "suggested").length,

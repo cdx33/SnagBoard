@@ -58,7 +58,7 @@ export type ExportReply = Pick<ReplyDto, "authorName" | "body" | "createdAt">;
 
 export type ExportFeatureRef = { key: string; name: string; kind: FeatureKind };
 
-export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "featureId"> & {
+export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "featureId" | "severityConfirmed" | "progress"> & {
   /** The linked catalogue feature (SPEC §6.2), or null. */
   feature: ExportFeatureRef | null;
   replies: ExportReply[];

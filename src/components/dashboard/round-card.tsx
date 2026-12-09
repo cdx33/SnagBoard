@@ -74,7 +74,7 @@ function RecheckLine({ slug, summary, label, readOnly }: { slug: string; summary
               : `${plural(left, "issue")} from earlier rounds ${left === 1 ? "is" : "are"} waiting on ${plural(pending.length, "screen")}.`}
         </p>
         {first && !readOnly ? (
-          <Button asChild size="sm">
+          <Button asChild size="sm" variant="outline">
             <Link href={`${stepPath(slug, first.key)}${search}`}>{label ? `Start re-check on ${label}` : "Start re-check"}</Link>
           </Button>
         ) : null}

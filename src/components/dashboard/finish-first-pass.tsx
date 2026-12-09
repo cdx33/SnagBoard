@@ -10,8 +10,32 @@ import { plural } from "@/lib/format";
 
 /** Team only: complete the first pass without reviewing every screen (SPEC §8). Asks first. */
 export function FinishFirstPassButton({ slug, unreviewed }: { slug: string; unreviewed: number }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Finish first pass now
+      </Button>
+      <FinishFirstPassDialog open={open} onOpenChange={setOpen} slug={slug} unreviewed={unreviewed} />
+    </>
+  );
+}
+
+/** The confirm itself; the journey's "Finish first pass now" opens it too. */
+export function FinishFirstPassDialog({
+  open,
+  onOpenChange: setOpen,
+  slug,
+  unreviewed,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  slug: string;
+  unreviewed?: number;
+  onDone?: () => void;
+}) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   const finish = async () => {
@@ -21,6 +45,7 @@ export function FinishFirstPassButton({ slug, unreviewed }: { slug: string; unre
       setOpen(false);
       toast.success("First pass finished");
       router.refresh();
+      onDone?.();
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : "Couldn't finish the first pass. Try again.");
     } finally {
@@ -29,29 +54,24 @@ export function FinishFirstPassButton({ slug, unreviewed }: { slug: string; unre
   };
 
   return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        Finish first pass now
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Finish the first pass now?</DialogTitle>
-            <DialogDescription>
-              {unreviewed > 0 ? `${plural(unreviewed, "screen")} not reviewed yet. ` : ""}
-              The dashboard unlocks for everyone. Screens you skip stay unreviewed.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button onClick={() => void finish()} disabled={busy}>
-              Finish first pass
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Finish the first pass now?</DialogTitle>
+          <DialogDescription>
+            {unreviewed ? `${plural(unreviewed, "screen")} not reviewed yet. ` : ""}
+            The dashboard unlocks for everyone. Screens you skip stay unreviewed.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={() => void finish()} disabled={busy}>
+            Finish first pass
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

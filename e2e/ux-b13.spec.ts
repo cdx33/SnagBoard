@@ -89,7 +89,7 @@ test("audit a project from import to round 2", async ({ page }) => {
   await shot(page, "03-step-with-pins");
   await page.goto(`/p/${slug}/s/${PDP}?platform=ios&issue=1`);
   await onScreen(page, PDP);
-  await page.waitForTimeout(800);
+  await expect(page.getByTestId("issue-timeline")).toContainText("Logged");
   await shot(page, "04-thread");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Map" }).first().click();

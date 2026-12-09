@@ -265,7 +265,7 @@ test("help: toolbar ?, the ? key and ⋯ → Help open 'Tools & shortcuts' with 
   await expect(help).toBeVisible();
 });
 
-test("tips: shown on the first visit, 4 steps, Skip remembered; ⋯ Show tips again", async ({ page }) => {
+test("tips: shown on the first visit, 5 steps from the journey, Skip remembered; ⋯ Show tips again", async ({ page }) => {
   await rememberName(page);
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("tour-cleared")) {
@@ -275,7 +275,9 @@ test("tips: shown on the first visit, 4 steps, Skip remembered; ⋯ Show tips ag
   });
   await page.goto(stepUrl(WELCOME, "?platform=ios"));
   const tour = page.getByTestId("tour");
-  await expect(tour).toContainText("Tip 1 of 4");
+  await expect(tour).toContainText("Tip 1 of 5");
+  await expect(tour).toContainText("Where the project is");
+  await tour.getByRole("button", { name: "Next" }).click();
   await expect(tour).toContainText("Your tools are down here");
   await tour.getByRole("button", { name: "Next" }).click();
   await expect(tour).toContainText("iOS or Android");
@@ -283,6 +285,7 @@ test("tips: shown on the first visit, 4 steps, Skip remembered; ⋯ Show tips ag
   await expect(tour).toContainText("Inspector and Specs");
   await tour.getByRole("button", { name: "Next" }).click();
   await expect(tour).toContainText("Mark reviewed & next");
+  await expect(tour.getByRole("button", { name: "Open the guide" })).toBeVisible();
   await tour.getByRole("button", { name: "Done" }).click();
   await expect(tour).toBeHidden();
   await page.reload();
@@ -291,7 +294,7 @@ test("tips: shown on the first visit, 4 steps, Skip remembered; ⋯ Show tips ag
   await expect(tour).toBeHidden();
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Show tips again" }).click();
-  await expect(tour).toContainText("Tip 1 of 4");
+  await expect(tour).toContainText("Tip 1 of 5");
   await tour.getByRole("button", { name: "Skip tips" }).click();
   await expect(tour).toBeHidden();
 });

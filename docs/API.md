@@ -65,6 +65,7 @@ All of these are optional query parameters and combine with AND:
 | `assignee` | a name (case-insensitive, exact) | anyone |
 | `feature` | comma list of feature keys (`gwp,recharge`); `none` = issues without a feature | any |
 | `numbers` | comma list of issue numbers (a selection, or what a Send copied) | any |
+| `confirmed` | `true` / `false`: severity confirmed by a person (issue list only) | any |
 
 **Suggested issues are never exported** (`status=all` means open + resolved + won't fix; `status=suggested`
 gives an empty export). They only appear in the "Suggested" counter and on the issue list.
@@ -282,6 +283,8 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 | `DELETE /api/p/<slug>/issues/<number>` | Browser | Soft delete `{ "version" }` (undo = PATCH `{ "version", "restore": true }`). |
 | `POST /api/p/<slug>/issues/<number>/replies` | Browser + name | `{ "body" }`. `DELETE`/`PATCH {restore:true}` on `…/replies/<id>` undo it. |
 | `POST /api/p/<slug>/issues/<number>/still-there` | Browser | Re-check: `{ "version", "platform"? }` sets that platform's `lastConfirmedRound` to the current round. |
+| `POST /api/p/<slug>/issues/confirm-severity` | Browser | Confirm the severity of a selection `{ "numbers": [12, 13] }` (at most 500). Skips suggested, deleted and already confirmed issues. `200 { "confirmed": [12] }`. |
+| `GET /api/p/<slug>/issues/<number>/timeline` | Link | The thread's Progress steps, built from events: `{ "steps": [ { "kind": "logged"\|"accepted"\|"sent"\|"jira"\|"confirmed"\|"fixed"\|"verified"\|"wont_fix"\|"reopened"\|"still_there", "at", "by", "round", "platform"?, "text" } ] }`. |
 
 ### `PATCH /api/p/<slug>/issues/<number>`
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
@@ -289,7 +292,11 @@ Body fields, all optional but at least one: `elementName`, `body`, `severity` (`
 `alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
 `type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `featureId` (catalogue feature id, `null` unlinks),
 `duplicateOf` (the original's number, `null` clears; the original must exist, not be suggested or deleted, and not be
-a duplicate itself; an issue that has duplicates can't become one — `422` with the reason).
+a duplicate itself; an issue that has duplicates can't become one — `422` with the reason),
+`severityConfirmed: true` (marks the severity as confirmed by a person; the web app sends it with every severity change
+and with Confirm severity). A `severity` change **without** `severityConfirmed: true` — e.g. from a script or Claude —
+leaves the severity unconfirmed (SPEC §4). Issue JSON carries `severityConfirmed` and `progress`
+(`{ "fixed": ["ios"], "verified": [] }`); neither is part of the exports.
 
 - **`platform`** scopes `status` and `geometry` to one platform. Without it, `status` applies to every platform of the
   issue where the move is allowed. `geometry` + `platform` + `buildShotId` on a build issue's other platform moves the
@@ -348,7 +355,7 @@ come back in `missing` and are skipped.
 
 These exist for the UI. They are stable enough to script against but are not part of the "outputs" contract.
 
-**Polling and ETags.** The `GET`s the app polls every 10 s (`screens`, `map`, `recheck`, `revision`, the issue list and
+**Polling and ETags.** The `GET`s the app polls every 10 s (`screens`, `map`, `recheck`, `revision`, `journey`, the issue list and
 one issue) send a weak `ETag` built from a cheap project fingerprint (newest change and live counts of issues,
 screens, replies, build shots and events) plus `Cache-Control: private, no-cache`. Send it back as `If-None-Match` and
 you get an empty `304` while nothing in the project changed. Browsers do this by themselves.
@@ -361,6 +368,10 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `GET /api/p/<slug>/map` | Link | Compact data for the Map modal (`?platform=`). |
 | `GET /api/p/<slug>/recheck` | Link | Re-check progress and the screens still waiting (`?platform=`). |
 | `GET /api/p/<slug>/revision` | Link | `{ "revision": "…" }` — the project fingerprint; the dashboard re-renders only when it changes. |
+| `GET /api/p/<slug>/journey` | Link | The project journey and Next step (SPEC §8.4): `{ "journey": { "stages": [ { "id", "title", "status": "done"\|"current"\|"todo"\|"skipped", "reason", "detail"?, "optional"?, "actions": [ … ] } ], "current", "index", "done", "ready", "round" }, "next": { "id", "sentence", "primary", "secondary" } }`. ETag'd like the other polled routes. |
+| `POST /api/p/<slug>/journey` | Browser + name | Set or undo a mark: `{ "mark": "features_skipped"\|"features_done"\|"handed_off", "undo"?: true }`. `handed_off` is for the current round. Logged as `journey_marked` (an undo logs one with `undo: true`). Returns `{ "marks": { "featuresSkipped"?, "featuresDone"?, "handedOff"? } }`. |
+| `GET /api/p/<slug>/activity?limit=20&before=<iso>` | Link | Recent activity, grouped (SPEC §8): `{ "groups": [ { "key", "at", "by", "text", "count", "href" } ], "next": "<iso>" \| null }`; pass `next` as `before` for older ones. |
+| `GET /docs/claude-project.md` | Public | `docs/CLAUDE-PROJECT.md` as plain Markdown (linked from the guide). |
 | `DELETE /api/p/<slug>/s/<key>` | Team | Soft-delete a screen: it and its issues drop out of steps, map, counts and exports. `{ "key", "issueCount", "firstPassCompletedAt" }` (deleting the last unreviewed screen completes the first pass). |
 | `POST /api/p/<slug>/s/<key>/restore` | Team | Undo a screen delete. `404` if the screen isn't deleted. |
 | `GET` · `POST /api/p/<slug>/s/<key>/build-shots` | Link · Browser | Build shot history (`?platform=`); record an uploaded build shot `{ url, width, height, platform }` (the platform must be enabled). |

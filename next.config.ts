@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     "/api/p/*/send": ["./prompts/send/*.md"],
     "/api/p/*/send/*": ["./prompts/send/*.md"],
     "/api/p/*/sends": ["./prompts/send/*.md"],
+    // The guide links the Claude Project instructions (SPEC §8.5).
+    "/docs/claude-project.md": ["./docs/CLAUDE-PROJECT.md"],
   },
   async headers() {
     return [

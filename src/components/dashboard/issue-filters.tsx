@@ -8,7 +8,7 @@ import { ISSUE_SOURCES, ISSUE_TYPE_LABEL, ISSUE_TYPES, PLATFORM_LABEL, SEVERITIE
 import { useDisplayName } from "@/hooks/use-display-name";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DASHBOARD_STATUSES, GROUP_LABEL, filtersToSearch, hasActiveFilters, DEFAULT_FILTERS, type DashboardFilters } from "@/lib/dashboard/filters";
+import { DASHBOARD_STATUSES, DASHBOARD_TRIAGE, GROUP_LABEL, TRIAGE_LABEL, filtersToSearch, hasActiveFilters, DEFAULT_FILTERS, type DashboardFilters } from "@/lib/dashboard/filters";
 
 const STATUS_LABEL: Record<(typeof DASHBOARD_STATUSES)[number], string> = {
   open: "Open",
@@ -193,6 +193,21 @@ export function IssueFilters({
           <option value="">Any</option>
           <option value="true">Has a key</option>
           <option value="false">No key yet</option>
+        </select>
+      </Field>
+      <Field label="Triage">
+        <select
+          className={selectClass}
+          value={filters.triage ?? ""}
+          onChange={onSelect("triage", (v) => (v ? (v as DashboardFilters["triage"]) : null))}
+          data-testid="filter-triage"
+        >
+          <option value="">Any</option>
+          {DASHBOARD_TRIAGE.map((t) => (
+            <option key={t} value={t}>
+              {TRIAGE_LABEL[t]}
+            </option>
+          ))}
         </select>
       </Field>
       {features.length > 0 || filters.feature ? (

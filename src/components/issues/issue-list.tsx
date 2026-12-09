@@ -8,6 +8,7 @@ import { groupDuplicates } from "@/lib/issues/duplicates";
 import { statusOn } from "@/lib/issues/platforms";
 import { firstLine, isOnOlderShot, matchesFilter, newestFirst, type ListFilter } from "@/lib/issues/rules";
 import type { IssueDto } from "@/lib/issues/types";
+import { IssueProgressChips } from "./progress-chips";
 import { SeverityChip, StatusChip } from "./thread-popover";
 
 const EMPTY: Record<ListFilter, string> = {
@@ -119,6 +120,7 @@ export function IssueList({
                     </span>
                   </span>
                   <span className="text-muted-foreground line-clamp-1 text-sm">{firstLine(issue.body)}</span>
+                  <IssueProgressChips issue={issue} split={platforms.length > 1} />
                   <span className="text-muted-foreground flex items-center gap-2 text-xs">
                     {issue.authorName}
                     {issue.duplicateOf !== null ? <span className="font-medium text-neutral-700">· Duplicate of #{issue.duplicateOf}</span> : null}

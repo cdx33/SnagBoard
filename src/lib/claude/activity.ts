@@ -46,6 +46,7 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
       const parts = Object.keys(to).map((field) => {
         if (field === "duplicateOf") return to[field] === null ? "no longer a duplicate" : `marked duplicate of ${valueWord(field, to[field], features)}`;
         if (field === "body") return "description edited";
+        if (field === "severityConfirmed") return "severity confirmed";
         return `${FIELD_WORD[field] ?? field} ${valueWord(field, from[field], features)} → ${valueWord(field, to[field], features)}`;
       });
       return parts.length > 0 ? parts.join(" · ") : "edited";
@@ -93,8 +94,18 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
         .join(" + ");
       return d.undoOf ? `undid Claude changes (${what || "nothing"})` : `applied Claude changes (${what || "nothing"})`;
     }
+    case "journey_marked": {
+      const mark = MARK_WORD[str(d.mark) ?? ""] ?? "journey stage marked";
+      return d.undo ? `undid "${mark}"` : `${mark}${typeof d.round === "number" && d.mark === "handed_off" ? ` (round ${d.round})` : ""}`;
+    }
   }
 }
+
+const MARK_WORD: Readonly<Record<string, string>> = {
+  features_skipped: "skipped the Features stage",
+  features_done: "marked Features done",
+  handed_off: "marked handed off",
+};
 
 /** One activity line, `- 14:20 · Anna · SNAG-12 · iOS: open → resolved · via Claude ("note")`. */
 export function activityLine(e: ClaudeActivity, features?: ReadonlyMap<string, string>): string {

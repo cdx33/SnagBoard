@@ -54,7 +54,7 @@ export function FirstPassCard({
       </p>
       <div className="flex flex-wrap gap-2">
         {continueHref ? (
-          <Button asChild variant={done ? "outline" : "default"}>
+          <Button asChild variant="outline">
             <Link href={continueHref}>{done ? "Open the screens" : "Continue reviewing"}</Link>
           </Button>
         ) : null}

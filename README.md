@@ -112,6 +112,11 @@ so nothing is lost.
 | B08 Hardening | Opus 5.5 | high | on | review first, then fix |
 
 ## 4. Use it (team flow)
+**Where am I?** Every project shows its **journey** — Imported · Features (optional) · Screenshots · Review · Triage & hand
+off · Fixing · Re-check · Ready for sign-off — on the dashboard and as a small "3/8 · Screenshots" chip in every top bar, with
+one **Next step** and its button. Following that button walks a project from import to sign-off. **?** → "How Snagboard
+works" explains each stage.
+
 1. **Package**: in Claude Code on this repo, `Run prompts/USE-01-make-package.md for: <figma page link>` → it replies with an **Import it** link.
 2. **Import**: open the link → unlock with the team passcode → choose Full / Phone / Both for repeated screens → **Import**.
    (Or drop a `.snagpkg.zip` on **New project**.)
