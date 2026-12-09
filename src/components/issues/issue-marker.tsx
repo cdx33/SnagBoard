@@ -53,6 +53,8 @@ export function IssueMarker({
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const tone = markerTone(issue);
+  // Duplicates are faded (SPEC §6.2) — still clickable, so the thread can say "Duplicate of #12".
+  const dup = issue.duplicateOf !== null && !selected;
   const pending = issue.number === 0;
   const canDrag = movable && !pending && !coords.panning;
   const g: IssueGeometry = live ?? { x: issue.x, y: issue.y, w: issue.w, h: issue.h };
@@ -130,7 +132,12 @@ export function IssueMarker({
 
   if (issue.shape === "pin") {
     return (
-      <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2" style={geometryStyle(g)} data-issue-marker={issue.number}>
+      <div
+        className={cn("pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2", dup && "opacity-50")}
+        style={geometryStyle(g)}
+        data-issue-marker={issue.number}
+        data-duplicate={dup || undefined}
+      >
         {badge}
       </div>
     );
@@ -139,9 +146,15 @@ export function IssueMarker({
   const edge = "pointer-events-auto absolute";
   return (
     <div
-      className={cn("group pointer-events-none absolute z-10 rounded-[3px] border-2", BOX_OUTLINE[tone], selected && "outline-2 outline-offset-1 outline-indigo-600")}
+      className={cn(
+        "group pointer-events-none absolute z-10 rounded-[3px] border-2",
+        BOX_OUTLINE[tone],
+        selected && "outline-2 outline-offset-1 outline-indigo-600",
+        dup && "opacity-50",
+      )}
       style={geometryStyle(g)}
       data-issue-marker={issue.number}
+      data-duplicate={dup || undefined}
     >
       {/* Edges move the box (the inside stays clickable for new comments). */}
       {canDrag

@@ -54,6 +54,11 @@ import { SpecsList, type InspectedSpecs } from "./specs-list";
 import { useInspector } from "./use-inspector";
 import { useOverlayAlign } from "./use-overlay-align";
 import { StepTopBar } from "./step-top-bar";
+import { ScreenStatusBadge } from "./screen-status-badge";
+import { JourneyActionsProvider } from "@/components/journey/journey-actions";
+import { JourneyCompact, useJourney } from "@/components/journey/journey-compact";
+import { NextStepBanner } from "@/components/journey/next-step-banner";
+import { screenStatus, SCREEN_STATUS_LABEL } from "@/lib/step/screen-status";
 import { useBuildShotUpload } from "./use-build-shot-upload";
 
 const NARROW_QUERY = "(max-width: 899px)";
@@ -538,6 +543,9 @@ export function StepView({
 
   // ---------- first-visit tips ----------
   const tour = useStepTour(!narrow && !recheckMode);
+  const journey = useJourney(slug);
+  const guideRef = useRef<(() => void) | null>(null);
+  const openGuide = useCallback(() => guideRef.current?.(), []);
 
   // ---------- shortcuts ----------
   useShortcuts({
@@ -630,9 +638,30 @@ export function StepView({
     />
   );
 
+  // Screen status per platform (SPEC §7) from this screen's issues; duplicates and suggestions don't count.
+  const counted = issues.screenIssues.issues.filter((i) => i.status !== "suggested" && i.duplicateOf === null);
+  const countOn = (p: Platform, status: "open" | "resolved") => counted.filter((i) => i.platforms.some((x) => x.platform === p && x.status === status)).length;
+  const statusOf = (p: Platform) => screenStatus({ reviewed: screen.reviewed[p] !== null, open: countOn(p, "open"), resolved: countOn(p, "resolved") });
+
   return (
+    <JourneyActionsProvider
+      slug={slug}
+      round={project.currentRound}
+      platforms={project.platforms}
+      readOnly={archived}
+      current={journey.data?.journey.current ?? null}
+      categories={categories.map((c) => ({ key: c.key, name: c.name }))}
+      guideRef={guideRef}
+    >
     <div className={narrow ? "flex min-h-dvh flex-col" : "flex h-dvh flex-col overflow-hidden"} data-screen-key={screen?.key}>
       <StepTopBar
+        journey={narrow ? null : <JourneyCompact slug={slug} data={journey.data} />}
+        screenStatus={
+          <span className="hidden shrink-0 md:inline-flex" title={project.platforms.map((p) => `${PLATFORM_LABEL[p]}: ${SCREEN_STATUS_LABEL[statusOf(p)]}`).join(" · ")}>
+            <ScreenStatusBadge status={statusOf(platform)} open={countOn(platform, "open")} tag={multi ? PLATFORM_LABEL[platform] : null} className="text-xs" labelClassName="sr-only 2xl:not-sr-only" />
+          </span>
+        }
+        onGuide={openGuide}
         project={project}
         categoryName={categoryName}
         screen={screen}
@@ -716,7 +745,7 @@ export function StepView({
           align={align.active ? { onChange: align.change } : null}
           alignButton={readOnly ? null : { active: align.active, onToggle: toggleAlign }}
           alignPanel={align.active ? <AlignPanel align={align} platform={platform} designStatusBar={designBar} frame={frame} /> : null}
-          help={<HelpPopover open={helpOpen} onOpenChange={setHelpOpen} />}
+          help={<HelpPopover open={helpOpen} onOpenChange={setHelpOpen} onGuide={openGuide} />}
           viewportHeight={project.viewportHeight}
           tool={issues.tool}
           onToolChange={issues.setTool}
@@ -776,6 +805,7 @@ export function StepView({
           prefs={prefs}
           setPrefs={setPrefs}
           narrow={narrow}
+          notice={recheckMode ? null : <NextStepBanner slug={slug} next={journey.data?.next} round={project.currentRound} />}
           specs={specsList("large")}
           issues={issues.list}
           issueCount={issues.openCount}
@@ -860,7 +890,7 @@ export function StepView({
           router.push(`/p/${slug}/dashboard`);
         }}
       />
-      {tour.open ? <StepTour step={tour.step} onNext={tour.next} onSkip={tour.skip} multi={multi} /> : null}
+      {tour.open ? <StepTour step={tour.step} onNext={tour.next} onSkip={tour.skip} multi={multi} onGuide={openGuide} /> : null}
       {sendTarget ? (
         <SendDialog
           slug={slug}
@@ -899,5 +929,6 @@ export function StepView({
         categories={categories.map((c) => ({ key: c.key, name: c.name }))}
       />
     </div>
+    </JourneyActionsProvider>
   );
 }

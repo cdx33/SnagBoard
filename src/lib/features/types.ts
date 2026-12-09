@@ -1,3 +1,4 @@
+import type { ProgressChip } from "@/lib/issues/progress-chips";
 import type { IssueStatus, Platform, Severity } from "@shared/constants";
 import type { FeatureKind, FeaturePlatformStates } from "@shared/features";
 
@@ -39,6 +40,8 @@ export interface FeatureIssueDto {
   status: IssueStatus;
   /** Platforms the issue is open on. */
   openOn: Platform[];
+  /** Progress chips (SPEC §6.2). */
+  chips: ProgressChip[];
 }
 
 /** An active catalogue feature that can be added (picker). */

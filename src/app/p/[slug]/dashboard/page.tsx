@@ -16,7 +16,11 @@ import { StatTiles } from "@/components/dashboard/stat-tiles";
 import { SuggestedGroups } from "@/components/dashboard/suggested-groups";
 import { LinkPending } from "@/components/app/link-pending";
 import { PendingContent, PendingRegion } from "@/components/dashboard/pending-region";
-import { ShortcutsHotkey } from "@/components/step/shortcuts-dialog";
+import { ActivityCard } from "@/components/dashboard/activity-card";
+import { TopBarJourney } from "@/components/journey/dashboard-journey";
+import { JourneyHelpButton } from "@/components/journey/help-button";
+import { JourneyActionsProvider } from "@/components/journey/journey-actions";
+import { JourneyCard } from "@/components/journey/journey-card";
 import { ProjectEmpty, ProjectImporting } from "@/components/project/project-importing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +28,9 @@ import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQu
 import { decideEntry } from "@/lib/step/entry";
 import { stepPath } from "@/lib/step/types";
 import { getTeam } from "@/server/auth/team";
+import { getJourney } from "@/server/journey";
+import { listProjectActivity } from "@/server/activity";
+import { groupActivity } from "@/lib/activity/group";
 import { listProjectFeatures } from "@/server/services/features";
 import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
@@ -53,6 +60,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
   const archived = project.status === "archived";
   const isTeam = team && !archived;
+  const [journey, recent] = await Promise.all([getJourney(project, { isTeam, rows }), listProjectActivity(project.id, { limit: 20 })]);
+  const activity = groupActivity(slug, recent.list);
   const platforms = statsPlatforms(project);
   // A platform filter narrows every number on the page (SPEC §8); the first-pass card always shows all platforms.
   const stats = statsFromRows(project, rows, filters.platform);
@@ -84,6 +93,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     !filters.assignee &&
     !filters.feature &&
     !filters.group &&
+    !filters.triage &&
     !filters.q;
   const emptyText = hasActiveFilters(filters) ? (
     onlySuggested ? (
@@ -112,16 +122,27 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   };
 
   return (
-    <PageShell>
+    <JourneyActionsProvider
+      slug={slug}
+      round={project.currentRound}
+      platforms={platforms}
+      readOnly={archived}
+      current={journey.journey.current}
+      openCount={allStats.counts.open}
+      unreviewed={allStats.screens.total - allStats.screens.complete}
+      categories={claude.categories}
+      features={claude.features}
+    >
+    <PageShell center={<TopBarJourney slug={slug} initial={journey} dashboard />}>
       <AutoRefresh slug={slug} revision={revision} />
-      <ShortcutsHotkey />
-      <div className="mb-6 flex flex-wrap items-baseline gap-3">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 truncate text-xl font-semibold" title={project.name}>
           {project.name}
         </h1>
         {archived ? <Badge variant="secondary">Archived</Badge> : null}
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
         <span className="ml-auto" />
+        <JourneyHelpButton />
         <ExportClaudeButton slug={slug} platforms={platforms} {...claude} testId="export-claude-header" />
         <Button asChild variant="outline" size="sm">
           <Link href={`/p/${slug}/features`}>
@@ -144,6 +165,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
       ) : null}
 
       <div className="flex flex-col gap-6">
+        <JourneyCard data={journey} />
         {firstPassDone ? null : (
           <FirstPassCard
             slug={slug}
@@ -242,6 +264,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
           </div>
         </div>
 
+        {/* Activity is useful from the first comment on, so it is never greyed. */}
+        <ActivityCard slug={slug} groups={activity} />
+
         {firstPassDone ? (
           <FirstPassCard
             slug={slug}
@@ -256,5 +281,6 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         ) : null}
       </div>
     </PageShell>
+    </JourneyActionsProvider>
   );
 }

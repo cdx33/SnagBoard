@@ -118,6 +118,11 @@ export const patchIssueBodySchema = z
     jiraKey: jiraKeySchema.nullable().optional(),
     /** Number of the original issue (SPEC §5); `null` = not a duplicate. */
     duplicateOf: z.number().int().min(1).max(1_000_000).nullable().optional(),
+    /**
+     * B13: a person confirms the severity (SPEC §4). The UI sends it with every severity change and with
+     * "Confirm severity"; a severity change without it (Claude, scripts) leaves the severity unconfirmed.
+     */
+    severityConfirmed: z.literal(true).optional(),
   })
   .strict()
   .refine(
@@ -134,7 +139,8 @@ export const patchIssueBodySchema = z
       v.restore !== undefined ||
       v.featureId !== undefined ||
       v.jiraKey !== undefined ||
-      v.duplicateOf !== undefined,
+      v.duplicateOf !== undefined ||
+      v.severityConfirmed !== undefined,
     "Nothing to change.",
   )
   .refine(
@@ -152,7 +158,8 @@ export const patchIssueBodySchema = z
         v.type === undefined &&
         v.restore === undefined &&
         v.featureId === undefined &&
-        v.duplicateOf === undefined),
+        v.duplicateOf === undefined &&
+        v.severityConfirmed === undefined),
     { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
@@ -166,6 +173,11 @@ export const stillThereBodySchema = z.object({ version: versionSchema, platform:
 export const bulkSuggestionsBodySchema = z
   .object({ undo: z.array(z.number().int().positive()).max(1000).optional() })
   .optional();
+
+/** B13 bulk "Confirm severity" on a selection (link holder). */
+export const confirmSeverityBodySchema = z.object({
+  numbers: z.array(z.number().int().positive()).min(1).max(LIMITS.numbersPerRequest),
+});
 
 export const replyBodySchema = z.object({ body: replyTextSchema });
 
@@ -202,6 +214,8 @@ export const listIssuesQuerySchema = z.object({
     .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
     .pipe(z.array(z.string().regex(/^[a-z0-9-]{1,80}$/, "Feature keys look like gwp")).min(1).max(100))
     .optional(),
+  /** B13: `false` = open P1/P2 whose severity no person confirmed yet (the triage filter). */
+  confirmed: boolParam.optional(),
   /** Comma list of issue numbers (a selection, or a Send's "only new"). */
   numbers: z
     .string()

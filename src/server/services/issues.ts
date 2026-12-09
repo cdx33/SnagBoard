@@ -4,6 +4,7 @@ import { PLATFORM_LABEL, type EventType, type Platform } from "@shared/constants
 import {
   addPlatform,
   deriveStateStatus,
+  issueProgress,
   platformKeys,
   removePlatform,
   setPlatformStatus,
@@ -83,6 +84,8 @@ export function toIssueDto(r: IssueRow): IssueDto {
     duplicates: r.duplicates,
     lastSentAt: iso(r.lastSentAt),
     lastSentTo: r.lastSentTo,
+    severityConfirmed: r.severityConfirmedAt !== null,
+    progress: issueProgress(r.platformState, r.roundCreated),
     authorName: r.authorName,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -171,6 +174,7 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   if (q.round) where.push(eq(issues.roundCreated, q.round));
   if (q.source) where.push(eq(issues.source, q.source));
   if (q.hasJira !== undefined) where.push(q.hasJira ? isNotNull(issues.jiraKey) : isNull(issues.jiraKey));
+  if (q.confirmed !== undefined) where.push(q.confirmed ? isNotNull(issues.severityConfirmedAt) : isNull(issues.severityConfirmedAt));
   if (q.category) {
     where.push(
       inArray(
@@ -256,12 +260,13 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs, feature_id)
+       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs, feature_id,
+       severity_confirmed_at, severity_confirmed_by)
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
        ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
-       ${input.type ?? null}, ${expected}::jsonb, ${featureId})
+       ${input.type ?? null}, ${expected}::jsonb, ${featureId}, now(), ${author})
     returning id`);
   const id = result.rows[0]?.id;
   if (!id) throw new ApiError("internal", "Couldn't save the issue. Try again.");
@@ -339,6 +344,22 @@ export async function updateIssue(project: Project, number: number, change: Patc
     log.push({ type: "issue_edited", data: { from, to } });
   }
 
+  // B13 (SPEC §4): a person's severity change or "Confirm severity" confirms it; a change without the flag (Claude,
+  // scripts) leaves it for a person to confirm.
+  if (to.severity !== undefined || change.severityConfirmed) {
+    const confirmed = change.severityConfirmed === true;
+    if (confirmed) {
+      set.severityConfirmedAt = new Date();
+      set.severityConfirmedBy = by ?? "api";
+      if (current.severityConfirmedAt === null && to.severity === undefined) {
+        log.push({ type: "issue_edited", data: { from: { severityConfirmed: false }, to: { severityConfirmed: true } } });
+      }
+    } else {
+      set.severityConfirmedAt = null;
+      set.severityConfirmedBy = null;
+    }
+  }
+
   let state: PlatformState = current.platformState;
 
   if (change.assignee !== undefined && change.assignee !== current.assignee) {
@@ -405,7 +426,7 @@ export async function updateIssue(project: Project, number: number, change: Patc
     if (change.platform && !state[change.platform]) {
       throw conflict(current, `This issue isn't on ${PLATFORM_LABEL[change.platform]} — updated to the latest.`);
     }
-    const result = setPlatformStatus(state, change.platform ?? null, change.status, by ?? "api", new Date().toISOString());
+    const result = setPlatformStatus(state, change.platform ?? null, change.status, by ?? "api", new Date().toISOString(), project.currentRound);
     if (!result.ok) {
       const from = change.platform ? state[change.platform]!.status : deriveStateStatus(state);
       throw conflict(current, `This issue can't go from ${STATUS_LABEL[from]} to ${STATUS_LABEL[change.status]}.`);
@@ -460,6 +481,42 @@ export async function updateIssue(project: Project, number: number, change: Patc
     change.featureId !== undefined || change.alsoOn !== undefined || change.restore !== undefined || change.status === "open";
   if (opened && row.featureId && !row.deletedAt) await syncHasIssues(project.id, [row.featureId], by ?? "api");
   return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform, duplicates: current.duplicates });
+}
+
+/**
+ * B13 bulk "Confirm severity" (link holder, SPEC §2/§4): confirms the severity of the given live, non-suggested
+ * issues that aren't confirmed yet. Returns the numbers it confirmed (others are skipped silently).
+ */
+export async function confirmSeverities(project: Project, numbers: readonly number[], by: string | null): Promise<number[]> {
+  const author = requireName(by);
+  const rows = await getDb()
+    .update(issues)
+    .set({ severityConfirmedAt: new Date(), severityConfirmedBy: author, version: sql`${issues.version} + 1` })
+    .where(
+      and(
+        eq(issues.projectId, project.id),
+        inArray(issues.number, [...numbers]),
+        isNull(issues.deletedAt),
+        isNull(issues.severityConfirmedAt),
+        sql`${issues.status} <> 'suggested'`,
+      ),
+    )
+    .returning({ id: issues.id, screenId: issues.screenId, number: issues.number });
+  if (rows.length > 0) {
+    await getDb()
+      .insert(events)
+      .values(
+        rows.map((r) => ({
+          projectId: project.id,
+          issueId: r.id,
+          screenId: r.screenId,
+          type: "issue_edited" as const,
+          by: author,
+          data: { from: { severityConfirmed: false }, to: { severityConfirmed: true }, bulk: true },
+        })),
+      );
+  }
+  return rows.map((r) => r.number).sort((a, b) => a - b);
 }
 
 /**

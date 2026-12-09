@@ -21,6 +21,12 @@ interface TourStep {
 
 const STEPS: readonly TourStep[] = [
   {
+    anchor: "journey",
+    side: "bottom",
+    title: "Where the project is",
+    body: "This shows the project's stage — screenshots, review, hand-off, fixing, re-check. Click it for the full journey and the next step.",
+  },
+  {
     anchor: "toolbar",
     side: "top",
     title: "Your tools are down here",
@@ -98,7 +104,20 @@ function cardStyle(r: Rect | null, side: Side): CSSProperties {
 }
 
 /** The tips card next to the highlighted element. Skippable; Esc skips. */
-export function StepTour({ step, onNext, onSkip, multi }: { step: number; onNext: (count: number) => void; onSkip: () => void; multi: boolean }) {
+export function StepTour({
+  step,
+  onNext,
+  onSkip,
+  multi,
+  onGuide,
+}: {
+  step: number;
+  onNext: (count: number) => void;
+  onSkip: () => void;
+  multi: boolean;
+  /** The last tip offers "Open the guide" (SPEC §6.1). */
+  onGuide?: () => void;
+}) {
   const steps = stepsFor(multi);
   const current = steps[Math.min(step, steps.length - 1)]!;
   const [rect, setRect] = useState<Rect | null>(null);
@@ -148,9 +167,22 @@ export function StepTour({ step, onNext, onSkip, multi }: { step: number; onNext
           {current.body}
         </p>
         <div className="mt-1 flex items-center justify-between">
-          <Button variant="ghost" size="sm" onClick={onSkip}>
-            Skip tips
-          </Button>
+          {last && onGuide ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onNext(steps.length);
+                onGuide();
+              }}
+            >
+              Open the guide
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={onSkip}>
+              Skip tips
+            </Button>
+          )}
           <Button size="sm" onClick={() => onNext(steps.length)} autoFocus>
             {last ? "Done" : "Next"}
           </Button>

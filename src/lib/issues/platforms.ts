@@ -16,6 +16,8 @@ export interface PlatformEntry {
   resolvedAt: string | null;
   resolvedBy: string | null;
   lastConfirmedRound: number | null;
+  /** B13: the round the platform was resolved in (absent on issues resolved before B13). */
+  resolvedRound?: number | null;
   place?: PlatformPlace | null;
 }
 
@@ -118,6 +120,8 @@ export function setPlatformStatus(
   to: IssueStatus,
   by: string,
   now: string,
+  /** B13: current round, stored as `resolvedRound` when a platform is resolved. */
+  round?: number,
 ): PlatformChange {
   const keys = platform ? [platform] : platformKeys(state);
   if (platform && !state[platform]) return { ok: false, message: `This issue isn't on ${platform}.` };
@@ -130,7 +134,13 @@ export function setPlatformStatus(
       if (platform) return { ok: false, message: `An issue can't go from ${e.status} to ${to}.` };
       continue;
     }
-    next[p] = { ...e, status: to, resolvedAt: to === "resolved" ? now : null, resolvedBy: to === "resolved" ? by : null };
+    next[p] = {
+      ...e,
+      status: to,
+      resolvedAt: to === "resolved" ? now : null,
+      resolvedBy: to === "resolved" ? by : null,
+      resolvedRound: to === "resolved" ? (round ?? null) : null,
+    };
     changed.push({ platform: p, from: e.status, to });
   }
   if (changed.length === 0 && !keys.every((p) => state[p]!.status === to)) {
@@ -198,4 +208,13 @@ export function parsePlatform(v: string | null | undefined): Platform | null {
 export function pickPlatform(enabled: readonly Platform[], wanted: Platform | null | undefined): Platform {
   if (wanted && enabled.includes(wanted)) return wanted;
   return enabled[0] ?? "ios";
+}
+
+/**
+ * B13 compact progress (SPEC §6.2): platforms where the issue is fixed, and those where the fix landed in a later
+ * round than the one the issue was found in (re-check "Fixed" or a later-round resolve) = verified.
+ */
+export function issueProgress(state: PlatformState, roundCreated: number): { fixed: Platform[]; verified: Platform[] } {
+  const fixed = platformKeys(state).filter((p) => state[p]!.status === "resolved");
+  return { fixed, verified: fixed.filter((p) => (state[p]!.resolvedRound ?? 0) > roundCreated) };
 }

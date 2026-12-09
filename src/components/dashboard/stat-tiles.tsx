@@ -50,7 +50,9 @@ export function StatTiles({
     { id: "suggested", label: "Suggested", key: "suggested", hint: () => "Waiting for a decision", filter: { status: "suggested" }, tone: "text-purple-700" },
   ];
   const split = platforms.length > 1;
+  const empty = tiles.every((t) => counts[t.key] === 0);
   return (
+    <div className="flex flex-col gap-2">
     <ul aria-label="Issue numbers" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
       {tiles.map((t) => {
         const value = counts[t.key];
@@ -89,5 +91,11 @@ export function StatTiles({
         );
       })}
     </ul>
+      {empty ? (
+        <p className="text-muted-foreground text-sm" data-testid="tiles-empty">
+          No issues yet. Open a screen and click the design or build shot where they differ to log one.
+        </p>
+      ) : null}
+    </div>
   );
 }

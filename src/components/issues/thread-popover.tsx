@@ -23,7 +23,11 @@ import { specLine } from "@shared/expected-specs";
 import { AnchoredPopover } from "./draft-popover";
 import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChip, TypeChips } from "./issue-type";
-import { SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
+import { IssueTimeline } from "./issue-timeline";
+import { JIRA_CHIP, SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
+import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
+import { jiraUrl } from "@/lib/jira";
+import { templateTitle } from "@/lib/send/titles";
 import type { ScreenIssues } from "./use-screen-issues";
 
 const cmdEnter = (fn: () => void) => (e: KeyboardEvent) => {
@@ -310,9 +314,24 @@ export function ThreadPopover({
                   {here.resolvedAt ? ` · ${formatDateTime(here.resolvedAt)}` : ""}
                 </p>
               ) : null}
-              {issue.lastSentAt && issue.lastSentTo ? (
-                <p className="text-muted-foreground text-xs" data-testid="last-sent">
-                  Sent to {issue.lastSentTo} · {formatAgo(issue.lastSentAt)}
+              {issue.jiraKey || (issue.lastSentAt && issue.lastSentTo) ? (
+                <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="last-sent">
+                  {issue.jiraKey ? (
+                    jiraUrl(issue.jiraKey) ? (
+                      <a href={jiraUrl(issue.jiraKey)!} target="_blank" rel="noreferrer" className={cn(JIRA_CHIP, "hover:underline")} data-testid="thread-jira">
+                        {issue.jiraKey}
+                      </a>
+                    ) : (
+                      <span className={JIRA_CHIP} data-testid="thread-jira">
+                        {issue.jiraKey}
+                      </span>
+                    )
+                  ) : null}
+                  {issue.lastSentAt && issue.lastSentTo ? (
+                    <span>
+                      Sent to {templateTitle(issue.lastSentTo)} · {formatAgo(issue.lastSentAt)}
+                    </span>
+                  ) : null}
                 </p>
               ) : null}
             </div>
@@ -326,6 +345,18 @@ export function ThreadPopover({
               disabled={readOnly}
               onChange={(featureId) => featureId !== issue.featureId && quiet(actions.setFeature(issue, featureId))}
             />
+          ) : null}
+          {needsSeverityConfirm(issue) ? (
+            <div className="flex items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-xs" data-testid="severity-unconfirmed">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">Severity not confirmed.</span> Claude set {issue.severity} — keep it or pick another.
+              </span>
+              {readOnly ? null : (
+                <Button size="xs" variant="outline" onClick={() => quiet(actions.confirmSeverity(issue))} data-testid="confirm-severity">
+                  <CheckIcon /> Confirm {issue.severity}
+                </Button>
+              )}
+            </div>
           ) : null}
           {readOnly ? null : (
             <div className="flex flex-col gap-2">
@@ -440,6 +471,8 @@ export function ThreadPopover({
               </div>
             </div>
           )}
+
+          {issue.status === "suggested" ? null : <IssueTimeline slug={slug} number={issue.number} version={issue.version} />}
 
           <section aria-label="Replies" className="flex flex-col gap-2 border-t pt-3">
             {thread.isLoading && !thread.data ? <p className="text-muted-foreground text-xs">Loading replies…</p> : null}

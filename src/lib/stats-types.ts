@@ -125,6 +125,8 @@ export interface MapScreen {
   reviewed: Record<Platform, boolean>;
   /** Has a current build shot, per platform. */
   shot: Record<Platform, boolean>;
+  /** B13: open / resolved per platform the screen's issues are on (screen status, SPEC §7). */
+  counts: Partial<Record<Platform, { open: number; resolved: number }>>;
   /** Open on the map's platform. */
   open: number;
   /** Highest open severity. */

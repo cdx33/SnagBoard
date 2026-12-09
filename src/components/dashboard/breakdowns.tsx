@@ -1,5 +1,8 @@
 import { cn } from "cn";
+import { ListChecksIcon, PartyPopperIcon } from "lucide-react";
 import Link from "next/link";
+import { EmptyState } from "@/components/app/empty-state";
+import { Button } from "@/components/ui/button";
 import { ISSUE_TYPE_LABEL, ISSUE_TYPES, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
 import { compareFeatures } from "@shared/features";
 import { SEVERITY_CHIP } from "@/components/issues/issue-styles";
@@ -104,7 +107,15 @@ export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStat
     <section aria-label="Screens with most open issues" className={card}>
       <h2 className="font-medium">Screens with most open issues</h2>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No open issues. Nice.</p>
+        <EmptyState
+          icon={PartyPopperIcon}
+          text="No open issues on any screen. Check the next step above for what to do now."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href={dashboardHref(slug, { status: "all" })}>See all issues</Link>
+            </Button>
+          }
+        />
       ) : (
         <ol className="flex flex-col">
           {rows.map((s) => (
@@ -149,13 +160,15 @@ export function FeaturesCard({
     return (
       <section aria-label="Features" className={card}>
         <h2 className="font-medium">Features</h2>
-        <p className="text-muted-foreground text-sm">
-          No features found yet.{" "}
-          <Link href={featuresHref} className="font-medium text-indigo-700 hover:underline">
-            Add features
-          </Link>{" "}
-          to check integrations and states across screens.
-        </p>
+        <EmptyState
+          icon={ListChecksIcon}
+          text="No features found yet. Add the integrations and flows to check across screens, or skip this optional stage."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href={featuresHref}>Open Features</Link>
+            </Button>
+          }
+        />
       </section>
     );
   }

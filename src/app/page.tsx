@@ -1,5 +1,6 @@
 import { FolderOpenIcon, ListChecksIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { EmptyState } from "@/components/app/empty-state";
 import { LockButton } from "@/components/app/lock-button";
 import { NameChip } from "@/components/app/name-chip";
 import { PageShell } from "@/components/app/top-bar";
@@ -63,13 +64,17 @@ function VisitorHome() {
 
 function EmptyProjects() {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-white p-12 text-center">
-      <FolderOpenIcon className="text-muted-foreground size-8" aria-hidden />
-      <p className="font-medium">No projects yet</p>
-      <p className="text-muted-foreground max-w-sm">
-        Make a design package from a Figma link, then import it with New project.
-      </p>
-    </div>
+    <EmptyState
+      size="lg"
+      icon={FolderOpenIcon}
+      title="No projects yet"
+      text="Make a design package from a Figma link, then import it."
+      action={
+        <Button asChild variant="outline">
+          <Link href="/import">Import a package</Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -95,7 +100,15 @@ function ProjectList({ projects }: { projects: ProjectListItem[] }) {
           ))}
         </ul>
       ) : (
-        <p className="text-muted-foreground">All projects are archived. Start a new one with New project.</p>
+        <EmptyState
+          icon={FolderOpenIcon}
+          text="All projects are archived. Start a new one to keep snagging."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/import">New project</Link>
+            </Button>
+          }
+        />
       )}
       {archived.length > 0 ? (
         <section aria-labelledby="archived-heading" className="flex flex-col gap-3">

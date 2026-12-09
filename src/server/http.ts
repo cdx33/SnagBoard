@@ -105,6 +105,18 @@ export async function parseJson<T extends z.ZodType>(
   return result.data;
 }
 
+/** Parse the URL query with zod (empty values dropped); throws ApiError(400) with a readable message. */
+export function parseQuery<T extends z.ZodType>(req: Request, schema: T): z.infer<T> {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of new URL(req.url).searchParams) if (v !== "") raw[k] = v;
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const first = result.error.issues[0];
+    throw new ApiError("bad_request", `${first?.path.length ? `${first.path.join(".")}: ` : ""}${first?.message ?? "Invalid query."}`);
+  }
+  return result.data;
+}
+
 /** Wrap a route handler so thrown ApiError/EnvError become proper JSON responses. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {

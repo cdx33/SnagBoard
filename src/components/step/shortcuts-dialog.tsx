@@ -1,6 +1,8 @@
 "use client";
 
-import { HelpCircleIcon } from "lucide-react";
+import { cn } from "cn";
+import { CheckIcon, HelpCircleIcon } from "lucide-react";
+import { MARKER_FILL } from "@/components/issues/issue-styles";
 import { useState } from "react";
 import { Hint } from "@/components/app/hint";
 import { Button } from "@/components/ui/button";
@@ -9,8 +11,39 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useShortcuts } from "@/hooks/use-shortcuts";
 import { HELP_SECTIONS } from "./help-content";
 
-/** The "Tools & shortcuts" list (SPEC §6.1 Help): sections of icon · name · description · keys. */
-export function HelpList() {
+const PIN = "flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-semibold";
+
+/** Pin legend (SPEC §6.1 Help): the real marker styles, each with its words. */
+const PINS: { label: string; className: string; mark?: "check" }[] = [
+  { label: "Open P1 — broken or wrong", className: MARKER_FILL.P1 },
+  { label: "Open P2 — visibly different", className: MARKER_FILL.P2 },
+  { label: "Open P3 — polish", className: MARKER_FILL.P3 },
+  { label: "Fixed", className: MARKER_FILL.resolved, mark: "check" },
+  { label: "Won't fix", className: MARKER_FILL.wont_fix },
+  { label: "Duplicate (faded)", className: cn(MARKER_FILL.P2, "opacity-50") },
+  { label: "Suggested by Claude", className: MARKER_FILL.suggested },
+];
+
+function PinLegend() {
+  return (
+    <section aria-label="Pins" className="flex flex-col gap-1" data-testid="pin-legend">
+      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">Pins</h3>
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-1 py-1">
+        {PINS.map((p) => (
+          <li key={p.label} className="flex items-center gap-2 text-xs">
+            <span aria-hidden className={cn(PIN, p.className)}>
+              {p.mark === "check" ? <CheckIcon className="size-3" strokeWidth={3} /> : "12"}
+            </span>
+            {p.label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The "Tools & shortcuts" list (SPEC §6.1 Help): sections of icon · name · description · keys, the pin legend and the guide. */
+export function HelpList({ onGuide }: { onGuide?: () => void }) {
   return (
     <div className="flex flex-col gap-3">
       {HELP_SECTIONS.map((section) => (
@@ -38,13 +71,21 @@ export function HelpList() {
           </ul>
         </section>
       ))}
-      <p className="text-muted-foreground border-t px-1 pt-2 text-xs">Shortcuts don&apos;t fire while you type in a field.</p>
+      <PinLegend />
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 border-t px-1 pt-2 text-xs">
+        Shortcuts don&apos;t fire while you type in a field.
+        {onGuide ? (
+          <button type="button" onClick={onGuide} className="ml-auto font-medium text-indigo-700 underline-offset-2 hover:underline">
+            How Snagboard works
+          </button>
+        ) : null}
+      </p>
     </div>
   );
 }
 
 /** The step's "?" button and its "Tools & shortcuts" popover (controlled: `?` and ⋯ → Help open it too). */
-export function HelpPopover({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HelpPopover({ open, onOpenChange, onGuide }: { open: boolean; onOpenChange: (open: boolean) => void; onGuide?: () => void }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <Hint label="Tools & shortcuts" keys="?">
@@ -63,14 +104,21 @@ export function HelpPopover({ open, onOpenChange }: { open: boolean; onOpenChang
         className="max-h-[min(70dvh,640px)] w-[26rem] overflow-y-auto p-3"
       >
         <h2 className="px-1 text-sm font-semibold">Tools &amp; shortcuts</h2>
-        <HelpList />
+        <HelpList onGuide={
+            onGuide
+              ? () => {
+                  onOpenChange(false);
+                  onGuide();
+                }
+              : undefined
+          } />
       </PopoverContent>
     </Popover>
   );
 }
 
-/** The same list as a dialog, for pages without the step toolbar (dashboard). */
-export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** The same list as a dialog, for pages without the step toolbar (dashboard, Features). */
+export function ShortcutsDialog({ open, onOpenChange, onGuide }: { open: boolean; onOpenChange: (open: boolean) => void; onGuide?: () => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
@@ -78,15 +126,31 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <DialogTitle>Tools &amp; shortcuts</DialogTitle>
           <DialogDescription>On a screen.</DialogDescription>
         </DialogHeader>
-        <HelpList />
+        <HelpList onGuide={
+            onGuide
+              ? () => {
+                  onOpenChange(false);
+                  onGuide();
+                }
+              : undefined
+          } />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** `?` opens the sheet on pages without their own shortcuts (dashboard). */
-export function ShortcutsHotkey() {
+/** A visible `?` button + the `?` key open the sheet on pages without their own shortcuts (dashboard, Features). */
+export function ShortcutsHotkey({ onGuide }: { onGuide?: () => void }) {
   const [open, setOpen] = useState(false);
   useShortcuts({ "?": () => setOpen(true) });
-  return <ShortcutsDialog open={open} onOpenChange={setOpen} />;
+  return (
+    <>
+      <Hint label="Tools & shortcuts" keys="?">
+        <Button variant="ghost" size="icon-sm" aria-label="Tools & shortcuts" onClick={() => setOpen(true)} data-testid="help-button">
+          <HelpCircleIcon />
+        </Button>
+      </Hint>
+      <ShortcutsDialog open={open} onOpenChange={setOpen} onGuide={onGuide} />
+    </>
+  );
 }

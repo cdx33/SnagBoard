@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { ProgressChips } from "@/components/issues/progress-chips";
 import { useState } from "react";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { statesChecked, statusOn } from "@shared/features";
@@ -157,6 +158,7 @@ export function FeatureRow({
                       <span className="text-xs text-neutral-500">
                         {i.status === "open" ? `open on ${i.openOn.map((p) => PLATFORM_LABEL[p]).join(", ")}` : i.status.replace("_", " ")}
                       </span>
+                      <ProgressChips chips={i.chips} className="ml-1 inline-flex" />
                     </li>
                   ))}
                 </ul>

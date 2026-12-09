@@ -1,12 +1,13 @@
 "use client";
 
-import { DownloadIcon, LayoutDashboardIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, UploadCloudIcon } from "lucide-react";
+import { DownloadIcon, LayoutDashboardIcon, ListChecksIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, SearchIcon, UploadCloudIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import type { UnmappedName } from "@shared/feature-match";
 import { FEATURE_KINDS, FEATURE_KIND_PLURAL, compareFeatures, statusOn, type FeatureKind } from "@shared/features";
+import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -217,11 +218,38 @@ export function FeaturesView({
       </div>
 
       {data.features.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-white p-10 text-center text-sm text-neutral-600">
-          No features in this project yet. {readOnly ? "" : "Add one, or ask your team to re-detect after updating the catalogue."}
-        </div>
+        <EmptyState
+          size="lg"
+          icon={ListChecksIcon}
+          title="No features in this project yet"
+          text={readOnly ? "Nothing to check here." : "Add one from the catalogue, or ask your team to re-detect after updating the catalogue."}
+          action={
+            readOnly ? undefined : (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                <PlusIcon /> Add a feature
+              </Button>
+            )
+          }
+        />
       ) : visible.length === 0 ? (
-        <p className="text-sm text-neutral-500">No features match these filters.</p>
+        <EmptyState
+          icon={SearchIcon}
+          text="No features match these filters."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setShow("all");
+                setKind("all");
+                setPlatform("all");
+                setQ("");
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
       ) : (
         FEATURE_KINDS.map((k) => {
           const list: ProjectFeatureDto[] = visible.filter((f) => f.kind === k);

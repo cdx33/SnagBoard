@@ -18,7 +18,10 @@ export function SidePanel({
   narrow,
   inspector,
   top,
+  notice,
 }: {
+  /** The next-step banner (SPEC §6.1): above everything, so the canvas never shifts. */
+  notice?: ReactNode;
   prefs: StepPrefs;
   setPrefs: (change: Partial<StepPrefs>) => void;
   specs: ReactNode;
@@ -44,6 +47,7 @@ export function SidePanel({
   }
   return (
     <aside aria-label="Side panel" className={cn("flex shrink-0 flex-col bg-white", narrow ? "border-t" : "w-80 border-l")}>
+      {narrow ? null : notice}
       {inspector}
       {top}
       <Tabs

@@ -15,10 +15,11 @@ export function TopBar({ children, right }: { children?: ReactNode; right?: Reac
   );
 }
 
-export function PageShell({ children, right }: { children: ReactNode; right?: ReactNode }) {
+/** `center` sits after the app name (e.g. the compact journey). */
+export function PageShell({ children, right, center }: { children: ReactNode; right?: ReactNode; center?: ReactNode }) {
   return (
     <>
-      <TopBar right={right} />
+      <TopBar right={right}>{center}</TopBar>
       <main className="mx-auto w-full max-w-5xl flex-1 p-6">{children}</main>
     </>
   );

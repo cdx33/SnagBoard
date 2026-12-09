@@ -22,6 +22,8 @@ const issue = (over: Partial<IssueDto> = {}): IssueDto => ({
   id: "i1",
   number: 7,
   screenKey: "101-1",
+  severityConfirmed: true,
+  progress: { fixed: [], verified: [] },
   target: "build",
   buildShotId: "ios-1",
   buildPlatform: "ios",

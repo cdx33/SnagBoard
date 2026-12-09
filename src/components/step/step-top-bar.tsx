@@ -1,8 +1,9 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MoreHorizontalIcon, PackageIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MapIcon, MoreHorizontalIcon, PackageIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LinkPending } from "@/components/app/link-pending";
 import { NameChip } from "@/components/app/name-chip";
 import { Badge } from "@/components/ui/badge";
@@ -108,7 +109,16 @@ export function StepTopBar({
   readOnly,
   recheck,
   platform,
+  journey,
+  screenStatus,
+  onGuide,
 }: {
+  /** Compact journey chip (SPEC §6.1), after the project name. */
+  journey?: ReactNode;
+  /** Screen status chip for the shown platform, after the screen name. */
+  screenStatus?: ReactNode;
+  /** ⋯ → How Snagboard works. */
+  onGuide?: () => void;
   /** The platform shown: Reviewed and R act on it (SPEC §6.1). */
   platform: Platform;
   project: StepProject;
@@ -147,17 +157,20 @@ export function StepTopBar({
         {project.name}
       </span>
       {project.status === "archived" ? <Badge variant="secondary">Archived</Badge> : null}
+      {journey}
       <span className="text-neutral-300">·</span>
       <nav aria-label="Current screen" className="flex min-w-0 items-center gap-1.5 text-sm">
-        <span className="text-muted-foreground hidden max-w-40 truncate lg:block" title={categoryName}>
+        {/* The category gives way to the journey chip below 2xl: the screen name matters more. */}
+        <span className="text-muted-foreground hidden max-w-40 shrink-[3] truncate 2xl:block" title={categoryName}>
           {categoryName}
         </span>
-        <ChevronRightIcon className="text-muted-foreground hidden size-3.5 shrink-0 lg:block" />
-        <h1 className="truncate font-medium" title={screen.displayName}>
+        <ChevronRightIcon className="text-muted-foreground hidden size-3.5 shrink-0 2xl:block" />
+        <h1 className="min-w-20 truncate font-medium" title={screen.displayName}>
           {screen.displayName}
         </h1>
         {screen.stateLabel ? <Badge variant="outline">{screen.stateLabel}</Badge> : null}
         {screen.variantKind ? <Badge variant="secondary">{screen.variantKind === "phone" ? "Phone" : "Full length"}</Badge> : null}
+        {screenStatus}
       </nav>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -278,6 +291,11 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onHelp}>
               <HelpCircleIcon /> Help — tools &amp; shortcuts
             </DropdownMenuItem>
+            {onGuide ? (
+              <DropdownMenuItem onSelect={onGuide}>
+                <MapIcon /> How Snagboard works
+              </DropdownMenuItem>
+            ) : null}
             {onShowTips ? (
               <DropdownMenuItem onSelect={onShowTips}>
                 <LightbulbIcon /> Show tips again

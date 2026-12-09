@@ -1,13 +1,18 @@
 "use client";
 
-import { SendIcon } from "lucide-react";
+import { CheckIcon, SendIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { JIRA_CHIP } from "@/components/issues/issue-styles";
 import { SeverityChip, StatusChip } from "@/components/issues/thread-popover";
 import { TypeChip } from "@/components/issues/issue-type";
+import { IssueProgressChips } from "@/components/issues/progress-chips";
 import { SendDialog } from "@/components/send/send-dialog";
+import { postJson } from "@/lib/api-client";
+import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { groupDuplicates } from "@/lib/issues/duplicates";
@@ -50,7 +55,9 @@ export function IssueTable({
   selectable?: boolean;
   readOnly?: boolean;
 }) {
+  const router = useRouter();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [confirming, setConfirming] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const visible = useMemo(() => new Set(issues.map((i) => i.number)), [issues]);
@@ -58,9 +65,28 @@ export function IssueTable({
   const selected = useMemo(() => [...picked].filter((n) => visible.has(n)).sort((a, b) => a - b), [picked, visible]);
   const sendable = issues.filter((i) => i.status !== "suggested");
   const allPicked = sendable.length > 0 && sendable.every((i) => picked.has(i.number));
+  const toConfirm = issues.filter((i) => selected.includes(i.number) && needsSeverityConfirm(i)).map((i) => i.number);
+
+  /** Bulk "Confirm severity" (SPEC §8 item 5): a person agrees with the severities Claude set. */
+  const confirmSeverity = async () => {
+    setConfirming(true);
+    try {
+      const { confirmed } = await postJson<{ confirmed: number[] }>(`/api/p/${slug}/issues/confirm-severity`, { numbers: toConfirm });
+      toast.success(`Severity confirmed on ${plural(confirmed.length, "issue")}`);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't confirm. Try again.");
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   if (issues.length === 0) {
-    return <p className="text-muted-foreground rounded-lg border border-dashed bg-white p-6 text-center text-sm">{empty}</p>;
+    return (
+      <div data-testid="empty-state" className="text-muted-foreground rounded-lg border border-dashed bg-white p-6 text-center text-sm">
+        {empty}
+      </div>
+    );
   }
   const toggle = (n: number, on: boolean) =>
     setPicked((s) => {
@@ -72,7 +98,7 @@ export function IssueTable({
   const split = platforms.length > 1;
 
   const row = (i: IssueDto, nested: boolean) => {
-          const where = info[i.screenKey];
+    const where = info[i.screenKey];
     const jira = i.jiraKey ? jiraUrl(i.jiraKey) : null;
     const linkTo = platform && isOnPlatform(i, platform) ? platform : split ? (i.platforms[0]?.platform ?? null) : null;
     return (
@@ -114,6 +140,7 @@ export function IssueTable({
             {i.assignee ? <span data-testid="row-assignee">· Assigned to {i.assignee}</span> : null}
             {i.source === "claude" ? <span>· from Claude</span> : null}
             {i.duplicateOf !== null ? <span className="font-medium text-neutral-700">· Duplicate of #{i.duplicateOf}</span> : null}
+            <IssueProgressChips issue={i} split={split} />
           </span>
         </Link>
         <div className="flex shrink-0 items-center gap-2 px-3">
@@ -164,6 +191,11 @@ export function IssueTable({
             <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>
               Clear
             </Button>
+            {toConfirm.length > 0 && !readOnly ? (
+              <Button variant="outline" size="sm" disabled={confirming} onClick={() => void confirmSeverity()} data-testid="confirm-severity-selection">
+                <CheckIcon /> Confirm severity ({toConfirm.length})
+              </Button>
+            ) : null}
             <Button size="sm" onClick={() => setSendOpen(true)} data-testid="send-selection">
               <SendIcon /> Send to… ({selected.length})
             </Button>

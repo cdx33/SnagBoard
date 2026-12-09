@@ -55,7 +55,21 @@ const deletedAt = () => timestamp({ withTimezone: true });
 
 export type Device = { width: number; viewportHeight: number };
 /** SPEC §4 `projects.featureDetection`: the last detection run (B11). */
-export type FeatureDetection = { at: string; screens: number; screensWithComponents: number };
+export type FeatureDetection = {
+  at: string;
+  screens: number;
+  screensWithComponents: number;
+  /** B13: unmapped component count at the last detection or unmapped-list read; absent = unknown. */
+  unmapped?: number;
+};
+/** B13 `projects.journey` (SPEC §4): the few journey stages a person marks by hand. */
+export type JourneyMark = { by: string; at: string };
+export type JourneyMarks = {
+  featuresSkipped?: JourneyMark;
+  featuresDone?: JourneyMark;
+  /** Per round number. */
+  handedOff?: Record<string, JourneyMark>;
+};
 export type FrameBox = { x: number; y: number; w: number; h: number };
 
 export const projects = pgTable(
@@ -88,6 +102,8 @@ export const projects = pgTable(
     lastClaudeExportAt: timestamp({ withTimezone: true }),
     /** B11: last feature detection run (SPEC §4); null = never ran. */
     featureDetection: jsonb().$type<FeatureDetection>(),
+    /** B13: hand-marked journey stages (SPEC §4, §8.4); null = none. */
+    journey: jsonb().$type<JourneyMarks>(),
     createdBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -229,6 +245,9 @@ export const issues = pgTable(
     featureId: text().references(() => featureCatalogue.id, { onDelete: "set null" }),
     /** Number of the original issue in the same project when this one is a duplicate (SPEC §5). */
     duplicateOf: integer(),
+    /** B13: a person confirmed the severity (SPEC §4); null = not confirmed (Claude set it). */
+    severityConfirmedAt: timestamp({ withTimezone: true }),
+    severityConfirmedBy: text(),
     authorName: text().notNull(),
     /** @deprecated B09: moved into `platformState`. Not read or written; dropped later. */
     resolvedAt: timestamp({ withTimezone: true }),

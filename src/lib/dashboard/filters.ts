@@ -21,6 +21,15 @@ export const GROUP_LABEL: Record<DashboardGroup, string> = {
   new: "New this round",
 };
 
+/** B13 triage views (SPEC §8.4): open P1/P2 with an unconfirmed severity, or open issues not handed off yet. */
+export const DASHBOARD_TRIAGE = ["unconfirmed", "not_sent"] as const;
+export type DashboardTriage = (typeof DASHBOARD_TRIAGE)[number];
+
+export const TRIAGE_LABEL: Record<DashboardTriage, string> = {
+  unconfirmed: "P1/P2 to confirm",
+  not_sent: "Not handed off",
+};
+
 export interface DashboardFilters {
   status: DashboardStatus;
   severity: Severity | null;
@@ -38,6 +47,7 @@ export interface DashboardFilters {
   /** Feature key (SPEC §8: set from the Features page); `none` = issues without a feature. */
   feature: string | null;
   group: DashboardGroup | null;
+  triage: DashboardTriage | null;
   q: string;
 }
 
@@ -53,6 +63,7 @@ export const DEFAULT_FILTERS: DashboardFilters = {
   assignee: null,
   feature: null,
   group: null,
+  triage: null,
   q: "",
 };
 
@@ -77,6 +88,7 @@ export function parseDashboardFilters(params: Params): DashboardFilters {
     assignee: first(params.assignee)?.trim().slice(0, LIMITS.assignee.max) || null,
     feature: /^[a-z0-9-]{1,80}$/.test(first(params.feature) ?? "") ? first(params.feature)! : null,
     group: oneOf(DASHBOARD_GROUPS, first(params.group)),
+    triage: oneOf(DASHBOARD_TRIAGE, first(params.triage)),
     q: (first(params.q) ?? "").trim().slice(0, 100),
   };
 }
@@ -95,6 +107,7 @@ export function filtersToSearch(f: DashboardFilters): string {
   if (f.assignee) p.set("assignee", f.assignee);
   if (f.feature) p.set("feature", f.feature);
   if (f.group) p.set("group", f.group);
+  if (f.triage) p.set("triage", f.triage);
   if (f.q) p.set("q", f.q);
   const s = p.toString();
   return s ? `?${s}` : "";
@@ -121,7 +134,14 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
     platform: f.platform ?? undefined,
     assignee: f.assignee ?? undefined,
     feature: f.feature ? [f.feature] : undefined,
+    confirmed: f.triage === "unconfirmed" ? false : undefined,
   };
+}
+
+/** B13 triage view test on one issue (the API already narrowed `unconfirmed` to unconfirmed severities). */
+export function matchesTriage(i: Pick<IssueDto, "severity" | "severityConfirmed" | "jiraKey" | "lastSentTo">, t: DashboardTriage): boolean {
+  if (t === "unconfirmed") return !i.severityConfirmed && i.severity !== "P3";
+  return i.jiraKey === null && i.lastSentTo === null;
 }
 
 export interface IssueRowContext {
@@ -149,6 +169,7 @@ export function applyDashboardFilters(
   const q = f.q.toLowerCase().replace(/^#/, "");
   const scope = f.platform ? [f.platform] : platforms;
   return list.filter((i) => {
+    if (f.triage && !matchesTriage(i, f.triage)) return false;
     if (f.group) {
       const test = GROUP_TEST[f.group];
       if (!scope.some((p) => {

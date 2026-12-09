@@ -20,6 +20,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | *(ad-hoc, no prompt file)* B10.1 | Step view fixes + UX pass: platform toggle, Align panel, two-platform review, toolbar, help, tips, control audit | B10 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B13-journey-guidance.md` | Project journey & guidance UX (journey, next step, timeline, screen status, activity, guide) | B12 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -414,6 +415,37 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   `duplicates` now answers with a `snag-changes@1` block. README.md in the ZIP describes `snag-changes@1` inline (the ZIP
   goes to claude.ai without the repo).
 
+- 2026-12-09 · B13 · **Severity confirmed** is a per-issue flag (user decision): `issues.severity_confirmed_at/_by`. Set when
+  a person creates an issue, changes its severity, clicks **Confirm {sev}** in the thread or uses "Confirm severity (n)" on a
+  dashboard selection (`POST …/issues/confirm-severity`); cleared/unset when Claude sets severity (accepted suggestions,
+  `snag-changes@1`, write API without `severityConfirmed: true`). Undoing a Claude change batch doesn't restore an earlier
+  confirmation. Migration 0008 (additive, backfills human issues).
+- 2026-12-09 · B13 · **Features stage done** = detection ran and no unmapped components are left, or "Mark done"; Skip marks it
+  skipped (user decision: integrations imported is not a condition; "Import integrations CSV" is only a helper link for the
+  team). Features is optional, so it is **never the current stage**. `featureDetection.unmapped` is written by every detection
+  run and whenever the unmapped list is computed; that refresh doesn't bump the project revision.
+- 2026-12-09 · B13 · **Round ≥ 2 Screenshots** (user decision): required = screens with issues still open from earlier rounds,
+  per platform, needing a shot uploaded in the current round; the other screens are an optional "Spot-check for regressions
+  (optional): 12 / 80" counter (= a shot uploaded this round) that never blocks the stage.
+- 2026-12-09 · B13 · **Skip / Mark done / Mark handed off: any link holder** (user decision), stored in `projects.journey`
+  (handed off per round), logged as `journey_marked` events, Undo in the toast and on the stage. A handed-off mark covers the
+  issues created before it **also in later rounds** (the latest mark of this or an earlier round counts), so round 2 doesn't
+  ask to hand off round-1 issues again.
+- 2026-12-09 · B13 · **Fixing** counts as done while a round ≥ 2 re-check is pending ("the round 2 build is here") or when only
+  P3 is open. Triage and Fixing read "Comes after the review" before the first pass (nothing looked at yet ≠ nothing to do).
+- 2026-12-09 · B13 · Progress chips in lists are computed from the issue row (no event queries): `Severity?`, `Sent` / Jira key,
+  `Fixed iOS` (when partial), `Verified` (resolved in a later round than created, via `resolvedRound`). The thread's full
+  timeline comes from events (`GET …/issues/[n]/timeline`); bulk sends and bulk Jira keys are matched by issue number.
+- 2026-12-09 · B13 · The **next-step banner** is on the step view only, at the top of the side panel (a bar under the top bar
+  shifted the canvas); hidden in re-check and below 900 px; dismissed per browser session per rule + round
+  (`sessionStorage["snag:next:<slug>"]`). On the dashboard the Journey card's Next step row is the banner.
+- 2026-12-09 · B13 · Step top bar at ≤ 1440 px: the journey label, the screen-status text and the category crumb show from 2xl
+  only, so the screen name keeps its room (icon + sr-only text below). Guide illustrations are drawn with lucide icons, not
+  screenshots. Activity paging uses the event timestamp as cursor (events sharing a timestamp at a page edge can be skipped);
+  grouping joins the latest matching group within 10 minutes even with other lines in between.
+- 2026-12-09 · B13 · Triage filter option text is "P1/P2 to confirm" (not "Severity not confirmed": it clashed with the
+  Severity select's accessible name). `/docs/claude-project.md` serves `docs/CLAUDE-PROJECT.md` read-only for the guide.
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -492,3 +524,11 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   Claude (`changes`, `changes/undo`, preview + Needs team + Undo), send templates `triage` + `claude-project-update` +
   `expects`, `docs/CLAUDE-PROJECT.md`, API/README/USE-02/USE-03. 452 unit (incl. new claude-export, cards, changes,
   duplicates, zip-stream, claude-db) and the full e2e suite (new `claude.spec`) on local Postgres; lint + typecheck green.
+- 2026-12-09 · B13 · PR (see hand-off) · Project journey & guidance UX: SPEC §1/§2/§4/§6.1/§6.2/§7/§8/§8.4/§8.5/§11, API.md;
+  migration 0008 (additive: severity confirmed, `projects.journey`, event `journey_marked`). Derived 8-stage journey + Next step
+  rules (`src/lib/journey/`, table-tested), Journey card on the dashboard, compact chip in every top bar, side-panel banner,
+  "How Snagboard works" guide (? / journey / tour), severity confirm (thread + bulk), progress chips + thread timeline, faded
+  duplicates + pin legend, per-platform screen status on map cards + status/screenshot filters, Recent activity (grouped, Show
+  all), one empty-state pattern, 5-step tour. Audit shots in `docs/ux-review/b13-before/` and `b13-after/` (with notes). 535
+  unit (incl. new journey, next-step, screen-status, timeline, progress-chips, activity, journey-db) and the full e2e suite (99,
+  new `project-journey.spec` walking every stage) on local Postgres; lint + typecheck green.

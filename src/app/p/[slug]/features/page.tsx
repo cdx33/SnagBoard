@@ -4,6 +4,10 @@ import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
 import { NameChip } from "@/components/app/name-chip";
 import { FeaturesView } from "@/components/features/features-view";
+import { TopBarJourney } from "@/components/journey/dashboard-journey";
+import { JourneyHelpButton } from "@/components/journey/help-button";
+import { JourneyActionsProvider } from "@/components/journey/journey-actions";
+import { getJourney } from "@/server/journey";
 import { ProjectEmpty, ProjectImporting } from "@/components/project/project-importing";
 import { getDisplayName } from "@/server/auth/name";
 import { getTeam } from "@/server/auth/team";
@@ -24,14 +28,32 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
   const [data, screens, team, name] = await Promise.all([listProjectFeatures(project), listStepScreens(project.id), getTeam(), getDisplayName()]);
   if (screens.length === 0) return <ProjectEmpty name={project.name} />;
   const archived = project.status === "archived";
+  const journey = await getJourney(project, { isTeam: team && !archived });
+  const platforms = orderedPlatforms(project.platforms);
   return (
-    <PageShell right={<NameChip />}>
+    <JourneyActionsProvider
+      slug={slug}
+      round={project.currentRound}
+      platforms={platforms}
+      readOnly={archived}
+      current={journey.journey.current}
+      features={data.features.map((f) => ({ key: f.key, name: f.name }))}
+    >
+    <PageShell
+      center={<TopBarJourney slug={slug} initial={journey} />}
+      right={
+        <>
+          <JourneyHelpButton />
+          <NameChip />
+        </>
+      }
+    >
       <FeaturesView
         slug={slug}
         projectId={project.id}
         projectName={project.name}
         round={project.currentRound}
-        platforms={orderedPlatforms(project.platforms)}
+        platforms={platforms}
         figmaFileKey={project.figmaFileKey}
         screens={screens.map((s) => ({ key: s.key, displayName: s.displayName, thumbUrl: s.thumbUrl, frameW: s.frameW, frameH: s.frameH }))}
         initial={data}
@@ -41,5 +63,6 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
         initialShow={initialShow}
       />
     </PageShell>
+    </JourneyActionsProvider>
   );
 }

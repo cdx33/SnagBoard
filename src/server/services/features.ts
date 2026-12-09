@@ -3,7 +3,8 @@ import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { PLATFORMS, type Platform } from "@shared/constants";
 import { detectProject, type DetectionResult, type UnmappedName } from "@shared/feature-match";
 import { AUTO_HAS_ISSUES_FROM, type FeatureStatus } from "@shared/features";
-import type { PlatformState } from "@/lib/issues/platforms";
+import { issueProgress, platformKeys, type PlatformState } from "@/lib/issues/platforms";
+import { progressChips } from "@/lib/issues/progress-chips";
 import type {
   FeatureIssueDto,
   FeatureOccurrenceDto,
@@ -66,6 +67,7 @@ export async function detectFeatures(project: Project): Promise<DetectSummary> {
     at: new Date().toISOString(),
     screens: result.summary.totalScreens,
     screensWithComponents: result.summary.screensWithComponents,
+    unmapped: unmappedCount(result.unmapped),
   };
   const statements = [
     db.delete(featureOccurrences).where(and(eq(featureOccurrences.projectId, project.id), eq(featureOccurrences.source, "auto"))),
@@ -84,7 +86,20 @@ export async function detectFeatures(project: Project): Promise<DetectSummary> {
 /** Unmapped component names of this project right now (team; fetches every annotation file). */
 export async function listUnmapped(project: Project): Promise<{ unmapped: UnmappedName[]; summary: DetectSummary }> {
   const { result } = await runDetection(project.id);
+  // B13: keep the journey's Features stage (SPEC §8.4) in step with what the list shows after Map / Ignore.
+  const count = unmappedCount(result.unmapped);
+  if (project.featureDetection && project.featureDetection.unmapped !== count) {
+    await getDb()
+      .update(projects)
+      .set({ featureDetection: { ...project.featureDetection, unmapped: count } })
+      .where(eq(projects.id, project.id));
+  }
   return { unmapped: result.unmapped, summary: result.summary };
+}
+
+/** B13: unmapped names the list shows by default (small components sit behind "Show small components"). */
+export function unmappedCount(list: readonly UnmappedName[]): number {
+  return list.filter((u) => !u.small).length;
 }
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -128,6 +143,10 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
         severity: issues.severity,
         status: issues.status,
         platformState: issues.platformState,
+        roundCreated: issues.roundCreated,
+        severityConfirmedAt: issues.severityConfirmedAt,
+        jiraKey: issues.jiraKey,
+        lastSentTo: issues.lastSentTo,
       })
       .from(issues)
       .innerJoin(screens, eq(screens.id, issues.screenId))
@@ -167,6 +186,18 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
     severity: i.severity,
     status: i.status,
     openOn: openOn(i.platformState, project.platforms),
+    chips: progressChips(
+      {
+        status: i.status,
+        severity: i.severity,
+        severityConfirmed: i.severityConfirmedAt !== null,
+        jiraKey: i.jiraKey,
+        lastSentTo: i.lastSentTo,
+        platforms: platformKeys(i.platformState),
+        progress: issueProgress(i.platformState, i.roundCreated),
+      },
+      { split: project.platforms.length > 1 },
+    ),
   }));
   return {
     features,

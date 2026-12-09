@@ -53,7 +53,7 @@ test("map: search, Enter jumps, size is remembered", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "L", exact: true })).toHaveAttribute("aria-checked", "true");
 });
 
-test("map: filter 'With open issues' and open an issue from its line", async ({ page }) => {
+test("map: filter by screen status and screenshot, and open an issue from its line", async ({ page }) => {
   await rememberName(page);
   await createIssue(page, slug, WELCOME, "Header", "Wrong colour", "P1");
   await createIssue(page, slug, WELCOME, "Button", "Label is not centred", "P2");
@@ -62,18 +62,20 @@ test("map: filter 'With open issues' and open an issue from its line", async ({ 
   await page.goto(stepUrl(SPLASH));
   await page.getByRole("button", { name: "Map" }).click();
   await expect(cards(page)).toHaveCount(4);
-  await page.getByRole("radio", { name: "With open issues" }).click();
+  await page.getByRole("radio", { name: "Has open issues" }).click();
   await expect(cards(page)).toHaveCount(2);
   const welcome = page.locator(`[data-testid="map-card"][data-screen-key="${WELCOME}"]`);
   await expect(welcome).toContainText("#1 Header");
   await expect(welcome).toContainText("#2 Button");
   await expect(welcome.getByLabel("2 open issues, worst P1")).toBeVisible();
 
-  await page.getByRole("radio", { name: "With build shot" }).click();
+  await expect(welcome.getByTestId("screen-status")).toContainText("Has open issues (2)");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("radio", { name: "Has screenshot" }).click();
   await expect(cards(page)).toHaveCount(0); // no build shots yet
-  await page.getByRole("radio", { name: "Missing build shot" }).click();
+  await page.getByRole("radio", { name: "Missing" }).click();
   await expect(cards(page)).toHaveCount(4);
-  await page.getByRole("radio", { name: "With open issues" }).click();
+  await page.getByRole("radio", { name: "Has open issues" }).click();
   await expect(cards(page)).toHaveCount(2);
 
   // An issue line opens that issue on its screen (another screen: it navigates first).
