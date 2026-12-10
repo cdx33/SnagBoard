@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveIcon, ArchiveRestoreIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, CopyIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -27,7 +27,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DuplicateDialog } from "@/components/projects/duplicate-dialog";
 import { requestJson } from "@/lib/api-client";
+import { copyMarkerText } from "@/lib/duplicate/schemas";
 import { formatDate, plural } from "@/lib/format";
 import { PROJECT_NAME_MAX } from "@/lib/import/schemas";
 
@@ -40,12 +42,15 @@ export interface ProjectCardData {
   createdAt: string;
   screenCount: number;
   openIssueCount: number;
+  /** B15.2: set when this project is a duplicate; `copying` while its files are still being copied. */
+  copiedFrom?: { name: string; at: string; copying: boolean } | null;
 }
 
 export function ProjectCard({ project }: { project: ProjectCardData }) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
-  const importing = project.status === "importing";
+  const [dialog, setDialog] = useState<"rename" | "delete" | "duplicate" | null>(null);
+  const copying = project.copiedFrom?.copying === true;
+  const importing = project.status === "importing" && !copying;
 
   async function setArchived(archived: boolean, version = project.version, undoable = true) {
     try {
@@ -66,7 +71,8 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
     <li className="relative flex flex-col gap-3 rounded-xl border bg-white p-4 hover:border-neutral-300" aria-label={project.name}>
       <div className="flex items-start gap-2">
         <Link
-          href={importing ? `/import?resume=${project.id}` : `/p/${project.slug}`}
+          href={importing ? `/import?resume=${project.id}` : copying ? "#" : `/p/${project.slug}`}
+          onClick={copying ? (e) => { e.preventDefault(); setDialog("duplicate"); } : undefined}
           className="min-w-0 flex-1 font-medium after:absolute after:inset-0 hover:underline"
         >
           <span className="line-clamp-2" title={project.name}>
@@ -92,6 +98,11 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
                 <ArchiveIcon /> Archive
               </DropdownMenuItem>
             ) : null}
+            {project.status === "ready" || project.status === "archived" ? (
+              <DropdownMenuItem onSelect={() => setDialog("duplicate")}>
+                <CopyIcon /> Duplicate project…
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
               <Trash2Icon /> Delete…
@@ -104,7 +115,22 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
         {formatDate(project.createdAt)} · {plural(project.screenCount, "screen")} · {plural(project.openIssueCount, "open issue")}
       </p>
 
-      {importing ? (
+      {project.copiedFrom ? (
+        <p className="text-muted-foreground -mt-1 text-xs" data-testid="copy-marker">
+          {copyMarkerText(project.copiedFrom)}
+        </p>
+      ) : null}
+
+      {copying ? (
+        <div className="relative z-10 flex items-center gap-2">
+          <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
+            Copying…
+          </Badge>
+          <Button size="sm" onClick={() => setDialog("duplicate")}>
+            Resume
+          </Button>
+        </div>
+      ) : importing ? (
         <div className="relative z-10 flex items-center gap-2">
           <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
             Import incomplete
@@ -120,6 +146,12 @@ export function ProjectCard({ project }: { project: ProjectCardData }) {
       ) : null}
 
       <RenameDialog project={project} open={dialog === "rename"} onClose={() => setDialog(null)} />
+      <DuplicateDialog
+        open={dialog === "duplicate"}
+        onClose={() => setDialog(null)}
+        source={project}
+        resume={copying ? { projectId: project.id, slug: project.slug, name: project.name } : null}
+      />
       <DeleteDialog project={project} open={dialog === "delete"} onClose={() => setDialog(null)} />
     </li>
   );

@@ -21,6 +21,8 @@ import { TopBarJourney } from "@/components/journey/dashboard-journey";
 import { JourneyHelpButton } from "@/components/journey/help-button";
 import { JourneyActionsProvider } from "@/components/journey/journey-actions";
 import { JourneyCard } from "@/components/journey/journey-card";
+import { ProjectMenu } from "@/components/project/project-menu";
+import { copyMarkerText } from "@/lib/duplicate/schemas";
 import { ProjectEmpty, ProjectImporting } from "@/components/project/project-importing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +48,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const { slug } = await params;
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
-  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
+  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} slug={project.slug} copying={project.copiedFrom?.progress !== undefined} />;
   // Visual facts backfill (SPEC §9.4): a few missing ones per visit, after the page is sent.
   backfillLater(project.id);
 
@@ -145,6 +147,11 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
           {project.name}
         </h1>
         {archived ? <Badge variant="secondary">Archived</Badge> : null}
+        {project.copiedFrom ? (
+          <Badge variant="outline" data-testid="copy-marker">
+            {copyMarkerText(project.copiedFrom)}
+          </Badge>
+        ) : null}
         <span className="text-muted-foreground text-sm">Dashboard · Round {project.currentRound}</span>
         <span className="ml-auto" />
         <JourneyHelpButton />
@@ -161,6 +168,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             </Link>
           </Button>
         ) : null}
+        {team ? <ProjectMenu project={{ id: project.id, name: project.name }} /> : null}
       </div>
       {archived ? (
         <p role="note" className="mb-6 rounded-lg border bg-neutral-100 px-4 py-2 text-sm text-neutral-700">

@@ -12,7 +12,7 @@ import { maybeCompleteFirstPass } from "./steps";
 export type ProjectListItem = Pick<
   typeof projects.$inferSelect,
   "id" | "slug" | "name" | "status" | "currentRound" | "createdAt" | "updatedAt" | "version"
-> & { screenCount: number; openIssueCount: number };
+> & { screenCount: number; openIssueCount: number; copiedFrom: { name: string; at: string; copying: boolean } | null };
 
 /** Team only — never call for non-team users (SPEC §2: never list projects to them). */
 export async function listProjects(): Promise<ProjectListItem[]> {
@@ -28,6 +28,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
         createdAt: projects.createdAt,
         updatedAt: projects.updatedAt,
         version: projects.version,
+        copiedFrom: projects.copiedFrom,
       })
       .from(projects)
       .where(isNull(projects.deletedAt))
@@ -45,7 +46,11 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   ]);
   const screensBy = new Map(screenCounts.map((r) => [r.projectId, r.n]));
   const issuesBy = new Map(issueCounts.map((r) => [r.projectId, r.n]));
-  return rows.map((p) => ({ ...p, screenCount: screensBy.get(p.id) ?? 0, openIssueCount: issuesBy.get(p.id) ?? 0 }));
+  return rows.map(({ copiedFrom, ...p }) => ({
+    ...p,
+    copiedFrom: copiedFrom ? { name: copiedFrom.name, at: copiedFrom.at, copying: copiedFrom.progress !== undefined } : null,
+    screenCount: screensBy.get(p.id) ?? 0, openIssueCount: issuesBy.get(p.id) ?? 0,
+  }));
 }
 
 /** Cached per request, so `generateMetadata` and the page share one query. */

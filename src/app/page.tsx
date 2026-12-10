@@ -102,6 +102,7 @@ function ProjectList({ projects }: { projects: ProjectListItem[] }) {
     createdAt: p.createdAt.toISOString(),
     screenCount: p.screenCount,
     openIssueCount: p.openIssueCount,
+    copiedFrom: p.copiedFrom,
   });
   const active = projects.filter((p) => p.status !== "archived");
   const archived = projects.filter((p) => p.status === "archived");

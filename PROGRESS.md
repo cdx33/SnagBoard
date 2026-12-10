@@ -22,6 +22,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B13-journey-guidance.md` | Project journey & guidance UX (journey, next step, timeline, screen status, activity, guide) | B12 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B14-claude-hub.md` | Getting-started guide, Claude setup wizard, live hub, visual facts | B13 | Opus 5.5 | high | **on** |
+| [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -483,6 +484,16 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-10 · B14 · Getting started guide done marks live in `localStorage["snag:guide"]` (read with
   `useSyncExternalStore`); the URL follows the step with `history.replaceState`. The guide text for USE-04 is checked
   against the prompt file by a unit test.
+- 2026-12-10 · B15.2 · **Duplicate project is two stages, not one request.** Rows are copied in one atomic `db.batch` into a new project that
+  stays `importing` (so the existing "still importing" gates hide it), then `POST /api/projects/<newId>/copy` copies files for ~20 s per call
+  and stores `projects.copiedFrom.progress` (new jsonb column, migration 0010, plus event type `project_copied`). Resume = call it again.
+  While copying, `packageId` is `copy:<id>` (the partial unique index on importing packages would otherwise block a copy next to an unfinished
+  import of the same package); the real id is restored when the last file is copied. Storage got `copy(from, to)` (R2 `CopyObject`; a missing
+  source is skipped and counted).
+- 2026-12-10 · B15.2 · **Options:** the brief's three toggles are Issues & replies, Build shots, "Reviews, rounds and features". Issues force
+  Build shots on (build-side issues sit on a shot; also enforced by the API with 422). With rounds off everything is clamped to round 1. The copy
+  gets a fresh Claude hub row (new key, disabled); setup ticks/baseline are not copied. Soft-deleted rows are copied too. The source is read
+  without a snapshot (rows are read one table at a time), so a write in the same few hundred ms may be missed. Not copied: `lastClaudeExportAt`.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -576,3 +587,5 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   wizard (Outputs, step ⋯, `?setup=claude`, journey chip), hub `/c/<key>/…` (13 pages, md + json), baseline preset, server
   visual facts (sharp) + Measured + Copy card, demo package import. 573 unit (new guide, hub, hub-db, visual-facts) and the
   full e2e suite (new `claude-hub.spec`) on local Postgres; lint + typecheck green.
+- 2026-12-10 · B15.2 · PR (see hand-off) · Duplicate project: SPEC §2/§4/§10.1, API.md; card ⋯ + dashboard ⋯ dialog with progress/resume, "Copy of …" marker;
+  5 DB + 3 schema + 2 storage unit tests (counts, numbers, images, delete-original-keeps-copy, resume, options); lint + typecheck green.

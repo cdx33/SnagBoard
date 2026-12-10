@@ -37,6 +37,9 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
   if (resumeId) {
     const project = z.uuid().safeParse(resumeId).success ? await getProjectById(resumeId) : null;
     if (!project) return <Message title="Import not found" body="This import no longer exists. Start a new project instead." />;
+    if (project.copiedFrom?.progress) {
+      return <Message title="This project is a copy" body={`“${project.name}” is still copying its images.`} href={`/p/${project.slug}`} cta="Open it to resume" />;
+    }
     if (project.status !== "importing") {
       return (
         <Message title="This import is finished" body={`“${project.name}” is ready.`} href={`/p/${project.slug}`} cta="Open project" />

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { localUploadQuery } from "./local-signing";
 import { assertPrefix, assertValidKey, joinPublicUrl, keyFromPublicUrl, type Storage } from "./types";
@@ -72,6 +72,20 @@ export function createLocalStorage(config: LocalStorageConfig): Storage {
         if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw err;
       }
+    },
+    async copy(from, to) {
+      const src = localPath(root, from);
+      const dst = localPath(root, to);
+      await mkdir(dirname(dst), { recursive: true });
+      const tmp = `${dst}.${randomUUID()}.tmp`;
+      try {
+        await copyFile(src, tmp);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+        throw err;
+      }
+      await rename(tmp, dst);
+      return true;
     },
     async deletePrefix(prefix) {
       assertPrefix(prefix);

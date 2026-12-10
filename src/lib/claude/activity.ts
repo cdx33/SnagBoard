@@ -94,6 +94,10 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
         .join(" + ");
       return d.undoOf ? `undid Claude changes (${what || "nothing"})` : `applied Claude changes (${what || "nothing"})`;
     }
+    case "project_copied": {
+      const from = obj(d.from);
+      return `copied from ${str(from?.name) ?? "another project"}`;
+    }
     case "journey_marked": {
       const mark = MARK_WORD[str(d.mark) ?? ""] ?? "journey stage marked";
       return d.undo ? `undid "${mark}"` : `${mark}${typeof d.round === "number" && d.mark === "handed_off" ? ` (round ${d.round})` : ""}`;

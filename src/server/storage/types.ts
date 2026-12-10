@@ -28,6 +28,8 @@ export interface Storage {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** Size of a stored file, or null when it doesn't exist. */
   head(key: string): Promise<{ size: number } | null>;
+  /** Copies a file inside the store without downloading it (R2 CopyObject). Returns false when `from` doesn't exist. */
+  copy(from: string, to: string): Promise<boolean>;
   /** Deletes every file under `prefix` (must end with `/`). Returns how many were deleted. */
   deletePrefix(prefix: string): Promise<number>;
   /** Throws when the store can't be reached (health check). */

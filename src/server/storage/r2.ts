@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
@@ -87,6 +88,20 @@ export function createR2Storage(config: R2StorageConfig, client: S3Client = crea
         return { size: res.ContentLength ?? 0 };
       } catch (err) {
         if (isNotFound(err)) return null;
+        throw err;
+      }
+    },
+    async copy(from, to) {
+      assertValidKey(from);
+      assertValidKey(to);
+      try {
+        // Server-side: R2 copies the bytes (and content type) itself; nothing passes through us.
+        await client.send(
+          new CopyObjectCommand({ Bucket, Key: to, CopySource: `${Bucket}/${from.split("/").map(encodeURIComponent).join("/")}`, MetadataDirective: "COPY" }),
+        );
+        return true;
+      } catch (err) {
+        if (isNotFound(err)) return false;
         throw err;
       }
     },
