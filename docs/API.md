@@ -202,6 +202,7 @@ curl "<app>/c/<key>/issue/12.json"
 |---|---|---|
 | `GET /api/p/<slug>/claude-hub` | Link | `{ "isTeam", "project": {name, slug, round, platforms}, "enabled", "url" (team only, else null), "keyCreatedAt", "lastUsedAt", "steps": {step: {by, at}}, "baseline", "newSinceBaseline", "stale" }`. Not cached. |
 | `POST /api/p/<slug>/claude-hub` | Team | `{ "action": "enable" \| "disable" \| "rotate" }`. Enable creates a key the first time (then reuses it); rotate makes a new one (the old URL answers `404`). Returns the same JSON as `GET`. |
+| `POST /api/p/<slug>/claude-hub/test` | Team | Test hub: loads `robots.txt` and the hub index from the server as `Claude-User` (non-browser user agent). `{ "ok", "message" }`; says when robots.txt or a bot rule would block Claude. |
 | `POST /api/p/<slug>/claude-hub/steps` | Browser (or passcode) | Tick a wizard step: `{ "step": "project"\|"instructions"\|"baseline"\|"hub"\|"question", "done": true\|false }`. Allowed on archived projects. |
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
