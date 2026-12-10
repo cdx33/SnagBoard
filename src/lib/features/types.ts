@@ -1,5 +1,6 @@
 import type { ProgressChip } from "@/lib/issues/progress-chips";
 import type { IssueStatus, Platform, Severity } from "@shared/constants";
+import type { MatchableSource } from "@shared/design-context";
 import type { FeatureKind, FeaturePlatformStates } from "@shared/features";
 
 /** API shapes for the project features checklist (SPEC §8.1). */
@@ -28,6 +29,10 @@ export interface FeatureOccurrenceDto {
   screenKey: string;
   box: FrameBox | null;
   source: "auto" | "manual";
+  /** The layer/component name (or design note text) that matched. */
+  matchedName: string;
+  /** Set when the occurrence was found in a design note, not a name (SPEC §8.3). */
+  via: MatchableSource | null;
 }
 
 /** A linked live, non-suggested issue (for counts, the drawer and the expanded row). */
@@ -69,6 +74,13 @@ export interface FeatureScreenInfo {
   thumbUrl: string;
   frameW: number;
   frameH: number;
+  /** Full design image (Lightbox). */
+  imageUrl: string;
+  imageW: number;
+  imageH: number;
+  stateLabel: string | null;
+  /** Short label notes from the design (state hints, SPEC §8.1). */
+  labels: string[];
 }
 
 /** Linked issues open on `platform` (any platform when null). */
