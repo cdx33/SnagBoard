@@ -125,7 +125,7 @@ test("Set up Claude project: ticks, baseline ZIP, stale hint, live hub with Test
   const url = (await w.getByTestId("copy-hub-url-text").textContent())!;
   expect(url).toMatch(new RegExp(`^${ORIGIN}/c/[2-9a-zA-Z]{24}/index\\.md$`));
   await w.getByTestId("hub-test").click();
-  await expect(w.getByTestId("hub-test-result")).toContainText(/Reachable · index ≈ [\d,]+ tokens · 2 open issues/);
+  await expect(w.getByTestId("hub-test-result")).toContainText(/Reachable as Claude-User · robots.txt allows it · index ≈ [\d,]+ tokens · 2 open issues/);
   await w.getByTestId("setup-done").click();
 
   // Instructions now carry the hub URL.
@@ -202,4 +202,52 @@ test("a build issue on a pasted shot shows Measured; Copy card for Claude copies
   await page.getByTestId("copy-card").click();
   const toast = page.getByText(/Card copied|downloaded SNAG-\d+\.png/).first();
   await expect(toast).toBeVisible({ timeout: 15_000 });
+});
+
+test("Set up Claude project fits a 1280 px window; robots.txt opens only /c/ to Claude-User; Test hub is honest", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await unlock(page);
+  // A long production address (custom domain) must not widen the dialog.
+  await page.route(`**/api/p/${slug}/claude-hub`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as { url: string | null };
+    if (body.url) body.url = body.url.replace(ORIGIN, "https://snagboard-design-review.example-company-name.vercel.app");
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto(`${dashboardUrl()}?setup=claude`);
+  const dialog = wizard(page);
+  await expect(dialog).toBeVisible();
+  const fits = async () => {
+    const box = await dialog.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const id of ["setup-next"]) {
+      const b = await page.getByTestId(id).boundingBox();
+      expect(b!.x + b!.width).toBeLessThanOrEqual(box!.x + box!.width);
+    }
+  };
+  await dialog.getByTestId("setup-step-instructions").click();
+  await fits();
+  await expect(dialog.getByTestId("copy-instructions")).toBeVisible();
+  const copy = await dialog.getByTestId("copy-instructions").boundingBox();
+  expect(copy!.x + copy!.width).toBeLessThanOrEqual(1280);
+
+  await dialog.getByTestId("setup-step-hub").click();
+  if (await dialog.getByTestId("hub-enable").count()) await dialog.getByTestId("hub-enable").click();
+  await expect(dialog.getByTestId("copy-hub-url")).toBeVisible();
+  await fits();
+  await dialog.getByTestId("setup-step-project").click();
+  await fits();
+
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("User-Agent: Claude-User\nUser-Agent: ChatGPT-User\nUser-Agent: Perplexity-User\nAllow: /c/\nDisallow: /");
+  expect(robots).toContain("User-Agent: *\nDisallow: /");
+
+  await dialog.getByTestId("setup-step-hub").click();
+  await dialog.getByTestId("hub-test").click();
+  await expect(dialog.getByTestId("hub-test-result")).toContainText("Reachable as Claude-User");
+  await expect(dialog.getByTestId("hub-troubleshoot")).toBeVisible();
 });

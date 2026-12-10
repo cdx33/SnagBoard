@@ -32,7 +32,8 @@ Other ways to get data to Claude still work. **Export for Claude** gives a ZIP w
 4. **Connect the live hub.** The team clicks **Enable**, and the hub link appears in the instructions from step 2.
    Paste the instructions again if you copied them before enabling. **Test hub** loads the index page the way Claude
    would and shows whether it can be reached, its size in tokens and the issue count. Claude can only reach the
-   production address; preview deployments may be protected.
+   production address; preview deployments may be protected. The test runs on the server with Claude's user agent
+   (`Claude-User`) and checks `robots.txt` for it.
 5. **First question.** Copy the full-overview prompt and ask it in a new chat in the Project.
 
 When all five are ticked, the dashboard's journey card shows **Claude set up ✓**.
@@ -69,6 +70,21 @@ The first question the wizard offers:
 ```
 Give me a full overview of <project name>: the numbers per platform, what is blocking sign-off, and the 5 issues to fix first (SNAG-n, with why).
 ```
+
+### If Claude says it can't fetch the hub
+
+Claude's fetcher honours `robots.txt` and is stopped by bot protection, so "blocks automated fetching" means one of:
+
+- **robots.txt.** Snagboard closes everything to crawlers but allows `/c/` for the user-initiated fetchers
+  `Claude-User`, `ChatGPT-User` and `Perplexity-User`. Open `/robots.txt` on the production address and check those lines.
+  Hub pages stay `X-Robots-Tag: noindex`, which stops indexing, not fetching.
+- **Vercel Firewall / bot protection.** In Vercel → your project → Firewall, no rule or Attack Challenge Mode may
+  challenge or deny `/c/*` for non-browser user agents. Exempt `/c/*`: the key in the URL is the access control, and the
+  hub is rate-limited to 120 requests per minute per key.
+- **Preview deployments** are behind Deployment Protection. Use the production address.
+- Paste the link as a plain URL in the chat. As a fallback, upload the baseline ZIP to Knowledge.
+
+**Test hub** reports which of these it hit.
 
 ## 4. Keeping it fresh
 

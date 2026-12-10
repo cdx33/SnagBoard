@@ -95,20 +95,12 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
     }
   };
 
-  const testHub = async (url: string) => {
+  const testHub = async () => {
     setTest(null);
     try {
-      const [md, json] = await Promise.all([
-        fetch(url, { cache: "no-store" }),
-        fetch(url.replace(/\.md$/, ".json"), { cache: "no-store" }).then((r) => (r.ok ? (r.json() as Promise<{ data?: { headline?: { all?: { open?: number } } } }>) : null)),
-      ]);
-      if (!md.ok) return setTest({ ok: false, message: md.status === 404 ? "Not reachable: the hub is off or the link is old." : `Not reachable (HTTP ${md.status}).` });
-      const text = await md.text();
-      const tokens = Math.ceil(text.length / 4);
-      const open = json?.data?.headline?.all?.open;
-      setTest({ ok: true, message: `Reachable · index ≈ ${tokens.toLocaleString("en-US")} tokens · ${open ?? "?"} open issue${open === 1 ? "" : "s"}` });
+      setTest(await postJson<HubTest>(`${claudeHubKey(slug)}/test`, {}));
     } catch {
-      setTest({ ok: false, message: "Not reachable from this browser. Check your connection." });
+      setTest({ ok: false, message: "Couldn't run the test. Check your connection and try again." });
     }
   };
 
@@ -119,7 +111,7 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="setup-claude">
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-2xl" data-testid="setup-claude">
         <DialogHeader>
           <DialogTitle>Set up Claude project</DialogTitle>
           <DialogDescription>
@@ -235,7 +227,7 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
                           {data.keyCreatedAt ? ` · link made ${when(data.keyCreatedAt)}` : ""}
                         </p>
                         <div className="flex flex-wrap gap-2">
-                          <Button size="sm" onClick={() => void testHub(data.url!)} data-testid="hub-test">
+                          <Button size="sm" onClick={() => void testHub()} data-testid="hub-test">
                             Test hub
                           </Button>
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => void hubAction("rotate")} data-testid="hub-rotate">
@@ -253,6 +245,15 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
                         <p className="text-muted-foreground text-xs">
                           Claude must reach this link from the internet: use the production address, not a protected preview.
                         </p>
+                        <details className="text-xs" data-testid="hub-troubleshoot">
+                          <summary className="cursor-pointer">Claude says it can&apos;t fetch the link?</summary>
+                          <ul className="mt-1 list-disc space-y-1 pl-4">
+                            <li>Test hub must say Reachable. It checks robots.txt for Claude-User and loads the page like Claude does.</li>
+                            <li>Paste the link into the chat as a plain URL, and turn on web search / &quot;Allow Claude to fetch pages&quot; if it asks.</li>
+                            <li>In Vercel → Firewall, no bot protection or &quot;Attack Challenge Mode&quot; may cover /c/*.</li>
+                            <li>Still blocked? Upload the baseline ZIP to Knowledge: it works without the link.</li>
+                          </ul>
+                        </details>
                       </>
                     ) : (
                       <Button size="sm" disabled={busy} onClick={() => void hubAction("enable")} data-testid="hub-enable">
@@ -285,7 +286,7 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
           </section>
         )}
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="flex-row justify-between gap-2">
           <Button variant="ghost" disabled={at === 0} onClick={() => setStep(SETUP_STEPS[at - 1]!)}>
             Back
           </Button>
