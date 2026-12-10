@@ -69,7 +69,7 @@ export function renderLiveMarkdown(c: ClaudeDataset): string {
 }
 
 /** `snagboard-<project>-<yyyymmdd-hhmm>.zip` (UTC). */
-export function claudeZipName(projectName: string, at: Date): string {
+export function claudeZipName(projectName: string, at: Date, suffix?: string): string {
   const kebab =
     projectName
       .normalize("NFKD")
@@ -79,5 +79,5 @@ export function claudeZipName(projectName: string, at: Date): string {
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "project";
   const iso = at.toISOString();
-  return `snagboard-${kebab}-${iso.slice(0, 10).replace(/-/g, "")}-${iso.slice(11, 16).replace(":", "")}.zip`;
+  return `snagboard-${kebab}${suffix ? `-${suffix}` : ""}-${iso.slice(0, 10).replace(/-/g, "")}-${iso.slice(11, 16).replace(":", "")}.zip`;
 }

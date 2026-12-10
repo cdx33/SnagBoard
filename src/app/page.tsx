@@ -5,14 +5,17 @@ import { LockButton } from "@/components/app/lock-button";
 import { NameChip } from "@/components/app/name-chip";
 import { PageShell } from "@/components/app/top-bar";
 import { UnlockForm } from "@/components/app/unlock-form";
+import { GettingStarted } from "@/components/guide/getting-started";
 import { ProjectCard, type ProjectCardData } from "@/components/projects/project-card";
 import { Button } from "@/components/ui/button";
 import { getTeam } from "@/server/auth/team";
 import { listProjects, type ProjectListItem } from "@/server/services/projects";
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const guideParam = (await searchParams).guide;
+  const guide = typeof guideParam === "string" ? guideParam : null;
   const team = await getTeam();
-  if (!team) return <VisitorHome />;
+  if (!team) return <VisitorHome guide={guide} />;
   const projects = await listProjects();
   return (
     <PageShell
@@ -38,15 +41,26 @@ export default async function HomePage() {
           </Button>
         </div>
       </div>
+      <div className="mb-8">
+        <GettingStarted
+          isTeam
+          collapsible
+          initial={guide}
+          projects={projects.filter((p) => p.status === "ready").map((p) => ({ slug: p.slug, name: p.name }))}
+        />
+      </div>
       {projects.length === 0 ? <EmptyProjects /> : <ProjectList projects={projects} />}
     </PageShell>
   );
 }
 
-function VisitorHome() {
+function VisitorHome({ guide }: { guide: string | null }) {
   return (
     <PageShell right={<NameChip />}>
-      <div className="mx-auto mt-16 flex max-w-sm flex-col gap-6">
+      <div className="mx-auto mt-8 max-w-3xl">
+        <GettingStarted isTeam={false} initial={guide} />
+      </div>
+      <div className="mx-auto mt-10 flex max-w-sm flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-xl font-semibold">Ask your team for a project link</h1>
           <p className="text-muted-foreground">

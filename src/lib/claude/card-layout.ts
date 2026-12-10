@@ -281,4 +281,4 @@ export function screenFileNames(key: string, platform: string, tileCount: number
   return Array.from({ length: tileCount }, (_, n) => `images/screens/${key}-${platform}-${n + 1}.png`);
 }
 
-export const cardFileName = (n: number) => `images/issues/SNAG-${n}.png`;
+export const cardFileName = (n: number, layout: "folders" | "flat" = "folders") => (layout === "flat" ? `SNAG-${n}.png` : `images/issues/SNAG-${n}.png`);

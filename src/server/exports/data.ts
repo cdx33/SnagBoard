@@ -6,6 +6,7 @@ import { figmaFrameUrl } from "@/lib/step/types";
 import { sortExportIssues } from "@/lib/exports/format";
 import { expectedSpecs } from "@/lib/exports/specs";
 import { specLine } from "@shared/expected-specs";
+import { factsLine } from "@shared/visual-facts";
 import type {
   ExportCounts,
   ExportDataset,
@@ -102,7 +103,7 @@ export async function loadExportData(
     [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
   );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@5 stays as it is).
+    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@6 stays as it is).
     const { id, version, replyCount, featureId, severityConfirmed, progress, ...i } = dto;
     void version;
     void replyCount;
@@ -121,6 +122,7 @@ export async function loadExportData(
         : opts.specs && (i.target === "design" || shot)
           ? expectedSpecs(i, annotations.get(i.screenKey) ?? null, shot)
           : null,
+      measured: factsLine(i.visualFacts),
     };
   });
 

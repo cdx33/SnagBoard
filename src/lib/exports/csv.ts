@@ -46,6 +46,7 @@ function description(d: ExportDataset, i: ExportIssue, screen: ExportScreen | un
   if (i.assignee) lines.push(`Assignee: ${i.assignee}`);
   if (i.feature) lines.push(`Feature: ${featureText(i.feature)}`);
   if (i.expected) lines.push(`Expected (design specs): ${i.expected}`);
+  if (i.measured) lines.push(`Measured: ${i.measured}`);
   lines.push(`Severity: ${i.severity} · Round created: ${i.roundCreated}`, "", i.body.trim(), "", `Snagboard: ${issueUrl(d, i.screenKey, i.number, p)}`);
   if (screen) lines.push(`Figma: ${screen.figmaLink}`);
   lines.push(`Image: ${cropUrl(d, i.number, p)}`);

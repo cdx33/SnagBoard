@@ -30,7 +30,7 @@ test("download each export from the dashboard", async ({ page }) => {
   const md = await download(page, "export-report");
   expect(md.name).toBe(`snag-report-${slug}.md`);
   expect(md.text).toContain("# Snag report — ");
-  expect(md.text).toContain("<!-- snag-report@5 -->");
+  expect(md.text).toContain("<!-- snag-report@6 -->");
   expect(md.text).toContain("### SNAG-1 · P1 · ");
   expect(md.text).toContain("### SNAG-2 · P2 · ");
   expect(md.text).toContain(`/p/${slug}/s/${WELCOME}?issue=1`);

@@ -18,9 +18,9 @@ import {
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@5" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@6" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@5";
+export const REPORT_FORMAT = "snag-report@6";
 
 function quote(text: string): string {
   return text
@@ -51,6 +51,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
     `- **Where:** ${whereText(i)}`,
   ];
   if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
+  if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
   lines.push("- **Description:**", quote(i.body));
   const links = [`[Open in Snagboard](${issueUrl(d, i.screenKey, i.number, p)})`];
   if (screen) links.push(`[Figma frame](${screen.figmaLink})`);

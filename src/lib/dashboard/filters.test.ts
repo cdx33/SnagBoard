@@ -35,6 +35,7 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  visualFacts: null,
   featureId: null,
   duplicateOf: null,
   duplicates: [],

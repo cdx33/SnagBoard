@@ -105,6 +105,7 @@ export function StepTopBar({
   onReviewOrder,
   onPasteFromClaude,
   onExportClaude,
+  onSetupClaude,
   onDeleteScreen,
   readOnly,
   recheck,
@@ -140,6 +141,8 @@ export function StepTopBar({
   onReviewOrder: (order: ReviewOrder) => void;
   onPasteFromClaude: () => void;
   onExportClaude: () => void;
+  /** ⋯ → Set up Claude project (SPEC §8.7). */
+  onSetupClaude?: () => void;
   /** Team only (SPEC §2); absent for everyone else and when read-only. */
   onDeleteScreen?: () => void;
   readOnly: boolean;
@@ -267,6 +270,11 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onExportClaude}>
               <PackageIcon /> Export for Claude…
             </DropdownMenuItem>
+            {onSetupClaude ? (
+              <DropdownMenuItem onSelect={onSetupClaude} data-testid="menu-setup-claude">
+                <SparklesIcon /> Set up Claude project…
+              </DropdownMenuItem>
+            ) : null}
             {readOnly ? null : (
               <DropdownMenuItem onSelect={onPasteFromClaude}>
                 <SparklesIcon /> Paste from Claude…

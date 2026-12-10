@@ -33,7 +33,8 @@ export function buildClaudeJson(c: ClaudeDataset, cards: ReadonlyMap<number, Cla
     scope: {
       filter: base.filter,
       filterText: filterText(d.filter),
-      mode: c.live ? "live" : c.options.mode,
+      mode: c.hub ? "hub" : c.live ? "live" : c.options.mode,
+      layout: c.options.layout ?? "folders",
       since: c.since,
       cards: c.options.cards,
       screens: c.options.screens,

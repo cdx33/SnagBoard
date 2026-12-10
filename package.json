@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
+    "facts:backfill": "tsx --conditions=react-server scripts/backfill-visual-facts.ts",
     "storage:cors": "tsx scripts/r2-cors.ts",
     "storage:smoke": "tsx scripts/r2-smoke.ts",
     "package:scan": "tsx packager/cli.ts scan",

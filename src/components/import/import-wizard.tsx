@@ -43,7 +43,7 @@ const STEP_TITLES: Record<StepId, string> = {
 };
 
 /** Import wizard (SPEC §10). Nothing is uploaded before the final Import click. */
-export function ImportWizard({ initialInbox, resume }: { initialInbox: string | null; resume: ResumeTarget | null }) {
+export function ImportWizard({ initialInbox, resume, demo = false }: { initialInbox: string | null; resume: ResumeTarget | null; demo?: boolean }) {
   const router = useRouter();
   const [pkg, setPkg] = useState<LoadedPackage | null>(null);
   const [step, setStep] = useState<StepId>("choose");
@@ -186,7 +186,7 @@ export function ImportWizard({ initialInbox, resume }: { initialInbox: string | 
 
       <h1 className="text-xl font-semibold">{resume && step === "choose" ? "Resume import" : STEP_TITLES[step]}</h1>
 
-      {step === "choose" ? <StepChoose initialInbox={initialInbox} resume={resume} onLoaded={onLoaded} /> : null}
+      {step === "choose" ? <StepChoose initialInbox={initialInbox} resume={resume} demo={demo} onLoaded={onLoaded} /> : null}
 
       {step === "summary" && pkg ? (
         <StepSummary

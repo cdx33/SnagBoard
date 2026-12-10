@@ -9,9 +9,10 @@ import type { ClaudeCard, ClaudeDataset, ClaudeFile } from "./types";
 
 const kb = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`);
 
-export function dataDictionary(c: Pick<ClaudeDataset, "data" | "live">): string[] {
+export function dataDictionary(c: { data: Pick<ClaudeDataset["data"], "appUrl" | "project">; live: boolean; options?: Pick<ClaudeDataset["options"], "layout"> }): string[] {
   const d = c.data;
   const base = projectUrl(d);
+  const flat = c.options?.layout === "flat";
   return [
     "## Data dictionary",
     "",
@@ -28,7 +29,7 @@ export function dataDictionary(c: Pick<ClaudeDataset, "data" | "live">): string[
     "- **Expected (design specs)**: the font, size/line height and colour (or layer size) of the design element under the issue.",
     `- **Platforms**: ${d.project.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}. A *build shot* is an app screenshot for one platform; a *screen* is one Figma frame.`,
     `- **Jira**: key when a ticket exists. Label per issue \`${jiraLabel(d.project.slug, 12).replace("-12", "-<n>")}\`.`,
-    `- **Issue card** (${c.live ? "the `card.png` URL on each issue's Card line" : "`images/issues/SNAG-<n>.png`"}): left = design crop, right = the same region of the current build shot at the same scale, the pin/box drawn on both; caption = ID · severity · status per platform · screen › element, then the expected spec. "DESIGN ONLY" = no build shot on that platform yet.`,
+    `- **Issue card** (${c.live ? "the `card.png` URL on each issue's Card line" : flat ? "`SNAG-<n>.png`" : "`images/issues/SNAG-<n>.png`"}): left = design crop, right = the same region of the current build shot at the same scale, the pin/box drawn on both; caption = ID · severity · status per platform · screen › element, then the expected spec. "DESIGN ONLY" = no build shot on that platform yet.`,
     ...(c.live ? [] : ["- **Full screen** (`images/screens/<screen key>-<platform>[-<k>].png`, only when included): design | build side by side, numbered markers = issue numbers."]),
     `- **Links**: issue \`${base}/s/<screen key>?issue=<n>&platform=<ios|android>\` · card image \`${d.appUrl}/api/p/${d.project.slug}/issues/<n>/card.png?platform=<ios|android>\` · live link \`${base}/claude.md\`.`,
     `- **Changes back**: Snagboard → Paste from Claude reads a \`snag-changes@1\` JSON block: \`{"format": "snag-changes@1", "project": "${d.project.slug}", "note": "<one line>", "changes": [{"issue": 14, "set": {"duplicateOf": 12}}, {"issue": 21, "set": {"severity": "P1"}}]}\`. \`set\` fields: severity (P1–P3), type (or null), assignee (or null), duplicateOf (or null), jiraKey (or null), status (open · resolved · wont_fix, or {"ios": …, "android": …}). \`{"new": {…}}\` items are new suggestions (\`snag-suggestions@1\` items). A person previews every change before it is applied.`,
@@ -68,13 +69,13 @@ export function renderReadme(
     "",
     `<!-- ${CLAUDE_EXPORT_FORMAT} -->`,
     "",
-    ...(c.live ? [] : filesSection(cardCount, screenFiles.length, sizes)),
+    ...(c.live ? [] : filesSection(cardCount, screenFiles.length, sizes, c.options.layout === "flat")),
     ...dataDictionary(c),
   ];
   return `${out.join("\n")}\n`;
 }
 
-function filesSection(cardCount: number, screenFiles: number, sizes: ReadonlyMap<string, number>): string[] {
+function filesSection(cardCount: number, screenFiles: number, sizes: ReadonlyMap<string, number>, flat: boolean): string[] {
   return [
     "## Files",
     "",
@@ -83,7 +84,7 @@ function filesSection(cardCount: number, screenFiles: number, sizes: ReadonlyMap
     `- \`issues.md\` — the issues in scope, by category and screen, with the card file under each issue${sizes.has("issues.md") ? ` · ${kb(sizes.get("issues.md")!)}` : ""}`,
     `- \`activity.md\` — what happened, newest first${sizes.has("activity.md") ? ` · ${kb(sizes.get("activity.md")!)}` : ""}`,
     `- \`data.json\` — everything above as JSON (\`${CLAUDE_EXPORT_FORMAT}\`)${sizes.has("data.json") ? ` · ${kb(sizes.get("data.json")!)}` : ""}`,
-    `- \`images/issues/\` — ${cardCount} issue card${cardCount === 1 ? "" : "s"}`,
+    flat ? `- \`SNAG-<n>.png\` — ${cardCount} issue card${cardCount === 1 ? "" : "s"}` : `- \`images/issues/\` — ${cardCount} issue card${cardCount === 1 ? "" : "s"}`,
     ...(screenFiles > 0 ? [`- \`images/screens/\` — ${screenFiles} full-screen file${screenFiles === 1 ? "" : "s"}`] : []),
     "",
   ];

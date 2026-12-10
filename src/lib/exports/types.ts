@@ -64,6 +64,8 @@ export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "feat
   replies: ExportReply[];
   /** "Gotham Medium 14/14 · #542338 (Cherry Cocoa)" when a text layer sits under the pin/box centre. */
   expected: string | null;
+  /** B14: the visual facts as one line ("iOS · colour … ΔE 18.2 ✗ · …"), or null (SPEC §9.4). */
+  measured: string | null;
   /** Numbers of the live issues marked as duplicates of this one (SPEC §5), ascending. */
   duplicates: number[];
 };

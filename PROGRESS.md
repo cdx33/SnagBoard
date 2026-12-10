@@ -21,6 +21,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B11-features-checklist.md` | Features, integrations & states checklist | B10.1 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B13-journey-guidance.md` | Project journey & guidance UX (journey, next step, timeline, screen status, activity, guide) | B12 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B14-claude-hub.md` | Getting-started guide, Claude setup wizard, live hub, visual facts | B13 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -35,7 +36,8 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 | `prompts/USE-01-make-package.md` | Claude Code in this repo | Sonnet 5.5 | medium |
 | `prompts/USE-02-review-with-claude.md` | Claude Code (visual review) or claude.ai (triage) | Opus 5.5 | high |
 | `prompts/USE-03-jira-from-export.md` | Cursor or Claude with the Jira (Atlassian) connector | Sonnet 5.5 | medium |
-| `docs/CLAUDE-PROJECT.md` (B12) | claude.ai Project or chat: Export for Claude → Claude → Paste from Claude | Opus 5.5 | high |
+| `prompts/USE-04-integrations-catalogue.md` | Claude chat with the client's integrations spreadsheet → catalogue CSV | Sonnet 5.5 | medium |
+| `docs/CLAUDE-PROJECT.md` (B12, B14 wizard + hub) | claude.ai Project or chat: Export for Claude → Claude → Paste from Claude | Opus 5.5 | high |
 
 ## Decisions & deviations
 <!-- Claude adds dated notes here: anything that differs from docs/SPEC.md and why. -->
@@ -445,6 +447,42 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   grouping joins the latest matching group within 10 minutes even with other lines in between.
 - 2026-12-09 · B13 · Triage filter option text is "P1/P2 to confirm" (not "Severity not confirmed": it clashed with the
   Severity select's accessible name). `/docs/claude-project.md` serves `docs/CLAUDE-PROJECT.md` read-only for the guide.
+- 2026-12-10 · B14 · **Demo project** (user decision): the hand-off walkthrough uses the real **sculpted-demo** project in
+  production; the guide's Import step also links a team-only "Try it with the demo package" (`/import?demo=1`, the 44 KB
+  e2e sample bundled at `public/demo/sample.snagpkg.zip`; the choose step also offers it under "Or use a package file").
+- 2026-12-10 · B14 · **Visual facts backfill** (user decision): automatic (up to 25 missing per dashboard or hub request, in
+  `after()`, skipped under Vitest) plus `npm run facts:backfill [-- --project <slug>]`. Facts are written without bumping
+  `version` (no false 409s); they change `updated_at`, so open views refresh.
+- 2026-12-10 · B14 · **Hub link: team only** (user decision): link holders can open the wizard and tick steps but see "Ask your
+  team to enable the live hub"; `GET …/claude-hub` returns `url: null` for them. **Journey**: a chip on the journey card
+  ("Set up Claude · n/5" → "Claude set up ✓" + stale hint); the 8 stages and Next step rules are unchanged.
+- 2026-12-10 · B14 · Hub routing is one catch-all `src/app/c/[key]/[[...path]]/route.ts` (`/c/<key>` alone = index.md) with
+  a page registry in `src/server/hub/pages.ts`; renderers are pure (`src/lib/hub/`). Every link is absolute; index.md lists
+  ready-made filter URLs (Claude's fetch only opens URLs it has seen). Suggested/deleted issues are never in the hub
+  (`issue/<n>` → 404); open duplicates are listed with "duplicate of SNAG-n" and not counted. Archived projects stay readable.
+- 2026-12-10 · B14 · Hub headers: `x-robots-tag: noindex, nofollow`, `public, max-age=60` (no `s-maxage`, so turning the key
+  off works at once on the server), weak ETag = hash(project revision, path, query, UTC date) → 304. 120 requests/min per key
+  in `rate_limits` (one upsert per request, 2 % of requests trim windows older than 10 min); 429 + `Retry-After`. `lastUsedAt`
+  is written at most every 5 min and does not change `updated_at` (so it doesn't move the ETag). Unknown, malformed or
+  disabled keys → 404 with no detail. Enabling again keeps the key; **New link** (rotate) makes a new one at once.
+- 2026-12-10 · B14 · Card image URLs in the hub stay the existing `/api/p/<slug>/issues/<n>/card.png` (cached 5 min), as in
+  the ZIP and the live link: the hub therefore shows the project link (it already did in Snagboard links). Rotating the
+  Claude key doesn't change the slug.
+- 2026-12-10 · B14 · Formats: `snag-report@6`, `snag-export@6`, `snag-tasks@4` add the Measured line / `visualFacts`.
+  `snag-claude-export@1` keeps its version (additive): `scope.mode` gains `hub`, `scope.layout` (`folders`|`flat`) is new and
+  issues carry `visualFacts`. Project baseline = `preset=baseline` on `claude.zip` / `claude/estimate` (status open, Full,
+  cards, no screens, `layout=flat`); the estimate returns the flat `files` list; downloading records `claude_hubs.baseline`
+  and the ZIP is named `snagboard-<name>-baseline-<date>.zip`. `layout=flat` also works as a plain option.
+- 2026-12-10 · B14 · Stale baseline = issues numbered after the baseline's newest number that are not suggested, deleted or
+  duplicates, or the round moved on. Hub issues.md / activity.md pages are greedy chunks of ≤ 32,000 characters; activity
+  lists up to 3,000 events per window (then "older events are left out").
+- 2026-12-10 · B14 · Catalogue notes on `guide/catalogue` pass through `redactSecrets()` (key/token/password `name: value`
+  pairs, `sk_…`-style keys, Bearer tokens, long random strings → `[redacted]`).
+- 2026-12-10 · B14 · Copy card for Claude writes `image/png` with `ClipboardItem` inside the click; where the browser
+  refuses, it downloads `SNAG-n.png` with a toast (headless e2e accepts either).
+- 2026-12-10 · B14 · Getting started guide done marks live in `localStorage["snag:guide"]` (read with
+  `useSyncExternalStore`); the URL follows the step with `history.replaceState`. The guide text for USE-04 is checked
+  against the prompt file by a unit test.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -532,3 +570,9 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   all), one empty-state pattern, 5-step tour. Audit shots in `docs/ux-review/b13-before/` and `b13-after/` (with notes). 535
   unit (incl. new journey, next-step, screen-status, timeline, progress-chips, activity, journey-db) and the full e2e suite (99,
   new `project-journey.spec` walking every stage) on local Postgres; lint + typecheck green.
+- 2026-12-10 · B14 · PR (see hand-off) · Getting started guide, Set up Claude project, live hub, visual facts: SPEC
+  §1/§2/§4/§6/§8/§8.6/§8.7/§9.2/§9.3/§9.4, API.md, PACKAGE-FORMAT §2/§5/§7, CLAUDE-PROJECT.md rewritten, new USE-04;
+  migration 0009 (additive: `claude_hubs`, `rate_limits`, `issues.visual_facts`). 7-step guide on `/` (visitors + team),
+  wizard (Outputs, step ⋯, `?setup=claude`, journey chip), hub `/c/<key>/…` (13 pages, md + json), baseline preset, server
+  visual facts (sharp) + Measured + Copy card, demo package import. 573 unit (new guide, hub, hub-db, visual-facts) and the
+  full e2e suite (new `claude-hub.spec`) on local Postgres; lint + typecheck green.

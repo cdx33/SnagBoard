@@ -1,4 +1,5 @@
 import "server-only";
+import { buildIssuesOnScreen, remeasureLater } from "../visual-facts";
 import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { LIMITS, PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
 import { buildShotPrefix, type AddBuildShotBody, type PatchBuildShotBody } from "@/lib/step/build-shot";
@@ -215,6 +216,8 @@ export async function addBuildShot(project: Project, key: string, body: AddBuild
     by,
     data: { buildShotId: row!.id, round: project.currentRound, platform },
   });
+  // Issues that follow the current shot on this platform now sit on the new one (SPEC §9.4).
+  remeasureLater(await buildIssuesOnScreen(screen.id));
   return toStepShot(row!);
 }
 
@@ -236,6 +239,8 @@ export async function setBuildShotOverlay(project: Project, key: string, shotId:
     .where(and(eq(buildShots.id, shotId), eq(buildShots.screenId, screen.id), isNull(buildShots.deletedAt)))
     .returning();
   if (!row) throw new ApiError("not_found", "That build shot isn't on this screen any more.");
+  // The alignment maps build positions to the design, so sizes and offsets change with it (SPEC §9.4).
+  remeasureLater(await buildIssuesOnScreen(screen.id));
   return toStepShot(row);
 }
 

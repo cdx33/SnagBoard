@@ -22,7 +22,12 @@ export interface ClaudeOptions {
   cards: boolean;
   /** Include full screens (`images/screens/…`); never in Compact. */
   screens: boolean;
+  /** File layout: `folders` (default, `images/issues/…`) or `flat` (every file at the ZIP root — Project baseline). */
+  layout?: ClaudeLayout;
 }
+
+export const CLAUDE_LAYOUTS = ["folders", "flat"] as const;
+export type ClaudeLayout = (typeof CLAUDE_LAYOUTS)[number];
 
 const flag = z.enum(["0", "1", "true", "false"]).transform((v) => v === "1" || v === "true");
 
@@ -36,11 +41,12 @@ const optionsSchema = z.object({
   sinceRound: z.coerce.number().int().min(1).max(10_000).optional(),
   cards: flag.default(true),
   screens: flag.default(false),
+  layout: z.enum(CLAUDE_LAYOUTS).default("folders"),
 });
 
 /** Parses the option params; throws a readable message (the route turns it into a 400). */
 export function parseClaudeOptions(params: URLSearchParams): ClaudeOptions {
-  const raw = Object.fromEntries([...params].filter(([k]) => ["mode", "since", "sinceRound", "cards", "screens"].includes(k)));
+  const raw = Object.fromEntries([...params].filter(([k]) => ["mode", "since", "sinceRound", "cards", "screens", "layout"].includes(k)));
   const parsed = optionsSchema.safeParse(raw);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
@@ -53,7 +59,8 @@ export function parseClaudeOptions(params: URLSearchParams): ClaudeOptions {
     else if (o.since !== undefined) since = { kind: "date", at: new Date(o.since).toISOString() };
     else throw new Error("since: say since when (a date, or sinceRound=N).");
   }
-  return { mode: o.mode, since, cards: o.cards, screens: o.mode === "compact" ? false : o.screens };
+  const screens = o.mode === "compact" || o.layout === "flat" ? false : o.screens;
+  return { mode: o.mode, since, cards: o.cards, screens, ...(o.layout === "flat" ? { layout: "flat" as const } : {}) };
 }
 
 /** The option params for a query string (filters are added separately). */
@@ -65,10 +72,18 @@ export function claudeOptionsParams(o: ClaudeOptions): URLSearchParams {
   }
   if (!o.cards) p.set("cards", "0");
   if (o.screens && o.mode !== "compact") p.set("screens", "1");
+  if (o.layout === "flat") p.set("layout", "flat");
   return p;
 }
 
 // ---------- presets (SPEC §9.2) ----------
+
+/**
+ * Project baseline (SPEC §9.2, §8.7): what a Claude Project's Knowledge gets — open issues, Full, a card for each,
+ * no full screens, every file at the ZIP root so it can be uploaded as one flat list.
+ */
+export const BASELINE_OPTIONS: ClaudeOptions = { mode: "full", since: null, cards: true, screens: false, layout: "flat" };
+export const BASELINE_PRESET_LABEL = "Project baseline";
 
 export const CLAUDE_PRESETS = ["triage", "round", "archive"] as const;
 export type ClaudePreset = (typeof CLAUDE_PRESETS)[number];

@@ -546,6 +546,7 @@ export function StepView({
   const journey = useJourney(slug);
   const guideRef = useRef<(() => void) | null>(null);
   const openGuide = useCallback(() => guideRef.current?.(), []);
+  const setupRef = useRef<(() => void) | null>(null);
 
   // ---------- shortcuts ----------
   useShortcuts({
@@ -652,6 +653,7 @@ export function StepView({
       current={journey.data?.journey.current ?? null}
       categories={categories.map((c) => ({ key: c.key, name: c.name }))}
       guideRef={guideRef}
+      setupRef={setupRef}
     >
     <div className={narrow ? "flex min-h-dvh flex-col" : "flex h-dvh flex-col overflow-hidden"} data-screen-key={screen?.key}>
       <StepTopBar
@@ -678,6 +680,7 @@ export function StepView({
         onReviewOrder={(reviewOrder) => setPrefs({ reviewOrder })}
         onPasteFromClaude={() => setPasteOpen(true)}
         onExportClaude={() => setExportOpen(true)}
+        onSetupClaude={() => setupRef.current?.()}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         readOnly={readOnly}
         platform={platform}

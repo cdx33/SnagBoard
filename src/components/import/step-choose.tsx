@@ -24,13 +24,18 @@ const MAX_ERRORS_SHOWN = 50;
 
 type Busy = { label: string; progress: number | null };
 
+export const DEMO_PACKAGE_URL = "/demo/sample.snagpkg.zip";
+
 export function StepChoose({
   initialInbox,
   resume,
+  demo = false,
   onLoaded,
 }: {
   initialInbox: string | null;
   resume: ResumeTarget | null;
+  /** `?demo=1` (Getting started guide): load the bundled sample package. */
+  demo?: boolean;
   onLoaded: (pkg: LoadedPackage) => void;
 }) {
   const [inbox, setInbox] = useState<InboxInfo[] | null>(null);
@@ -95,6 +100,23 @@ export function StepChoose({
     },
     [loadBuffer],
   );
+
+  const chooseDemo = useCallback(async () => {
+    setErrors(null);
+    setBusy({ label: "Downloading the demo package…", progress: null });
+    try {
+      await loadBuffer(await downloadWithProgress(DEMO_PACKAGE_URL, () => undefined), "sample.snagpkg.zip");
+    } catch (err) {
+      setBusy(null);
+      setErrors([err instanceof Error ? err.message : "Could not download the demo package. Try again."]);
+    }
+  }, [loadBuffer]);
+
+  useEffect(() => {
+    if (!demo || resume || autoStarted.current) return;
+    autoStarted.current = true;
+    void chooseDemo();
+  }, [demo, resume, chooseDemo]);
 
   // Load the inbox; `?inbox=<packageId>` (or a resume whose package is still there) starts that download once.
   useEffect(() => {
@@ -230,6 +252,11 @@ export function StepChoose({
           <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
             Choose file
           </Button>
+          {resume ? null : (
+            <button type="button" disabled={busy !== null} onClick={() => void chooseDemo()} className="text-xs text-indigo-700 underline-offset-2 hover:underline" data-testid="import-demo">
+              No package yet? Try the small demo package
+            </button>
+          )}
         </div>
       </section>
 

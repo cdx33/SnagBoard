@@ -10,6 +10,7 @@ import {
   type JourneyPayload,
   type StageId,
 } from "@/lib/journey/types";
+import { ClaudeSetupChip } from "@/components/claude/claude-setup-chip";
 import { JourneyButton, useJourneyActions } from "./journey-actions";
 import { StageMark } from "./stage-mark";
 
@@ -25,7 +26,7 @@ const same = (a: JourneyAction, b: JourneyAction | null) => {
  * Dashboard journey card (SPEC §8 item 0): the 8-stage stepper, the selected stage's reason + actions (outline), and the
  * Next step row — the page's one primary button.
  */
-export function JourneyCard({ data }: { data: JourneyPayload }) {
+export function JourneyCard({ data, slug }: { data: JourneyPayload; slug: string }) {
   const { journey, next } = data;
   const { openGuide } = useJourneyActions();
   const [picked, setPicked] = useState<StageId | null>(null);
@@ -53,6 +54,7 @@ export function JourneyCard({ data }: { data: JourneyPayload }) {
             ? "Ready for sign-off"
             : `Now: ${journey.stages.find((s) => s.id === journey.current)?.title}`}
         </span>
+        <ClaudeSetupChip slug={slug} />
         <Button
           variant="ghost"
           size="sm"

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "./db";
-import { buildShots, events, featureCatalogue, featureOccurrences, issues, projectFeatures, replies, screens, type Project } from "./db/schema";
+import { buildShots, claudeHubs, events, featureCatalogue, featureOccurrences, issues, projectFeatures, replies, screens, type Project } from "./db/schema";
 
 /**
  * A cheap fingerprint of everything the polled views show (SPEC §3: polling every 10 s). One indexed
@@ -22,7 +22,8 @@ export async function projectRevision(project: Project): Promise<string> {
       (select max(greatest(${buildShots.createdAt}, ${buildShots.overlayUpdatedAt}))::text from ${buildShots} join ${screens} on ${screens.id} = ${buildShots.screenId} where ${screens.projectId} = ${id}),
       (select max(${projectFeatures.updatedAt})::text || ':' || count(*) from ${projectFeatures} where ${projectFeatures.projectId} = ${id}),
       (select max(${featureOccurrences.createdAt})::text || ':' || count(*) from ${featureOccurrences} where ${featureOccurrences.projectId} = ${id}),
-      (select max(${featureCatalogue.updatedAt})::text from ${featureCatalogue})
+      (select max(${featureCatalogue.updatedAt})::text from ${featureCatalogue}),
+      (select max(${claudeHubs.updatedAt})::text from ${claudeHubs} where ${claudeHubs.projectId} = ${id})
     ) as rev`);
   const raw = [result.rows[0]?.rev ?? "", project.version, project.status, process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"].join("#");
   return createHash("sha1").update(raw).digest("base64url").slice(0, 20);
