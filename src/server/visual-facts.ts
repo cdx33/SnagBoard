@@ -1,4 +1,5 @@
 import "server-only";
+import { elementColor } from "@shared/element";
 import sharp from "sharp";
 import { after } from "next/server";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
@@ -51,6 +52,7 @@ export async function measureIssue(issueId: string): Promise<VisualFacts | null>
       h: issues.h,
       platformState: issues.platformState,
       expectedSpecs: issues.expectedSpecs,
+      element: issues.element,
       deletedAt: issues.deletedAt,
       screenId: screens.id,
       frameW: screens.frameW,
@@ -94,6 +96,7 @@ export async function measureIssue(issueId: string): Promise<VisualFacts | null>
       shot: { id: shot.id, width: shot.width, height: shot.height, overlay: shot.overlay ?? null },
       frame: { width: row.frameW, height: row.frameH },
       expectedSpecs: row.expectedSpecs ?? null,
+      elementColor: elementColor(row.element),
       annotations,
       at,
     });

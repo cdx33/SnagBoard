@@ -96,7 +96,38 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
 });
 
 export const issues: ExportIssue[] = [
-  issue(3, { screenKey: "101-1", elementName: "Logo", body: "Logo is 20 px too low", severity: "P3", shape: "box", x: 0.3, y: 0.4, w: 0.4, h: 0.1, roundCreated: 2, platforms: [on("ios", "open", null)] }),
+  issue(3, {
+    screenKey: "101-1",
+    elementName: "Logo",
+    body: "Logo is 20 px too low",
+    severity: "P3",
+    shape: "box",
+    x: 0.3,
+    y: 0.4,
+    w: 0.4,
+    h: 0.1,
+    roundCreated: 2,
+    platforms: [on("ios", "open", null)],
+    // B16: picked on the design tree (an icon inside an instance).
+    element: {
+      v: 1,
+      source: "hover",
+      nodeId: "I101:541;12:3",
+      name: "Logo",
+      path: "Header › Logo",
+      type: "INSTANCE",
+      kind: "icon",
+      box: { x: 120, y: 300, w: 24, h: 24 },
+      componentName: "Icon/Logo",
+      variant: { Size: "24" },
+      spec: { fills: [{ hex: "#542338", name: "Cherry Cocoa" }] },
+      parent: {
+        nodeId: "101:540",
+        name: "Header",
+        autoLayout: { direction: "horizontal", padding: { top: 8, right: 16, bottom: 8, left: 16 }, gap: 12, primaryAlign: "SPACE_BETWEEN", counterAlign: "CENTER" },
+      },
+    },
+  }),
   issue(12, {
     platforms: [on("ios", "open", 2), on("android", "resolved", null, { at: "2026-12-02T12:00:00.000Z", by: "Ben" })],
     assignee: "Ben",

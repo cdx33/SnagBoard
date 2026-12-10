@@ -1,14 +1,16 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
 import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotesUsed, type SharedNote } from "@shared/design-context";
-import { cropUrl, featureText, filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, utcStamp, whereText } from "./format";
+import { elementMarkdown } from "@shared/element";
+import { cropUrl, elementOrName, featureText, filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, utcStamp, whereText } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
 /**
- * Developer tasks (`snag-tasks@5`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element, type,
+ * Developer tasks (`snag-tasks@6`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element (path, node id, Figma
+ * node link and spec "from Figma" when picked on the tree), type,
  * description, expected specs, the screen's design notes, Figma frame, crop image and issue link. Data only; the instructions are in the template.
  */
 
-export const TASKS_FORMAT = "snag-tasks@5";
+export const TASKS_FORMAT = "snag-tasks@6";
 
 function platformLine(d: ExportDataset, i: ExportIssue): string {
   const open = i.platforms.filter((p) => (d.filter.platform ? p.platform === d.filter.platform : true));
@@ -22,7 +24,7 @@ function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined
     `## Task ${n} — ${snagId(i.number)} · ${i.severity} · ${screen?.displayName ?? "Unknown screen"} › ${i.elementName}`,
     `- **Screen:** ${screen ? `${screen.displayName}${screen.stateLabel ? ` (state: ${screen.stateLabel})` : ""} · step ${screen.step}` : "Unknown screen"}`,
     `- **Platform:** ${platformLine(d, i)}`,
-    `- **Element:** ${i.elementName}`,
+    ...elementOrName(d, i, elementMarkdown),
     ...(i.type ? [`- **Type:** ${ISSUE_TYPE_LABEL[i.type]}`] : []),
     ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,

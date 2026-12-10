@@ -19,6 +19,10 @@ export const HUB_GLOSSARY: readonly (readonly [string, string])[] = [
   ["Severity confirmed", "A person confirmed the severity. Claude's severities need a person before hand-off."],
   ["Issue type", `Optional: ${ISSUE_TYPES.map((t) => ISSUE_TYPE_LABEL[t]).join(" · ")}.`],
   ["Specs / Expected", "The font, size and colour (or layer size) of the design element under an issue, from the design annotations."],
+  [
+    "Element",
+    "The Figma node an issue is about: its path (Header › Actions › Close icon), kind, size, node id and link, and its spec \"from Figma\" (font, fill, stroke, radius, auto layout padding/gap, shadow) copied when the issue was made.",
+  ],
   ["Measured (visual facts)", "Measured by the server on the build shot: colour at the pin / in the box, the expected colour, ΔE (≤ 3 = match) and box size / offset vs the design element, in design px."],
   ["Feature", "Something to check across screens (feature, module, flow or integration), from the team-wide catalogue."],
   ["Feature status", `Per feature and platform: ${FEATURE_STATUSES.map((s) => FEATURE_STATUS_LABEL[s]).join(" · ")}.`],

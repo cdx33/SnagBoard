@@ -77,7 +77,7 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@7`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@8`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
 text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
 "Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
@@ -95,7 +95,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@7 -->
+<!-- snag-report@8 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -117,10 +117,10 @@ team-managed projects) → choose the file → pick the project → map `Summary
 Afterwards paste the new issue keys back with *Paste from Claude* / *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@6` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@7` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
 filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
-platform, screens, open issues). `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+platform, screens, open issues). `@7` adds issues' `element` (the picked design node with its spec "from Figma", or `null`) and `links.figmaNode`. `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -207,7 +207,7 @@ curl "<app>/c/<key>/issue/12.json"
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@7`, `snag-tasks@5` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@8`, `snag-tasks@6` for
 `fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
 `claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
 `dev-handoff`) leave duplicates out.
@@ -313,7 +313,7 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 |---|---|---|
 | `GET /api/p/<slug>/issues` | Link | List with the filters above. `{ "issues": [ … ] }`, ordered by number. |
 | `GET /api/p/<slug>/issues/<number>` | Link | One issue and its replies: `{ "issue": …, "replies": [ … ] }`. |
-| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?, type?, expectedSpecs?, featureId?`). `featureId` is an active catalogue feature's id (`422` otherwise); linking one sets the feature's status to Has issues on the issue's platform when it was Not checked or Works. `platform` is required when the project checks both platforms. `type` is optional (`null` = none); `expectedSpecs` is the annotated element the issue was created over (`{kind: "text", nodeId, name, box, font, color, colorName, styleName}` or `{kind: "layer", nodeId, name, box}`, frame px). `201 { "issue": … }`. |
+| `POST /api/p/<slug>/issues` | Browser + name | Create an `open` issue (`screenKey, target, buildShotId?, shape, x, y, w?, h?, elementName, body, severity, platform?, type?, expectedSpecs?, element?, featureId?`). `featureId` is an active catalogue feature's id (`422` otherwise); linking one sets the feature's status to Has issues on the issue's platform when it was Not checked or Works. `platform` is required when the project checks both platforms. `type` is optional (`null` = none); `expectedSpecs` is the annotated element the issue was created over (`{kind: "text", nodeId, name, box, font, color, colorName, styleName}` or `{kind: "layer", nodeId, name, box}`, frame px). `element` (B16, SPEC §4) is the picked design node `{v: 1, source: hover|picker|alignment|custom, nodeId, name, path, type, kind, box, componentName?, variant?, spec, parent?, approx?}`; with a `nodeId` the server derives `expectedSpecs` from it. `201 { "issue": … }`. |
 | `PATCH /api/p/<slug>/issues/<number>` | Browser **or Passcode** | Change an issue — see below. |
 | `DELETE /api/p/<slug>/issues/<number>` | Browser | Soft delete `{ "version" }` (undo = PATCH `{ "version", "restore": true }`). |
 | `POST /api/p/<slug>/issues/<number>/replies` | Browser + name | `{ "body" }`. `DELETE`/`PATCH {restore:true}` on `…/replies/<id>` undo it. |
@@ -325,7 +325,8 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
 (`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`,
 `alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
-`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `featureId` (catalogue feature id, `null` unlinks),
+`type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `element` (B16 retarget: the new element or
+`null`; `expectedSpecs` follows it, logged as `issue_edited`), `featureId` (catalogue feature id, `null` unlinks),
 `duplicateOf` (the original's number, `null` clears; the original must exist, not be suggested or deleted, and not be
 a duplicate itself; an issue that has duplicates can't become one — `422` with the reason),
 `severityConfirmed: true` (marks the severity as confirmed by a person; the web app sends it with every severity change

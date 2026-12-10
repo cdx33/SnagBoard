@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { figmaNodeUrl } from "./design-context";
 import { colorWithName, fontLine, type ExpectedSpecs } from "./expected-specs";
 import {
   autoLayoutSchema,
@@ -182,6 +183,61 @@ export function parentText(e: IssueElement): string | null {
 export function elementSourceTag(e: IssueElement): string | null {
   if (e.approx) return "approximate";
   return e.source === "alignment" ? "via alignment" : null;
+}
+
+/** The element's facts for outputs (SPEC §9 Element): label, node id, Figma node link, spec and parent "from Figma". */
+export interface ElementFacts {
+  label: string;
+  nodeId: string;
+  figmaNode: string | null;
+  spec: string | null;
+  parent: string | null;
+  tag: string | null;
+}
+
+/** `Save button — Card › Add button (container · 200×48)` when the reviewer typed another name than the node's. */
+const withTyped = (label: string, e: IssueElement, typed?: string) =>
+  typed && typed.trim() && typed.trim() !== e.name ? `${typed.trim()} — ${label}` : label;
+
+/** Null for issues without a node (older issues, typed names). */
+export function elementFacts(e: IssueElement | null | undefined, fileKey: string | null): ElementFacts | null {
+  if (!e?.nodeId) return null;
+  return {
+    label: elementLabel(e),
+    nodeId: e.nodeId,
+    figmaNode: fileKey ? figmaNodeUrl(fileKey, e.nodeId) : null,
+    spec: specText(e),
+    parent: parentText(e),
+    tag: elementSourceTag(e),
+  };
+}
+
+/**
+ * Markdown bullets (snag-report@8, snag-tasks@6, issues.md, hub):
+ * `- **Element:** Header › Actions › Close icon (icon · 24×24) · node `I1:2;3:4` · [Figma node](…)`,
+ * `- **Element spec (from Figma):** …`, `- **Parent (from Figma):** …`. Empty without a node.
+ */
+export function elementMarkdown(e: IssueElement | null | undefined, fileKey: string | null, typedName?: string): string[] {
+  const f = elementFacts(e, fileKey);
+  if (!f) return [];
+  const head = [withTyped(f.label, e!, typedName), `node \`${f.nodeId}\``];
+  if (f.figmaNode) head.push(`[Figma node](${f.figmaNode})`);
+  if (f.tag) head.push(f.tag === "approximate" ? "approximate (build shot not aligned)" : f.tag);
+  const lines = [`- **Element:** ${head.join(" · ")}`];
+  if (f.spec) lines.push(`- **Element spec (from Figma):** ${f.spec}`);
+  if (f.parent) lines.push(`- **Parent (from Figma):** ${f.parent}`);
+  return lines;
+}
+
+/** The same as plain text lines (CSV / Jira description). */
+export function elementPlain(e: IssueElement | null | undefined, fileKey: string | null, typedName?: string): string[] {
+  const f = elementFacts(e, fileKey);
+  if (!f) return [];
+  const lines = [`Element: ${withTyped(f.label, e!, typedName)} · node ${f.nodeId}${f.tag ? ` · ${f.tag}` : ""}`];
+  if (f.figmaNode) lines.push(`Figma node: ${f.figmaNode}`);
+  if (f.spec) lines.push(`Element spec (from Figma): ${f.spec}`);
+  if (f.parent) lines.push(`Parent (from Figma): ${f.parent}`);
+  return lines;
 }
 
 /** Parse leniently (stored jsonb): anything invalid → null. */

@@ -209,7 +209,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@7`)
+## 2. Snag report — `export.md` (format `snag-report@8`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -220,7 +220,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@7 -->
+<!-- snag-report@8 -->
 
 ## Shared component notes            (only when an issue's screen uses one; each listed once)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -233,7 +233,12 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Platforms:** iOS open (last confirmed: round 2) · Android resolved
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Assignee:** Ben            (only when set)
-- **Element:** Price
+- **Element:** Price            (an issue without a picked node: the typed name. With one, B16 / `@8`:)
+- **Element:** Header › Actions › Close icon (icon · 24×24) · node `I101:541;12:3` · [Figma node](https://www.figma.com/design/<key>/?node-id=I101-541%3B12-3)
+                                  (prefixed "<typed name> — " when the typed name differs; ends with "via alignment" or
+                                   "approximate (build shot not aligned)" when picked on a build shot)
+- **Element spec (from Figma):** 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Close (Size=24)     (only with a node)
+- **Parent (from Figma):** Actions · auto layout horizontal · padding 8/16/8/16 · gap 12 · align center / center     (only when the parent has auto layout)
 - **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set: name, kind and its Jira label `feature-<key>`)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
@@ -277,7 +282,7 @@ is on, with its own status and last confirmed round); new **Assignee** line; lin
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@5` (Send to… → fix-in-cursor)
+### 2.1 Developer tasks — `snag-tasks@6` (Send to… → fix-in-cursor)
 
 Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
 
@@ -288,7 +293,7 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 - Platforms: iOS, Android
 - Tasks: 12
 
-<!-- snag-tasks@5 -->
+<!-- snag-tasks@6 -->
 
 ## Shared component notes            (as in §2: once, when a task's screen uses one)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -296,7 +301,7 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 ## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Platform:** iOS (open), Android (resolved)
-- **Element:** Price
+- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines; `@6` adds them)
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set; `@3` adds this line)
 - **Where:** design pin at 41% / 12%
@@ -321,8 +326,11 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
   without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
 - `export.csv` leaves duplicates out (one Jira ticket per real problem). Send handoffs (create-jira, fix-in-cursor,
-  dev-handoff, `snag-tasks@5`) leave them out too.
-- `export.json` is `snag-export@6` (schema in `shared/export-schema.ts`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
+  dev-handoff, `snag-tasks@6`) leave them out too. The CSV Description starts with the Element lines in plain text
+  (`Element: <path> (<kind> · W×H) · node <id>`, `Figma node: <url>`, `Element spec (from Figma): …`, `Parent (from Figma): …`)
+  when the issue has a picked node, else `Element: <name>`.
+- `export.json` is `snag-export@7` (schema in `shared/export-schema.ts`). `@7` adds issues' `element` (SPEC §4: the
+  picked design node with its spec "from Figma", or `null`) and `links.figmaNode` (the node link, or `null`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
   `null`). `@5` added issues' `duplicateOf` (number or
   `null`) and `duplicates` (numbers of the issues marked as its duplicates). `@4` adds issues' `feature` (`{key, name, kind}`
   or `null`) and a top-level `features[]`: `{key, name, kind, vendor, platforms: {ios?, android?: {status, statesChecked,
@@ -505,7 +513,7 @@ never narrowed by the export scope; duplicates and suggested issues are not coun
 - **Card:** images/issues/SNAG-12.png
 - **Status:** open · Round created: 1 · Source: human
 - **Platforms:** iOS open (last confirmed: round 2) · Android resolved
-- **Element:** Price
+- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines, B16)
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature)            (only when set)
 - **Where:** design pin at 41% / 12%
@@ -543,13 +551,13 @@ section per UTC day, at most 2,000 lines (the header says when cut):
 
 ### data.json (`snag-claude-export@1`, zod schema `shared/claude-export-schema.ts`)
 `{ format, asOf, project {slug, name, url, figmaUrl, round, platforms, firstPassCompletedAt, lastClaudeExportAt},
-scope {filter (snag-export@6 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
+scope {filter (snag-export@7 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
 cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
 openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
-[snag-export@6 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
-shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@6 issue (incl. duplicateOf,
+[snag-export@7 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
+shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@7 issue (incl. duplicateOf,
 duplicates, visualFacts) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
-(always the card.png URL), replyCount}], features [snag-export@6 features], activity [{at, by, type, issue, screen,
+(always the card.png URL), replyCount}], features [snag-export@7 features], activity [{at, by, type, issue, screen,
 platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
 platform?}], sharedComponentNotes [{id, componentName, text, nodeId, screens [keys]}] (B15) }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
 

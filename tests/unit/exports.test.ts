@@ -10,12 +10,13 @@ import { buildExportJson } from "@/lib/exports/json";
 import { exportSearch } from "@/lib/exports/links";
 import { renderFeatures } from "@/lib/exports/features";
 import { renderReport } from "@/lib/exports/report";
+import { renderTasks } from "@/lib/exports/tasks";
 import { expectedSpecs } from "@/lib/exports/specs";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@7)", () => {
+describe("export.md (snag-report@8)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -25,7 +26,7 @@ describe("export.md (snag-report@7)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@7 -->");
+    expect(md).toContain("<!-- snag-report@8 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -123,7 +124,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@6)", () => {
+describe("export.json (snag-export@7)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -134,7 +135,7 @@ describe("export.json (snag-export@6)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@6");
+    expect(json.format).toBe("snag-export@7");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -176,6 +177,38 @@ describe("features.md (snag-features@1)", () => {
     expect(md).toContain("- **Screens:** not detected on a screen");
     expect(md).toContain("- **Notes:** Test with an empty cart too.");
     expect(renderFeatures({ ...dataset(), features: [] })).toContain("No features in this project yet.");
+  });
+});
+
+describe("element (B16): path, node id, Figma node link and spec from Figma", () => {
+  const nodeLink = "https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3";
+  it("puts the element lines in the report, tasks, CSV and JSON", () => {
+    const d = dataset();
+    const md = renderReport(d);
+    expect(md).toContain(`- **Element:** Header › Logo (icon · 24×24) · node \`I101:541;12:3\` · [Figma node](${nodeLink})`);
+    expect(md).toContain("- **Element spec (from Figma):** 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Logo (Size=24)");
+    expect(md).toContain("- **Parent (from Figma):** Header · auto layout horizontal · padding 8/16/8/16 · gap 12 · align space between / center");
+    // Issues without a node keep the typed name.
+    expect(md).toContain("- **Element:** Price");
+    const tasks = renderTasks(d);
+    expect(tasks).toContain("node `I101:541;12:3`");
+    expect(tasks).toContain("- **Element spec (from Figma):**");
+    const csv = renderCsv(d);
+    expect(csv).toContain(`Figma node: ${nodeLink}`);
+    expect(csv).toContain("Element spec (from Figma): 24×24 · fill #542338 (Cherry Cocoa)");
+    const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(d))));
+    const i3 = json.issues.find((i) => i.number === 3)!;
+    expect(i3.element?.nodeId).toBe("I101:541;12:3");
+    expect(i3.element?.path).toBe("Header › Logo");
+    expect(i3.element?.spec?.fills?.[0]?.hex).toBe("#542338");
+    expect(i3.links.figmaNode).toBe(nodeLink);
+    expect(json.issues.find((i) => i.number === 12)!.links.figmaNode).toBeNull();
+  });
+
+  it("names the typed element when it differs from the node", () => {
+    const d = dataset();
+    const md = renderReport({ ...d, issues: d.issues.map((i) => (i.number === 3 ? { ...i, elementName: "Brand mark" } : i)) });
+    expect(md).toContain("- **Element:** Brand mark — Header › Logo (icon · 24×24)");
   });
 });
 
