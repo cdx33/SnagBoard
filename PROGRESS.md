@@ -506,7 +506,7 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-10 · B15 · **States from the design** (user decision): "From the design: + X" chips; the team adds one with the new
   catalogue action `PATCH /api/catalogue/<id> { addState }` (idempotent, case-insensitive, bumps `version`).
 - 2026-12-10 · B15 · `designContext` lives **inside `annotations/<key>.json`** (package version stays 1; Refresh design data
-  already swaps annotations). The DB keeps a copy in `screens.design_context` (migration `0010_design_context`, additive)
+  already swaps annotations). The DB keeps a copy in `screens.design_context` (migration `0011_design_context`, additive)
   for detection, map counts, exports, hub and send; the Notes tab reads the annotations it already loads.
 - 2026-12-10 · B15 · Formats: `snag-report@7` (Design notes on a screen's first issue, later issues "see SNAG-n"),
   `snag-tasks@5` (compact notes on every task). `snag-claude-export@1` and `snag-hub@1` stay (additive `designContext`);
