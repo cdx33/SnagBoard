@@ -1,16 +1,18 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newProjectSlug } from "@shared/slug";
 import type { Annotations } from "@shared/package-schema";
 import { getDb } from "@/server/db";
 import { categories, featureCatalogue, projectFeatures, projects, screens, type Project } from "@/server/db/schema";
 import { projectRevision } from "@/server/revision";
-import { createFeature, listCatalogue } from "@/server/services/catalogue";
+import { addState, createFeature, listCatalogue } from "@/server/services/catalogue";
+import { listStepScreens, loadDesignContexts } from "@/server/services/steps";
 import {
   attachToScreen,
   detachOccurrence,
   detectFeatures,
   listProjectFeatures,
+  refreshDesignData,
   setFeatureState,
   setFeatureStatus,
   updateProjectFeature,
@@ -197,5 +199,40 @@ describe.skipIf(!hasDb)("features (database)", () => {
         "Tester",
       ),
     ).rejects.toMatchObject({ code: "unprocessable" });
+  });
+
+  it("Refresh design data stores design notes; a feature found only in a note gets a whole-screen row via the note (B15)", async () => {
+    const ctx = {
+      section: null,
+      heading: "Test",
+      items: [
+        { source: "label" as const, text: "Reached", nodeId: "9:1" },
+        { source: "note" as const, text: `Uses the ${TAG} gizmo for payment`, nodeId: "9:2", nodeName: "Note" },
+      ],
+    };
+    const res = await refreshDesignData(project, [{ key: B, annotationsUrl: `https://example.invalid/${TAG}/${B}.json`, designContext: ctx }]);
+    expect(res.updated).toBe(1);
+    const [stored] = await getDb().select({ ctx: screens.designContext }).from(screens).where(and(eq(screens.projectId, project.id), eq(screens.key, B)));
+    expect(stored!.ctx).toEqual(ctx);
+
+    const data = await listProjectFeatures(await reload());
+    const viaNote = data.occurrences.find((o) => o.featureId === gizmo && o.screenKey === B);
+    expect(viaNote).toMatchObject({ box: null, source: "auto", via: "note", matchedName: `Uses the ${TAG} gizmo for payment` });
+    // Screen A matches gizmo by a layer name: no note row there.
+    expect(data.occurrences.find((o) => o.featureId === gizmo && o.screenKey === A)?.via).toBeNull();
+
+    const listed = await listStepScreens(project.id);
+    expect(listed.find((s) => s.key === B)?.notes).toBe(2);
+    expect(listed.find((s) => s.key === A)?.notes).toBe(0);
+    expect([...(await loadDesignContexts(project.id)).keys()]).toEqual([B]);
+
+    await refreshDesignData(project, [{ key: B, annotationsUrl: `https://example.invalid/${TAG}/${B}.json` }]);
+    expect((await listStepScreens(project.id)).find((s) => s.key === B)?.notes).toBe(0);
+  });
+
+  it("From the design: addState appends once, case-insensitive", async () => {
+    const f = await addState(widget, "Reached");
+    expect(f.statesToCheck).toEqual(["Empty", "Full", "Reached"]);
+    expect((await addState(widget, "reached")).statesToCheck).toEqual(["Empty", "Full", "Reached"]);
   });
 });

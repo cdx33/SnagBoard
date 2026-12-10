@@ -42,6 +42,8 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
     key: s.key,
     displayName: s.displayName,
     thumbUrl: s.thumbUrl,
+    thumbW: s.thumbW,
+    thumbH: s.thumbH,
     frameW: s.frameW,
     frameH: s.frameH,
     imageUrl: s.imageUrl,

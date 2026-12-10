@@ -11,6 +11,7 @@ import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
 import { Segmented } from "@/components/app/segmented";
 import { preloadAnnotations, useAnnotations } from "@/hooks/use-annotations";
 import { DesignNotes } from "./design-notes";
+import { designImage } from "@/components/images/items";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useProjectPrefs } from "@/hooks/use-project-prefs";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
@@ -115,6 +116,8 @@ export function StepView({
 
   const index = screens.findIndex((s) => s.key === currentKey);
   const screen = index >= 0 ? screens[index]! : null;
+  const screenByKey = useMemo(() => new Map(screens.map((s) => [s.key, s])), [screens]);
+  const mapImages = useCallback((key: string) => screenByKey.get(key) ?? null, [screenByKey]);
   const [prefs, setPrefs] = useProjectPrefs(slug);
   const narrow = useMediaQuery(NARROW_QUERY);
   const [narrowTarget, setNarrowTarget] = useState<CanvasTarget>("design");
@@ -770,6 +773,7 @@ export function StepView({
                   onView={(shot) => setViewing(shot ? { key: screen.key, shot } : null)}
                   onReplace={() => fileInput.current?.click()}
                   readOnly={readOnly}
+                  design={designImage(screen)}
                 />
               ) : null}
             </>
@@ -883,6 +887,7 @@ export function StepView({
         platform={platform}
         size={prefs.mapSize}
         onSize={(mapSize) => setPrefs({ mapSize })}
+        images={mapImages}
         onGo={(key) => {
           setMapOpen(false);
           go(key);

@@ -24,6 +24,10 @@ import {
   type ProjectFeatureDto,
   type ProjectFeaturesData,
 } from "@/lib/features/types";
+import { Lightbox, useLightbox } from "@/components/images/lightbox";
+import { screenItem } from "@/components/images/items";
+import { ThumbButton } from "@/components/images/thumb-button";
+import type { useHoverPreview } from "@/components/images/hover-preview";
 import { StatesChecklist } from "./states-checklist";
 import { StatusPills, ZeroOpenHint } from "./status-pills";
 import type { ProjectFeaturesApi } from "./use-project-features";
@@ -41,6 +45,8 @@ export function FeatureRow({
   api,
   readOnly,
   isTeam,
+  thumbPx,
+  hover,
 }: {
   slug: string;
   feature: ProjectFeatureDto;
@@ -50,8 +56,12 @@ export function FeatureRow({
   api: ProjectFeaturesApi;
   readOnly: boolean;
   isTeam: boolean;
+  /** Thumbnail height (S/M/L). */
+  thumbPx: number;
+  hover: ReturnType<typeof useHoverPreview>["bind"];
 }) {
   const [open, setOpen] = useState(false);
+  const lightbox = useLightbox();
   const multi = platforms.length > 1;
   const keys = featureScreens(data.occurrences, feature.id);
   const openAll = openIssuesOf(data.issues, feature.id, null);
@@ -87,13 +97,19 @@ export function FeatureRow({
             ) : (
               <>
                 <span>{keys.length === 1 ? "1 screen" : `${keys.length} screens`}</span>
-                {keys.slice(0, THUMBS).map((k) => {
-                  const s = screens.get(k);
-                  return s ? (
-                    <Link key={k} href={featureStepHref(slug, k, feature.key)} title={s.displayName} className="block overflow-hidden rounded border hover:ring-2 hover:ring-indigo-300">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.thumbUrl} alt={s.displayName} className="h-10 w-auto" loading="lazy" />
-                    </Link>
+                {keys.slice(0, THUMBS).map((k, n) => {
+                  const sc = screens.get(k);
+                  return sc ? (
+                    <ThumbButton
+                      key={k}
+                      src={sc.thumbUrl}
+                      name={sc.displayName}
+                      thumbW={sc.thumbW}
+                      thumbH={sc.thumbH}
+                      height={thumbPx}
+                      onClick={() => lightbox.open(n)}
+                      {...hover({ src: sc.imageUrl, width: sc.imageW, height: sc.imageH, alt: sc.displayName })}
+                    />
                   ) : null;
                 })}
               </>
@@ -216,6 +232,15 @@ export function FeatureRow({
           </div>
           <FeatureDetails key={feature.version} feature={feature} api={api} readOnly={readOnly} />
         </div>
+      ) : null}
+      {lightbox.props.open ? (
+        <Lightbox
+          {...lightbox.props}
+          items={keys.flatMap((k) => {
+            const sc = screens.get(k);
+            return sc ? [screenItem(sc, { href: featureStepHref(slug, k, feature.key), hrefLabel: "Open step" })] : [];
+          })}
+        />
       ) : null}
     </li>
   );

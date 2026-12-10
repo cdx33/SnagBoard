@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CameraIcon, SearchIcon, StickyNoteIcon } from "lucide-react";
+import { CameraIcon, Maximize2Icon, SearchIcon, StickyNoteIcon } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import useSWR, { preload } from "swr";
 import { Segmented } from "@/components/app/segmented";
@@ -26,6 +26,9 @@ import {
 } from "@/lib/step/map";
 import { screenStatusOn } from "@/lib/step/screen-status";
 import { EmptyState } from "@/components/app/empty-state";
+import { useHoverPreview } from "@/components/images/hover-preview";
+import { screenItem, type ScreenImages } from "@/components/images/items";
+import { Lightbox, useLightbox } from "@/components/images/lightbox";
 import { ScreenStatusBadge } from "./screen-status-badge";
 
 const mapKey = (slug: string, platform: Platform) => `/api/p/${slug}/map?platform=${platform}`;
@@ -50,9 +53,12 @@ export function MapDialog({
   onSize,
   onGo,
   onOpenIssue,
+  images,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Full design image and build shots of a screen (Lightbox, hover preview). */
+  images: (key: string) => ScreenImages | null;
   slug: string;
   currentKey: string;
   /** The shown platform: open counts and filters follow it (SPEC §7). */
@@ -73,7 +79,7 @@ export function MapDialog({
           document.getElementById("map-search")?.focus();
         }}
       >
-        <MapBody slug={slug} currentKey={currentKey} platform={platform} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} />
+        <MapBody slug={slug} currentKey={currentKey} platform={platform} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} images={images} />
       </DialogContent>
     </Dialog>
   );
@@ -87,6 +93,7 @@ function MapBody({
   onSize,
   onGo,
   onOpenIssue,
+  images,
 }: {
   slug: string;
   currentKey: string;
@@ -95,7 +102,10 @@ function MapBody({
   onSize: (size: MapSize) => void;
   onGo: (key: string) => void;
   onOpenIssue: (screenKey: string, number: number) => void;
+  images: (key: string) => ScreenImages | null;
 }) {
+  const lightbox = useLightbox();
+  const preview = useHoverPreview();
   const { data, error, mutate } = useSWR(mapKey(slug, platform), fetchMap, { revalidateOnFocus: false });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MapFilter>("all");
@@ -112,12 +122,33 @@ function MapBody({
   }, [shown]);
   const firstMatch = deferredQuery.trim() ? shown[0] : undefined;
   // Stable callbacks so the memoised cards don't re-render on every keystroke.
-  const handlers = useRef({ onGo, onOpenIssue });
+  const handlers = useRef({ onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind });
   useEffect(() => {
-    handlers.current = { onGo, onOpenIssue };
+    handlers.current = { onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind };
   });
   const go = useCallback((key: string) => handlers.current.onGo(key), []);
   const openIssue = useCallback((key: string, n: number) => handlers.current.onOpenIssue(key, n), []);
+  // Lightbox over the cards shown now (SPEC §7, §11.1).
+  const enlarge = useCallback((key: string) => {
+    const at = handlers.current.shown.findIndex((s) => s.key === key);
+    if (at >= 0) handlers.current.openLightbox(at);
+  }, []);
+  const hoverFor = useCallback((key: string) => {
+    const im = handlers.current.images(key);
+    return handlers.current.bind(im ? { src: im.imageUrl, width: im.imageW, height: im.imageH, alt: im.displayName } : null);
+  }, []);
+  const lightboxItems = useMemo(
+    () =>
+      lightbox.props.open
+        ? shown.map((s) => {
+            const im = images(s.key);
+            return im
+              ? screenItem({ ...im, stateLabel: s.state }, { platform })
+              : { id: s.key, title: s.name, modes: [{ label: "Design", panes: [{ src: s.thumb, width: s.tw, height: s.th, label: "Design", alt: s.name }] }] };
+          })
+        : [],
+    [lightbox.props.open, shown, images, platform],
+  );
   const reviewed = data?.screens.filter((s) => s.reviewed[platform]).length ?? 0;
   const multi = (data?.platforms.length ?? 1) > 1;
 
@@ -141,6 +172,8 @@ function MapBody({
 
   return (
     <>
+      {preview.element}
+      {lightbox.props.open ? <Lightbox {...lightbox.props} items={lightboxItems} /> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-8">
         <DialogTitle className="text-base font-semibold">Map</DialogTitle>
         <DialogDescription id="map-description" className="text-muted-foreground text-sm">
@@ -243,6 +276,8 @@ function MapBody({
                           platforms={data.platforms}
                           onGo={go}
                           onOpenIssue={openIssue}
+                          onEnlarge={enlarge}
+                          hover={hoverFor}
                         />
                       </li>
                     ))}
@@ -264,7 +299,11 @@ const ScreenCard = memo(function ScreenCard({
   platforms,
   onGo,
   onOpenIssue,
+  onEnlarge,
+  hover,
 }: {
+  onEnlarge: (key: string) => void;
+  hover: (key: string) => ReturnType<ReturnType<typeof useHoverPreview>["bind"]>;
   screen: MapScreen;
   current: boolean;
   firstMatch: boolean;
@@ -277,7 +316,7 @@ const ScreenCard = memo(function ScreenCard({
       data-testid="map-card"
       data-screen-key={s.key}
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg border bg-white shadow-xs",
+        "relative flex flex-col overflow-hidden rounded-lg border bg-white shadow-xs",
         current && "border-indigo-600 ring-2 ring-indigo-600/30",
         firstMatch && !current && "border-indigo-300 ring-2 ring-indigo-300/50",
       )}
@@ -287,6 +326,7 @@ const ScreenCard = memo(function ScreenCard({
         aria-current={current ? "page" : undefined}
         aria-label={`${s.name}${s.state ? ` (${s.state})` : ""}`}
         onClick={() => onGo(s.key)}
+        {...hover(s.key)}
         className="flex flex-col text-left outline-none hover:bg-neutral-50 focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
       >
         <div className="relative aspect-[3/5] w-full overflow-hidden bg-neutral-100">
@@ -345,6 +385,16 @@ const ScreenCard = memo(function ScreenCard({
             })}
           </span>
         </div>
+      </button>
+      <button
+        type="button"
+        onClick={() => onEnlarge(s.key)}
+        aria-label={`Enlarge ${s.name}`}
+        title="Enlarge"
+        data-testid="map-enlarge"
+        className="absolute top-1.5 right-1.5 rounded-md bg-white/90 p-1 text-neutral-700 shadow-sm outline-none hover:bg-white hover:text-neutral-950 focus-visible:ring-2 focus-visible:ring-indigo-500"
+      >
+        <Maximize2Icon className="size-3.5" />
       </button>
       {s.lines.length > 0 ? (
         <ul className="flex flex-col gap-0.5 border-t px-1 py-1">

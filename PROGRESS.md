@@ -22,7 +22,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B13-journey-guidance.md` | Project journey & guidance UX (journey, next step, timeline, screen status, activity, guide) | B12 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B14-claude-hub.md` | Getting-started guide, Claude setup wizard, live hub, visual facts | B13 | Opus 5.5 | high | **on** |
-| [~] | `prompts/B15-design-context-lightbox.md` | Design context from Figma (Design notes) + Lightbox, hover preview, thumbnail sizes | B14 | Opus 5.5 | high | **on** |
+| [x] | `prompts/B15-design-context-lightbox.md` | Design context from Figma (Design notes) + Lightbox, hover preview, thumbnail sizes | B14 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
@@ -496,6 +496,25 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   gets a fresh Claude hub row (new key, disabled); setup ticks/baseline are not copied. Soft-deleted rows are copied too. The source is read
   without a snapshot (rows are read one table at a time), so a write in the same few hundred ms may be missed. Not copied: `lastClaudeExportAt`.
 
+- 2026-12-10 · B15 · **Note-only matches** (user decision): a feature found only in a screen's design notes (labels, notes,
+  Dev Mode annotations, component descriptions — never comments) gets one whole-screen auto occurrence with
+  `feature_occurrences.matched_via` and the note's first 120 chars as `matchedName`; a name match on that screen wins.
+- 2026-12-10 · B15 · **Dashboard rows** (user decision): screen thumb + CSS pin dot; click opens the issue's `card.png` in the
+  Lightbox with **Card · Screens**. The thread's **View card** shows the card only (the screen is already on the canvas).
+- 2026-12-10 · B15 · **States from the design** (user decision): "From the design: + X" chips; the team adds one with the new
+  catalogue action `PATCH /api/catalogue/<id> { addState }` (idempotent, case-insensitive, bumps `version`).
+- 2026-12-10 · B15 · `designContext` lives **inside `annotations/<key>.json`** (package version stays 1; Refresh design data
+  already swaps annotations). The DB keeps a copy in `screens.design_context` (migration `0010_design_context`, additive)
+  for detection, map counts, exports, hub and send; the Notes tab reads the annotations it already loads.
+- 2026-12-10 · B15 · Formats: `snag-report@7` (Design notes on a screen's first issue, later issues "see SNAG-n"),
+  `snag-tasks@5` (compact notes on every task). `snag-claude-export@1` and `snag-hub@1` stay (additive `designContext`);
+  `snag-export@6` and the CSV are unchanged.
+- 2026-12-10 · B15 · Lightbox zoom is relative to the **first pane's** width (side-by-side panes share one zoom, scroll in sync).
+  Images without known size (issue cards) load at natural size. Wizard images come from the zip as object URLs, revoked on
+  close; the wizard's hover preview uses the thumbnail.
+- 2026-12-10 · B15 · Real file: the 11 `Note` instances sit under category headings, ~700 px above the first screen row, so the
+  300 px rule finds no notes there (see PACKAGER.md). Kept as specified; open question in the B15 hand-off.
+
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev
@@ -588,5 +607,7 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   wizard (Outputs, step ⋯, `?setup=claude`, journey chip), hub `/c/<key>/…` (13 pages, md + json), baseline preset, server
   visual facts (sharp) + Measured + Copy card, demo package import. 573 unit (new guide, hub, hub-db, visual-facts) and the
   full e2e suite (new `claude-hub.spec`) on local Postgres; lint + typecheck green.
+- 2026-12-10 · B15 · PR (see hand-off) · Design notes packager → package → app (Notes tab, map mark, via-note matching, From the
+  design states) → Claude outputs; one Lightbox + hover preview + S/M/L on every thumbnail surface; 605 unit + full e2e green.
 - 2026-12-10 · B15.2 · PR (see hand-off) · Duplicate project: SPEC §2/§4/§10.1, API.md; card ⋯ + dashboard ⋯ dialog with progress/resume, "Copy of …" marker;
   5 DB + 3 schema + 2 storage unit tests (counts, numbers, images, delete-original-keeps-copy, resume, options); lint + typecheck green.

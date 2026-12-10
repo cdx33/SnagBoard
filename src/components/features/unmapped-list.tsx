@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { addCatalogueRule, ignoreComponentName } from "@/lib/features/catalogue-client";
 import { plural } from "@/lib/format";
+import { useLightboxSet } from "@/components/images/lightbox";
+import { single, type LightboxImage } from "@/components/images/types";
 
-export type ThumbInfo = { url: string; frameW: number; frameH: number };
+export type ThumbInfo = { url: string; frameW: number; frameH: number; name: string; full: LightboxImage | null };
 
 const SHOWN = 40;
 
@@ -144,11 +146,20 @@ function UnmappedRow({
 /** Thumbnail of the first screen with the component's box drawn on it. */
 function BoxThumb({ thumb, box, label }: { thumb: ThumbInfo; box: { x: number; y: number; w: number; h: number }; label: string }) {
   const h = 56;
+  const lightbox = useLightboxSet();
+  const image: LightboxImage = thumb.full ?? { src: thumb.url, width: thumb.frameW, height: thumb.frameH, label: "Design", alt: thumb.name };
   // Tall frames show their top part only (object-top), so the box is placed against that visible height.
   const vh = Math.min(thumb.frameH, thumb.frameW * 2.2);
   const w = Math.max(26, Math.round((thumb.frameW / vh) * h) || 26);
   return (
-    <div className="relative shrink-0 overflow-hidden rounded border" style={{ width: w, height: h }} title={label}>
+    <button
+      type="button"
+      aria-label={`Enlarge ${thumb.name} (${label})`}
+      onClick={() => lightbox.show([{ id: label, title: label, subtitle: `On ${thumb.name}`, modes: single(image) }], 0)}
+      className="relative shrink-0 overflow-hidden rounded border outline-none hover:ring-2 hover:ring-indigo-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+      style={{ width: w, height: h }}
+      title={label}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={thumb.url} alt="" className="absolute inset-0 size-full object-cover object-top" />
       <div
@@ -160,6 +171,7 @@ function BoxThumb({ thumb, box, label }: { thumb: ThumbInfo; box: { x: number; y
           height: `${Math.max(2, (box.h / vh) * 100)}%`,
         }}
       />
-    </div>
+      {lightbox.element}
+    </button>
   );
 }
