@@ -48,7 +48,7 @@ function ensureProxyEnv(): void {
 
 const USAGE = `Usage:
   npm run package:scan   -- --url "<figma url>" [--include-archive] [--exclude "<regex>"]… [--label-frame TYPE] [--device-width 430]
-  npm run package:build  -- --scan packages/<name>.scan.json [--scale 2] [--token-names tokens.json] [--concurrency 3] [--no-publish] [--force]
+  npm run package:build  -- --scan packages/<name>.scan.json [--scale 2] [--token-names tokens.json] [--concurrency 3] [--comments] [--no-publish] [--force]
   npm run package:sample [-- --out packages/sample.snagpkg.zip]`;
 
 function args() {
@@ -67,6 +67,7 @@ function args() {
       concurrency: { type: "string", default: "3" },
       "no-publish": { type: "boolean", default: false },
       force: { type: "boolean", default: false },
+      comments: { type: "boolean", default: false },
       out: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -141,6 +142,7 @@ async function build(values: ReturnType<typeof args>["values"]) {
     scale,
     concurrency,
     force: values.force,
+    comments: values.comments,
     tokens,
     cacheRoot: CACHE_DIR,
     log,

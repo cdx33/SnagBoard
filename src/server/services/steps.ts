@@ -1,6 +1,7 @@
 import "server-only";
 import { buildIssuesOnScreen, remeasureLater } from "../visual-facts";
-import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { parseDesignContext, type DesignContext } from "@shared/design-context";
 import { LIMITS, PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
 import { buildShotPrefix, type AddBuildShotBody, type PatchBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
@@ -56,7 +57,7 @@ function reviewSet(p: Platform, reviewed: boolean, by: string | null): Partial<t
   return p === "ios" ? { reviewedIosAt: at, reviewedIosBy: who } : { reviewedAndroidAt: at, reviewedAndroidBy: who };
 }
 
-function reviewOf(s: ScreenRow, p: Platform) {
+function reviewOf(s: Pick<ScreenRow, "reviewedIosAt" | "reviewedIosBy" | "reviewedAndroidAt" | "reviewedAndroidBy">, p: Platform) {
   const at = p === "ios" ? s.reviewedIosAt : s.reviewedAndroidAt;
   const by = p === "ios" ? s.reviewedIosBy : s.reviewedAndroidBy;
   return at ? { at: at.toISOString(), by } : null;
@@ -93,9 +94,11 @@ export async function requireWritableProject(slug: string): Promise<Project> {
 
 export async function listStepScreens(projectId: string): Promise<StepScreen[]> {
   const db = getDb();
+  // The design notes stay out (they can be large); only their count travels (map badge, Notes tab).
+  const { designContext: _skip, ...cols } = getTableColumns(screens);
   const [rows, shots] = await Promise.all([
     db
-      .select()
+      .select({ ...cols, notes: sql<number>`coalesce(jsonb_array_length(${screens.designContext}->'items'), 0)::int` })
       .from(screens)
       .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
       .orderBy(asc(screens.position)),
@@ -138,9 +141,25 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
     thumbH: s.thumbH,
     annotationsUrl: s.annotationsUrl,
     variantKind: s.variantKind,
+    notes: Number(s.notes),
     reviewed: { ios: reviewOf(s, "ios"), android: reviewOf(s, "android") },
     buildShots: { ios: shot(s.id, "ios"), android: shot(s.id, "android") },
   }));
+}
+
+/** Design notes per screen key (exports, hub, Send to…; SPEC §9). Screens without notes are left out. */
+export async function loadDesignContexts(projectId: string, keys?: readonly string[]): Promise<Map<string, DesignContext>> {
+  if (keys && keys.length === 0) return new Map();
+  const rows = await getDb()
+    .select({ key: screens.key, ctx: screens.designContext })
+    .from(screens)
+    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt), isNotNull(screens.designContext), keys ? inArray(screens.key, [...keys]) : undefined));
+  const out = new Map<string, DesignContext>();
+  for (const r of rows) {
+    const ctx = parseDesignContext(r.ctx);
+    if (ctx) out.set(r.key, ctx);
+  }
+  return out;
 }
 
 export async function getStepData(project: Project): Promise<StepData> {

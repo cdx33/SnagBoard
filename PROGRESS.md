@@ -22,6 +22,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B12-export-for-claude.md` | Export for Claude, duplicates & Paste from Claude (write-back) | B11 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B13-journey-guidance.md` | Project journey & guidance UX (journey, next step, timeline, screen status, activity, guide) | B12 | Opus 5.5 | high | **on** |
 | [x] | `prompts/B14-claude-hub.md` | Getting-started guide, Claude setup wizard, live hub, visual facts | B13 | Opus 5.5 | high | **on** |
+| [~] | `prompts/B15-design-context-lightbox.md` | Design context from Figma (Design notes) + Lightbox, hover preview, thumbnail sizes | B14 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),

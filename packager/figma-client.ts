@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FigmaNodesResponse } from "./figma-types";
+import type { FigmaComment, FigmaNodesResponse } from "./figma-types";
 
 const API = "https://api.figma.com";
 const MAX_TRIES = 5;
@@ -160,6 +160,15 @@ export class FigmaClient {
     };
     const hash = createHash("sha1").update(query).digest("hex").slice(0, 16);
     return this.cached(`nodes-${hash}.json`, load, false);
+  }
+
+  /**
+   * `GET /v1/files/<key>/comments?as_md=true` (needs scope `file_comments:read`). Not cached: comments change without
+   * a new file version.
+   */
+  async comments(): Promise<FigmaComment[]> {
+    const res = await this.getJson<{ comments?: FigmaComment[] }>(`/v1/files/${this.opts.fileKey}/comments?as_md=true`, "the comments");
+    return res.comments ?? [];
   }
 
   /** `GET /v1/images` → id → URL (null when Figma could not render it). Not cached: URLs expire. */

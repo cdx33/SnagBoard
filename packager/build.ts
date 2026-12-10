@@ -3,10 +3,13 @@ import { customAlphabet } from "nanoid";
 import pLimit from "p-limit";
 import type { Annotations } from "@shared/package-schema";
 import { buildAnnotations } from "./annotations";
+import { canvasContext, findNotes, matchComments, mergeContext, placeOf, screenContext, type ScreenContextResult } from "./context";
 import { assemblePackage, type AssembledPackage, type Render } from "./assemble";
-import { FigmaClient } from "./figma-client";
+import { FigmaClient, FigmaError } from "./figma-client";
+import type { FigmaComment, FigmaNode } from "./figma-types";
 import { figmaNodeLink } from "./figma-url";
 import { chooseScale, type Scale } from "./images";
+import { loadRootTree } from "./root-tree";
 import { freshnessProblem, type ScanFile, type ScanScreen } from "./scan-file";
 import { EMPTY_TOKENS, type TokenNames } from "./tokens";
 import { assertValidPackageZip, writePackageZip } from "./zip";
@@ -14,6 +17,7 @@ import { assertValidPackageZip, writePackageZip } from "./zip";
 export const GENERATOR = "snag-packager@1.0.0";
 const ANNOTATION_BATCH = 5;
 const IMAGE_BATCH = 10;
+const NOTE_BATCH = 20;
 
 export const newPackageId = (() => {
   const id = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 10);
@@ -26,6 +30,8 @@ export interface BuildOptions {
   scale: Scale;
   concurrency: number;
   force: boolean;
+  /** Also collect Figma comments pinned inside each screen (needs scope `file_comments:read`). */
+  comments?: boolean;
   tokens?: TokenNames;
   cacheRoot?: string;
   log: (message: string) => void;
@@ -52,7 +58,10 @@ export async function runBuild(opts: BuildOptions): Promise<BuildResult> {
   const tokens = opts.tokens ?? EMPTY_TOKENS;
 
   log(`Reading specs for ${screens.length} screens…`);
-  const annotations = await fetchAnnotations(client, screens, tokens, log);
+  const { annotations, contexts } = await fetchAnnotations(client, screens, tokens, log);
+
+  log("Collecting design notes (labels, notes, annotations, descriptions)…");
+  const contextWarnings = await addDesignContext(client, scan, screens, annotations, contexts, !!opts.comments, log);
 
   log(`Exporting ${screens.length} images…`);
   const { renders, warnings } = await exportImages(client, screens, opts.scale, opts.concurrency, log);
@@ -74,7 +83,7 @@ export async function runBuild(opts: BuildOptions): Promise<BuildResult> {
     categories: scan.categories,
     screens: scan.screens,
     excluded: scan.excluded,
-    warnings: [...scan.warnings, ...warnings],
+    warnings: [...scan.warnings, ...contextWarnings, ...warnings],
     renders,
     annotations,
     tokens,
@@ -94,8 +103,9 @@ async function fetchAnnotations(
   screens: ScanScreen[],
   tokens: TokenNames,
   log: (m: string) => void,
-): Promise<Map<string, Annotations>> {
+): Promise<{ annotations: Map<string, Annotations>; contexts: Map<string, ScreenContextResult> }> {
   const out = new Map<string, Annotations>();
+  const contexts = new Map<string, ScreenContextResult>();
   const limit = pLimit(3);
   const batches: ScanScreen[][] = [];
   for (let i = 0; i < screens.length; i += ANNOTATION_BATCH) batches.push(screens.slice(i, i + ANNOTATION_BATCH));
@@ -109,6 +119,7 @@ async function fetchAnnotations(
           if (entry) {
             const index = { components: entry.components, componentSets: entry.componentSets };
             out.set(s.key, buildAnnotations(entry.document, entry.styles ?? {}, tokens, index));
+            contexts.set(s.key, screenContext(entry.document, index));
           }
         }
         done += batch.length;
@@ -116,7 +127,73 @@ async function fetchAnnotations(
       }),
     ),
   );
-  return out;
+  return { annotations: out, contexts };
+}
+
+/**
+ * Design notes (docs/PACKAGER.md "Design context"): labels and notes from the root tree, annotations and component
+ * descriptions from the screens' trees, comments with `--comments`. Sets `annotations.designContext`. Returns warnings.
+ */
+async function addDesignContext(
+  client: FigmaClient,
+  scan: ScanFile,
+  screens: ScanScreen[],
+  annotations: Map<string, Annotations>,
+  contexts: Map<string, ScreenContextResult>,
+  withComments: boolean,
+  log: (m: string) => void,
+): Promise<string[]> {
+  const warnings: string[] = [];
+  const { root } = await loadRootTree(client, scan.source.rootNodeId, scan.options.includeArchive);
+  const notes = findNotes(root);
+  const deepNotes = new Map<string, FigmaNode>();
+  for (let i = 0; i < notes.length; i += NOTE_BATCH) {
+    const ids = notes.slice(i, i + NOTE_BATCH).map((n) => n.id);
+    try {
+      const res = await client.nodes(ids);
+      for (const id of ids) {
+        const doc = res.nodes[id]?.document;
+        if (doc) deepNotes.set(id, doc);
+      }
+    } catch (err) {
+      log(`  notes: ${err instanceof Error ? err.message : String(err)} — using the shallow tree`);
+    }
+  }
+  const canvas = canvasContext(root, scan.screens, scan.categories, deepNotes);
+
+  let comments = new Map<string, NonNullable<Annotations["designContext"]>["items"]>();
+  if (withComments) {
+    try {
+      const all: FigmaComment[] = await client.comments();
+      comments = matchComments(
+        all,
+        screens.map((s) => ({ key: s.key, figmaNodeId: s.figmaNodeId, frame: s.frame, ids: contexts.get(s.key)?.ids ?? new Set<string>() })),
+      );
+      log(`  ${all.length} comments read, ${[...comments.values()].reduce((n, l) => n + l.length, 0)} pinned inside screens`);
+    } catch (err) {
+      const why = err instanceof FigmaError && err.status === 403 ? "the token needs the scope File comments: Read (file_comments:read)" : err instanceof Error ? err.message : String(err);
+      const message = `Comments skipped: ${why}`;
+      log(`  ${message}`);
+      warnings.push(message);
+    }
+  }
+
+  const categories = new Map(scan.categories.map((c) => [c.key, c]));
+  let withNotes = 0;
+  for (const s of screens) {
+    const a = annotations.get(s.key);
+    if (!a) continue;
+    const { section, heading } = placeOf(categories.get(s.categoryKey));
+    const ctx = mergeContext(section, heading, [
+      ...(canvas.get(s.key) ?? []),
+      ...(contexts.get(s.key)?.items ?? []),
+      ...(comments.get(s.key) ?? []),
+    ]);
+    a.designContext = ctx;
+    if (ctx.items.length) withNotes++;
+  }
+  log(`  design notes on ${withNotes}/${screens.length} screens`);
+  return warnings;
 }
 
 async function exportImages(
