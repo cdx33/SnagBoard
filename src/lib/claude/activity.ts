@@ -27,6 +27,7 @@ const FIELD_WORD: Record<string, string> = {
   assignee: "assignee",
   type: "type",
   featureId: "feature",
+  expected: "Expected",
   platforms: "platforms",
 };
 
@@ -41,6 +42,8 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
     }
     case "issue_edited": {
       if (d.recheck === "still_there") return `re-checked${on ? ` on ${on}` : ""}: still there`;
+      if (d.confirmed === "expected") return "auto Expected confirmed";
+      if (d.confirmed === "feature") return "auto feature link confirmed";
       const from = obj(d.from) ?? {};
       const to = obj(d.to) ?? {};
       const parts = Object.keys(to).map((field) => {
@@ -51,8 +54,11 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
       });
       return parts.length > 0 ? parts.join(" · ") : "edited";
     }
-    case "issue_moved":
+    case "issue_moved": {
+      const fromScreen = obj(d.fromScreen);
+      if (fromScreen) return `moved from ${str(fromScreen.name) ?? "another screen"} to ${str(obj(d.toScreen)?.name) ?? "the original screen"}`;
       return `moved${on ? ` on ${on}` : ""}`;
+    }
     case "status_changed": {
       const words = `${statusWord(d.from)} → ${statusWord(d.to)}`;
       if (d.from === "suggested" && d.to === "open") return "suggestion accepted";
@@ -98,6 +104,13 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
       const from = obj(d.from);
       return `copied from ${str(from?.name) ?? "another project"}`;
     }
+    case "screen_duplicate_marked": {
+      const original = obj(d.original);
+      const moved = Array.isArray(d.moved) ? d.moved.length : 0;
+      return `${e.screenName ?? "screen"} hidden as duplicate of ${str(original?.name) ?? "another screen"}${moved > 0 ? ` (${moved} issue${moved === 1 ? "" : "s"} moved)` : ""}`;
+    }
+    case "screen_duplicate_cleared":
+      return `${e.screenName ?? "screen"} unhidden${d.undo ? " (undo)" : ""}`;
     case "journey_marked": {
       const mark = MARK_WORD[str(d.mark) ?? ""] ?? "journey stage marked";
       return d.undo ? `undid "${mark}"` : `${mark}${typeof d.round === "number" && d.mark === "handed_off" ? ` (round ${d.round})` : ""}`;

@@ -19,6 +19,7 @@ const DOT: Record<TimelineKind, string> = {
   wont_fix: "bg-neutral-400",
   reopened: "bg-amber-500",
   still_there: "bg-amber-500",
+  moved: "bg-neutral-400",
 };
 
 /** The thread's Progress timeline (SPEC §6.2): Logged → Sent / Jira → Fixed → Verified, from events. */

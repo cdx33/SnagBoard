@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { colorNameOf, colorWithName, hitTest, plainSpecLine, specsOf, type AnnotatedElement, type ExpectedSpecs, type OverlayTransform } from "@shared/expected-specs";
-import { elementFromNode, expectedFromElement, type IssueElement } from "@shared/element";
+import { elementFromNode, expectedSuggestion, type IssueElement } from "@shared/element";
 import type { Annotations } from "@shared/package-schema";
 import { toast } from "sonner";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -94,7 +94,7 @@ export function useInspector({
           n,
           frame: t.frame,
           element: t.index !== null ? { kind: "layer", index: -1, box: targeting.nodes[t.index]!.visibleBox } : null,
-          specs: expectedFromElement(el),
+          specs: expectedSuggestion(el),
           pixel,
           node: t.index,
           el,

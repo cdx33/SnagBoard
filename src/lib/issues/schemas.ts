@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
+import { AUTO_DATA_FIELDS, ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
 import { screenKeySchema } from "@shared/package-schema";
 import { expectedSpecsSchema } from "@shared/expected-specs";
 import { issueElementSchema } from "@shared/element";
@@ -71,16 +71,20 @@ export const createIssueBodySchema = z
     y: unit,
     w: unit.nullable().optional(),
     h: unit.nullable().optional(),
-    elementName: elementNameSchema,
+    /** B17: optional — the server uses the element's name, else the first words of the description. */
+    elementName: elementNameSchema.optional(),
     body: issueBodySchema,
     severity: z.enum(SEVERITIES).default("P2"),
     /** The platform shown when it was created. Required when the project checks two platforms. */
     platform: platformSchema.optional(),
     /** Optional issue type (SPEC §6.2). */
     type: issueTypeSchema.nullable().optional(),
-    /** The annotated element the issue was created over (SPEC §6.2 "Expected"). */
+    /**
+     * B17: sent only when a person attached the Expected suggestion (SPEC §6.2). With a node element the server
+     * builds it from the element's spec for its kind; without one this value (annotation-based) is stored.
+     */
     expectedSpecs: expectedSpecsSchema.nullable().optional(),
-    /** B16: the design node the issue is about (SPEC §4 `element`); when it has a node, `expectedSpecs` is derived from it. */
+    /** B16: the design node the issue is about (SPEC §4 `element`). */
     element: issueElementSchema.nullable().optional(),
     /** The catalogue feature the issue belongs to (SPEC §6.2 "Feature"). */
     featureId: featureIdSchema.nullable().optional(),
@@ -100,8 +104,12 @@ export const patchIssueBodySchema = z
     /** Required, except when the body only sets `jiraKey` (SPEC §9). */
     version: versionSchema.optional(),
     elementName: elementNameSchema.optional(),
-    /** B16 retarget: the new element (`null` clears it); `expectedSpecs` follows it. */
+    /** B16 retarget: the new element (`null` clears it). B17: removes an attached Expected unless `expectedSpecs` is sent too. */
     element: issueElementSchema.nullable().optional(),
+    /** B17: attach the Expected suggestion (built on the server from the element) or `null` to remove it. */
+    expectedSpecs: expectedSpecsSchema.nullable().optional(),
+    /** B17: a person keeps an auto-attached value (SPEC §6.2 Auto data). */
+    confirmAuto: z.enum(AUTO_DATA_FIELDS).optional(),
     body: issueBodySchema.optional(),
     severity: z.enum(SEVERITIES).optional(),
     geometry: geometrySchema.optional(),
@@ -134,6 +142,8 @@ export const patchIssueBodySchema = z
     (v) =>
       v.elementName !== undefined ||
       v.element !== undefined ||
+      v.expectedSpecs !== undefined ||
+      v.confirmAuto !== undefined ||
       v.body !== undefined ||
       v.severity !== undefined ||
       v.geometry !== undefined ||
@@ -155,6 +165,8 @@ export const patchIssueBodySchema = z
       (v.jiraKey !== undefined &&
         v.elementName === undefined &&
         v.element === undefined &&
+        v.expectedSpecs === undefined &&
+        v.confirmAuto === undefined &&
         v.body === undefined &&
         v.severity === undefined &&
         v.geometry === undefined &&

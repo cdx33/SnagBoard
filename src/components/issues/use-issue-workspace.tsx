@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { SEVERITIES, type Platform } from "@shared/constants";
-import { elementFromNode, expectedFromElement, type IssueElement } from "@shared/element";
-import { specsAt, specsOf, type AnnotatedElement } from "@shared/expected-specs";
+import { elementFromNode, type IssueElement } from "@shared/element";
+import { hitTest, specsOf, type AnnotatedElement } from "@shared/expected-specs";
 import { featureAt, type PlacedFeature } from "@shared/feature-match";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
@@ -23,7 +23,7 @@ import type { StepBuildShot, StepScreen } from "@/lib/step/types";
 import type { CanvasCoords, CanvasTarget, CanvasTool } from "@/components/step/canvas-coords";
 import type { Targeting } from "@/components/step/use-targeting";
 import type { FeatureChoice } from "./feature-select";
-import { DraftPopover, EMPTY_DRAFT, isDirty, prefillName, type DraftTargeting, type DraftValues } from "./draft-popover";
+import { DraftPopover, EMPTY_DRAFT, isDirty, type DraftTargeting, type DraftValues } from "./draft-popover";
 import { IssueLayer, type ClickMods, type SnapFn } from "./issue-layer";
 import { IssueList } from "./issue-list";
 import { ThreadPopover } from "./thread-popover";
@@ -40,6 +40,8 @@ interface Draft {
   values: DraftValues;
   /** B16: a drawn box's alternatives and whether a build point could be mapped. */
   targeting: DraftTargeting;
+  /** B17: the click point (box centre) in design frame px, for the feature suggestion; null when unknown. */
+  featurePoint: Point | null;
   /** Remounts the popover (e.g. reopening after a failed save). */
   nonce: number;
 }
@@ -314,17 +316,17 @@ export function useIssueWorkspace({
         if (r.index !== null) element = elementFromNode(targeting.nodes, r.index, target === "build" ? "alignment" : "hover", r.approx);
         draftTargeting = { nodes: targeting.nodes, alternatives: r.alternatives, unmapped: r.unmapped };
       }
-      // SPEC §6.2 Expected: the annotated element under the pin (or the box's centre), smallest box wins.
+      // B17 (SPEC §6.2): nothing is attached by itself; the draft only offers Expected and Feature suggestions.
       const centre = framePoint(target, geometryCenter(geometry));
-      // SPEC §6.2 Feature: the feature box under the same point, smallest wins.
       const featurePoint =
         centre ?? (target === "design" && screen ? { x: geometryCenter(geometry).x * screen.frameW, y: geometryCenter(geometry).y * screen.frameH } : null);
+      const hit = !targeting && annotations && centre ? hitTest(annotations, centre) : null;
       const values: DraftValues = {
         ...EMPTY_DRAFT,
-        elementName: prefillName(element),
         element,
-        expectedSpecs: targeting ? expectedFromElement(element) : annotations && centre ? specsAt(annotations, centre) : null,
-        featureId: featurePoint ? featureAt(features.placed, featurePoint) : null,
+        // Without a tree the chip shows the annotated text / layer under the click (name only).
+        elementName: hit && annotations ? (hit.kind === "text" ? annotations.texts[hit.index]!.name : annotations.layers[hit.index]!.name).trim().slice(0, 60) : "",
+        annotationExpected: hit && annotations ? specsOf(annotations, hit) : null,
       };
       draftValues.current = values;
       setDraft({
@@ -335,13 +337,27 @@ export function useIssueWorkspace({
         at,
         values,
         targeting: draftTargeting,
+        featurePoint,
         nonce: ++draftNonce,
       });
     },
-    [annotations, features.placed, framePoint, screen, screenKey, shownShotId, targeting],
+    [annotations, framePoint, screen, screenKey, shownShotId, targeting],
   );
   const snap = useMemo<SnapFn | undefined>(() => (targeting ? (target, box, width) => targeting.snap(target, box, width) : undefined), [targeting]);
   const resolveSpecs = useCallback((el: AnnotatedElement) => (annotations ? specsOf(annotations, el) : null), [annotations]);
+  /** B17 feature suggestion: the feature box under the element's centre (else the click point), else a whole-screen feature. */
+  const featurePointOfDraft = draft?.featurePoint ?? null;
+  const suggestFeature = useCallback(
+    (element: IssueElement | null) => {
+      const b = element?.box;
+      const p = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : featurePointOfDraft;
+      const boxed = p ? featureAt(features.placed, p) : null;
+      if (boxed) return boxed;
+      const whole = features.placed.filter((f) => f.box === null).sort((a, b2) => a.name.localeCompare(b2.name));
+      return whole[0]?.featureId ?? null;
+    },
+    [featurePointOfDraft, features.placed],
+  );
 
   const saveDraft = useCallback(
     (values: DraftValues) => {
@@ -362,7 +378,13 @@ export function useIssueWorkspace({
               w: geometry.w,
               h: geometry.h,
               platform,
-              ...values,
+              body: values.body,
+              severity: values.severity,
+              type: values.type,
+              element: values.element,
+              ...(values.element ? {} : values.elementName.trim().length >= 2 ? { elementName: values.elementName.trim() } : {}),
+              expectedSpecs: values.expectedSpecs,
+              featureId: values.featureId,
             },
             author,
           )
@@ -497,6 +519,7 @@ export function useIssueWorkspace({
             resolveSpecs={resolveSpecs}
             initial={draftHere.values}
             features={features.choices}
+            suggestFeature={suggestFeature}
             targeting={draftHere.targeting}
             onChange={(v) => {
               draftValues.current = v;
