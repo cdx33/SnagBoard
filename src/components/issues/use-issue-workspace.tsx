@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { SEVERITIES, type Platform } from "@shared/constants";
+import { elementFromNode, expectedFromElement, type IssueElement } from "@shared/element";
 import { specsAt, specsOf, type AnnotatedElement } from "@shared/expected-specs";
 import { featureAt, type PlacedFeature } from "@shared/feature-match";
 import type { Annotations } from "@shared/package-schema";
@@ -20,9 +21,10 @@ import { buildToFrame } from "@/lib/step/overlay";
 import { isEditableTarget } from "@/hooks/use-shortcuts";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
 import type { CanvasCoords, CanvasTarget, CanvasTool } from "@/components/step/canvas-coords";
+import type { Targeting } from "@/components/step/use-targeting";
 import type { FeatureChoice } from "./feature-select";
-import { DraftPopover, EMPTY_DRAFT, isDirty, type DraftValues } from "./draft-popover";
-import { IssueLayer } from "./issue-layer";
+import { DraftPopover, EMPTY_DRAFT, isDirty, prefillName, type DraftTargeting, type DraftValues } from "./draft-popover";
+import { IssueLayer, type ClickMods, type SnapFn } from "./issue-layer";
 import { IssueList } from "./issue-list";
 import { ThreadPopover } from "./thread-popover";
 import { useNameRequired } from "./use-name-required";
@@ -36,6 +38,8 @@ interface Draft {
   /** Normalised point used for element suggestions. */
   at: Point;
   values: DraftValues;
+  /** B16: a drawn box's alternatives and whether a build point could be mapped. */
+  targeting: DraftTargeting;
   /** Remounts the popover (e.g. reopening after a failed save). */
   nonce: number;
 }
@@ -65,6 +69,8 @@ export function useIssueWorkspace({
   assignees,
   features,
   onSend,
+  targeting,
+  figmaFileKey,
 }: {
   slug: string;
   /** Null when the URL's screen doesn't exist (nothing to show). */
@@ -96,6 +102,10 @@ export function useIssueWorkspace({
   features: { placed: readonly PlacedFeature[]; choices: readonly FeatureChoice[]; onLinked: () => void };
   /** Opens Send to… for one issue. */
   onSend: (issue: IssueDto) => void;
+  /** The screen's design tree (B16); null for packages made before B16. */
+  targeting: Targeting | null;
+  /** The project's Figma file (thread "Open in Figma"). */
+  figmaFileKey: string;
 }) {
   const screenKey = screen?.key ?? null;
   const actions = useScreenIssues(slug, screenKey, screenKey === initial.screenKey ? initial.issues : undefined);
@@ -291,8 +301,19 @@ export function useIssueWorkspace({
   );
 
   const onCreate = useCallback(
-    (target: CanvasTarget, geometry: IssueGeometry, at: Point) => {
+    (target: CanvasTarget, geometry: IssueGeometry, at: Point, mods: ClickMods) => {
       if (!screenKey || (target === "build" && !shownShotId)) return;
+      // B16: the tree node under the pin (Cmd/Ctrl deeper, Alt parent) or the smallest node containing the box.
+      let element: IssueElement | null = null;
+      let draftTargeting: DraftTargeting = { nodes: null, alternatives: [], unmapped: false };
+      if (targeting) {
+        const isBox = geometry.w !== null && geometry.h !== null;
+        const r = isBox
+          ? targeting.box(target, { x: geometry.x, y: geometry.y, w: geometry.w ?? 0, h: geometry.h ?? 0 })
+          : { ...targeting.click(target, at, mods), alternatives: [] };
+        if (r.index !== null) element = elementFromNode(targeting.nodes, r.index, target === "build" ? "alignment" : "hover", r.approx);
+        draftTargeting = { nodes: targeting.nodes, alternatives: r.alternatives, unmapped: r.unmapped };
+      }
       // SPEC §6.2 Expected: the annotated element under the pin (or the box's centre), smallest box wins.
       const centre = framePoint(target, geometryCenter(geometry));
       // SPEC §6.2 Feature: the feature box under the same point, smallest wins.
@@ -300,7 +321,9 @@ export function useIssueWorkspace({
         centre ?? (target === "design" && screen ? { x: geometryCenter(geometry).x * screen.frameW, y: geometryCenter(geometry).y * screen.frameH } : null);
       const values: DraftValues = {
         ...EMPTY_DRAFT,
-        expectedSpecs: annotations && centre ? specsAt(annotations, centre) : null,
+        elementName: prefillName(element),
+        element,
+        expectedSpecs: targeting ? expectedFromElement(element) : annotations && centre ? specsAt(annotations, centre) : null,
         featureId: featurePoint ? featureAt(features.placed, featurePoint) : null,
       };
       draftValues.current = values;
@@ -311,11 +334,13 @@ export function useIssueWorkspace({
         geometry,
         at,
         values,
+        targeting: draftTargeting,
         nonce: ++draftNonce,
       });
     },
-    [annotations, features.placed, framePoint, screen, screenKey, shownShotId],
+    [annotations, features.placed, framePoint, screen, screenKey, shownShotId, targeting],
   );
+  const snap = useMemo<SnapFn | undefined>(() => (targeting ? (target, box, width) => targeting.snap(target, box, width) : undefined), [targeting]);
   const resolveSpecs = useCallback((el: AnnotatedElement) => (annotations ? specsOf(annotations, el) : null), [annotations]);
 
   const saveDraft = useCallback(
@@ -461,6 +486,7 @@ export function useIssueWorkspace({
         onCreate={onCreate}
         onOpen={onMarkerOpen}
         onMove={onMove}
+        snap={snap}
       >
         {draftHere ? (
           <DraftPopover
@@ -471,6 +497,7 @@ export function useIssueWorkspace({
             resolveSpecs={resolveSpecs}
             initial={draftHere.values}
             features={features.choices}
+            targeting={draftHere.targeting}
             onChange={(v) => {
               draftValues.current = v;
             }}
@@ -493,6 +520,8 @@ export function useIssueWorkspace({
             assignees={assignees}
             features={features.choices}
             onSend={onSend}
+            nodes={targeting?.nodes ?? null}
+            figma={{ fileKey: figmaFileKey, frameNodeId: screen?.figmaNodeId ?? null }}
             autoFocus={focusThread}
             onDirtyChange={onThreadDirty}
           />

@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { XIcon } from "lucide-react";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { SEVERITIES, type IssueTarget, type IssueType, type Severity } from "@shared/constants";
+import { nodeById, type DesignNode } from "@shared/design-tree";
+import { customElement, elementFromNode, expectedFromElement, specText, type IssueElement } from "@shared/element";
 import { specLine, type AnnotatedElement, type ExpectedSpecs } from "@shared/expected-specs";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ElementSuggestion } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema } from "@/lib/issues/schemas";
 import type { IssueGeometry } from "@/lib/issues/types";
+import { ElementBreadcrumb } from "./element-breadcrumb";
 import { ElementCombobox } from "./element-combobox";
 import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChips } from "./issue-type";
@@ -28,13 +31,39 @@ export interface DraftValues {
   expectedSpecs: ExpectedSpecs | null;
   /** Feature under the click point (smallest box), or the one picked (SPEC §6.2). */
   featureId: string | null;
+  /** B16: the design node the comment is about (null: none / no tree; `custom` after ×). */
+  element: IssueElement | null;
 }
 
-export const EMPTY_DRAFT: DraftValues = { elementName: "", body: "", severity: "P2", type: null, expectedSpecs: null, featureId: null };
+export const EMPTY_DRAFT: DraftValues = {
+  elementName: "",
+  body: "",
+  severity: "P2",
+  type: null,
+  expectedSpecs: null,
+  featureId: null,
+  element: null,
+};
 
+/** The Element name a node pre-fills (the field takes 60 characters). */
+export const prefillName = (e: IssueElement | null) => (e && e.source !== "custom" ? e.name.slice(0, 60) : "");
+
+/** Something was typed (a name pre-filled from the picked node doesn't count). */
 export function isDirty(v: DraftValues): boolean {
-  return v.elementName.trim() !== "" || v.body.trim() !== "";
+  const name = v.elementName.trim();
+  return (name !== "" && name !== prefillName(v.element).trim()) || v.body.trim() !== "";
 }
+
+/** What the draft knows about targeting (B16): the tree, a drawn box's alternatives, and a build shot's mapping. */
+export interface DraftTargeting {
+  nodes: readonly DesignNode[] | null;
+  /** Other nodes a drawn box could mean (indexes). */
+  alternatives: readonly number[];
+  /** A build shot that can't be mapped to the design (no element). */
+  unmapped: boolean;
+}
+
+const NO_TARGETING: DraftTargeting = { nodes: null, alternatives: [], unmapped: false };
 
 /** Popover anchored to an issue's pin point or box, inside the image (so it follows scrolling). */
 export function AnchoredPopover({ geometry, children }: { geometry: IssueGeometry; children: React.ReactNode }) {
@@ -59,6 +88,7 @@ export function DraftPopover({
   resolveSpecs,
   initial,
   features,
+  targeting = NO_TARGETING,
   onChange,
   onSave,
   onCancel,
@@ -71,6 +101,7 @@ export function DraftPopover({
   initial: DraftValues;
   /** Features the issue can be linked to (empty: no picker). */
   features: readonly FeatureChoice[];
+  targeting?: DraftTargeting;
   /** Reports the typed values (for the discard check). */
   onChange: (values: DraftValues) => void;
   onSave: (values: DraftValues) => void;
@@ -89,6 +120,17 @@ export function DraftPopover({
     onChange(next);
   };
 
+  const { nodes } = targeting;
+  /** Retargets to a tree node (breadcrumb, alternatives, a picked suggestion); a typed name is kept. */
+  const retarget = (index: number) => {
+    if (!nodes) return;
+    const element = elementFromNode(nodes, index, "picker", values.element?.approx ?? false);
+    const untouched = values.elementName.trim() === "" || values.elementName === prefillName(values.element);
+    update({ element, expectedSpecs: expectedFromElement(element), elementName: untouched ? prefillName(element) : values.elementName });
+  };
+  const nodeElement = values.element && values.element.source !== "custom" ? values.element : null;
+  const spec = nodeElement ? specText(nodeElement) : null;
+
   const save = (e?: FormEvent) => {
     e?.preventDefault();
     const element = elementNameSchema.safeParse(values.elementName);
@@ -103,7 +145,8 @@ export function DraftPopover({
       bodyRef.current?.focus();
       return;
     }
-    onSave({ ...values, elementName: element.data, body: body.data });
+    const picked = values.element?.source === "custom" ? customElement(element.data) : values.element;
+    onSave({ ...values, element: picked, elementName: element.data, body: body.data });
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -145,15 +188,71 @@ export function DraftPopover({
               value={values.elementName}
               onChange={(elementName) => update({ elementName })}
               onPick={(s) => {
-                const spec = s.element ? resolveSpecs(s.element) : null;
-                if (spec) update({ elementName: s.label, expectedSpecs: spec });
+                const picked = s.element ? resolveSpecs(s.element) : null;
+                const node = nodes && picked ? nodeById(nodes, picked.nodeId) : null;
+                if (node && nodes) {
+                  const element = elementFromNode(nodes, node.index, "picker");
+                  update({ element, expectedSpecs: expectedFromElement(element), elementName: s.label });
+                } else if (picked) update({ elementName: s.label, expectedSpecs: picked });
               }}
               suggestions={suggestions}
               onDone={() => bodyRef.current?.focus()}
               autoFocus
               invalid={error?.field === "element"}
             />
-            {values.expectedSpecs ? (
+            {nodeElement ? (
+              <div className="flex flex-col gap-0.5" data-testid="draft-element">
+                <div className="flex items-start gap-1">
+                  <div className="min-w-0 flex-1">
+                    <ElementBreadcrumb element={nodeElement} nodes={nodes} onPick={retarget} />
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Not this element"
+                    title="Not this element (keep the typed name only)"
+                    className="rounded p-0.5 hover:bg-neutral-100"
+                    onClick={() => update({ element: customElement(values.elementName || nodeElement.name), expectedSpecs: null })}
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </div>
+                {spec ? (
+                  <p className="text-muted-foreground text-xs" data-testid="draft-element-spec">
+                    <span className="font-medium text-neutral-700">From Figma:</span> {spec}
+                  </p>
+                ) : null}
+                {nodeElement.approx ? (
+                  <p role="note" className="flex items-center gap-1 text-[11px] text-amber-900" data-testid="draft-approx">
+                    <TriangleAlertIcon className="size-3 shrink-0" aria-hidden />
+                    Approximate — Align the screenshot for precise targeting
+                  </p>
+                ) : null}
+              </div>
+            ) : targeting.unmapped && target === "build" ? (
+              <p role="note" className="flex items-center gap-1 text-[11px] text-amber-900" data-testid="draft-unmapped">
+                <TriangleAlertIcon className="size-3 shrink-0" aria-hidden />
+                Align the screenshot for precise targeting
+              </p>
+            ) : null}
+            {nodes && targeting.alternatives.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1 text-[11px]" data-testid="draft-alternatives">
+                <span className="text-muted-foreground">Or:</span>
+                {targeting.alternatives
+                  .filter((i) => nodes[i] && nodes[i]!.nodeId !== nodeElement?.nodeId)
+                  .map((i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="rounded border px-1 py-px hover:bg-neutral-100"
+                      title={nodes[i]!.path.join(" › ")}
+                      onClick={() => retarget(i)}
+                    >
+                      {nodes[i]!.name}
+                    </button>
+                  ))}
+              </div>
+            ) : null}
+            {values.expectedSpecs && !nodeElement ? (
               <p className="text-muted-foreground flex items-start gap-1 text-xs" data-testid="draft-expected">
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-neutral-700">Expected:</span> {specLine(values.expectedSpecs)}

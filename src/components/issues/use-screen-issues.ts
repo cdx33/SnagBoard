@@ -1,5 +1,6 @@
 "use client";
 
+import type { IssueElement } from "@shared/element";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import useSWR, { preload } from "swr";
@@ -300,7 +301,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
 
   const edit = useCallback(
-    (issue: IssueDto, fields: { elementName: string; body: string }) => patch(issue, fields),
+    (issue: IssueDto, fields: { elementName: string; body: string; element?: IssueElement | null }) => patch(issue, fields),
     [patch],
   );
 

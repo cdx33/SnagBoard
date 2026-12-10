@@ -2,7 +2,7 @@
 
 import { DuplicateControl } from "./duplicate-control";
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, ImageIcon, Maximize2Icon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -19,7 +19,12 @@ import { entryOn, isOnPlatform } from "@/lib/issues/platforms";
 import { STATUS_LABEL } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
+import { figmaNodeUrl } from "@shared/design-context";
+import type { DesignNode } from "@shared/design-tree";
+import { elementFromNode, parentText, specText, type IssueElement } from "@shared/element";
 import { specLine } from "@shared/expected-specs";
+import { figmaFrameUrl } from "@/lib/step/types";
+import { ElementBreadcrumb } from "./element-breadcrumb";
 import { platformFactsText } from "@shared/visual-facts";
 import { copyImage } from "@/lib/clipboard";
 import { Lightbox, useLightbox } from "@/components/images/lightbox";
@@ -71,6 +76,8 @@ export function ThreadPopover({
   assignees,
   features,
   onSend,
+  nodes = null,
+  figma = null,
 }: {
   slug: string;
   issue: IssueDto;
@@ -93,6 +100,10 @@ export function ThreadPopover({
   /** Features the issue can be linked to (empty: no picker). */
   features: readonly FeatureChoice[];
   onSend: (issue: IssueDto) => void;
+  /** The screen's design tree (B16): retarget from the breadcrumb while editing. */
+  nodes?: readonly DesignNode[] | null;
+  /** "Open in Figma": the project's file and the screen's frame. */
+  figma?: { fileKey: string; frameNodeId: string | null } | null;
 }) {
   const ids = { element: useId(), body: useId(), reply: useId(), assignee: useId(), list: useId() };
   const cardView = useLightbox();
@@ -115,7 +126,7 @@ export function ThreadPopover({
   const multi = platforms.length > 1;
   const here = entryOn(issue, platform);
   const others = platforms.filter((p) => p !== platform);
-  const [editing, setEditing] = useState<{ elementName: string; body: string; error: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ elementName: string; body: string; element: IssueElement | null; error: string | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
@@ -129,7 +140,8 @@ export function ThreadPopover({
   const replies = thread.data?.replies ?? [];
 
   const dirty =
-    reply.trim() !== "" || (editing !== null && (editing.elementName !== issue.elementName || editing.body !== issue.body));
+    reply.trim() !== "" ||
+    (editing !== null && (editing.elementName !== issue.elementName || editing.body !== issue.body || editing.element !== issue.element));
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -153,7 +165,7 @@ export function ThreadPopover({
     }
     setSaving(true);
     actions
-      .edit(issue, { elementName: element.data, body: body.data })
+      .edit(issue, { elementName: element.data, body: body.data, ...(editing.element !== issue.element ? { element: editing.element } : {}) })
       .then(() => setEditing(null))
       // On a conflict the row is already refreshed; the typed text stays in the form.
       .catch(() => undefined)
@@ -299,6 +311,19 @@ export function ThreadPopover({
                 value={editing.elementName}
                 onChange={(e) => setEditing({ ...editing, elementName: e.target.value, error: null })}
               />
+              {editing.element?.nodeId ? (
+                <ElementBreadcrumb
+                  element={editing.element}
+                  nodes={nodes}
+                  testId="edit-element"
+                  onPick={(i) => {
+                    if (!nodes) return;
+                    const next = elementFromNode(nodes, i, "picker", editing.element?.approx ?? false);
+                    const untouched = editing.elementName === (editing.element?.name.slice(0, 60) ?? "");
+                    setEditing({ ...editing, element: next, elementName: untouched ? next.name.slice(0, 60) : editing.elementName, error: null });
+                  }}
+                />
+              ) : null}
               <Label htmlFor={ids.body}>What&apos;s wrong</Label>
               <Textarea
                 id={ids.body}
@@ -334,7 +359,7 @@ export function ThreadPopover({
                     size="icon-xs"
                     className="ml-auto shrink-0"
                     aria-label="Edit"
-                    onClick={() => setEditing({ elementName: issue.elementName, body: issue.body, error: null })}
+                    onClick={() => setEditing({ elementName: issue.elementName, body: issue.body, element: issue.element, error: null })}
                   >
                     <PencilIcon />
                   </Button>
@@ -343,7 +368,8 @@ export function ThreadPopover({
               <p className="text-sm break-words whitespace-pre-wrap" data-testid="issue-body">
                 {issue.body}
               </p>
-              {issue.expectedSpecs ? (
+              {issue.element?.nodeId ? <ElementFacts element={issue.element} figma={figma} /> : null}
+              {issue.expectedSpecs && !issue.element?.nodeId ? (
                 <p className="text-muted-foreground text-xs" data-testid="issue-expected">
                   <span className="font-medium text-neutral-700">Expected:</span> {specLine(issue.expectedSpecs)}
                 </p>
@@ -598,6 +624,58 @@ function MeasuredFacts({ issue, platforms }: { issue: IssueDto; platforms: reado
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * The issue's element (B16, SPEC §6.2 Thread): `Element: Header › Actions › Close icon (icon · 24×24)`, its spec and
+ * the parent's auto layout "from Figma", and Open in Figma (the node) with a frame link as a fallback.
+ */
+function ElementFacts({ element, figma }: { element: IssueElement; figma: { fileKey: string; frameNodeId: string | null } | null }) {
+  const spec = specText(element);
+  const parent = parentText(element);
+  return (
+    <div className="flex flex-col gap-0.5 text-xs" data-testid="issue-element-facts">
+      <div className="flex items-start gap-1">
+        <span className="text-muted-foreground shrink-0 leading-5 font-medium">Element:</span>
+        <ElementBreadcrumb element={element} nodes={null} testId="issue-element-path" />
+      </div>
+      {spec ? (
+        <p className="text-muted-foreground" data-testid="issue-element-spec">
+          <span className="font-medium text-neutral-700">From Figma:</span> {spec}
+        </p>
+      ) : null}
+      {parent ? (
+        <p className="text-muted-foreground" data-testid="issue-element-parent">
+          <span className="font-medium text-neutral-700">Parent:</span> {parent}
+        </p>
+      ) : null}
+      {figma?.fileKey && element.nodeId ? (
+        <p className="flex items-center gap-2">
+          <a
+            href={figmaNodeUrl(figma.fileKey, element.nodeId)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline"
+            data-testid="open-in-figma"
+          >
+            Open in Figma <ExternalLinkIcon className="size-3" aria-hidden />
+          </a>
+          {figma.frameNodeId ? (
+            <a
+              href={figmaFrameUrl(figma.fileKey, figma.frameNodeId)}
+              target="_blank"
+              rel="noreferrer"
+              className="text-muted-foreground hover:underline"
+              title="If the element link doesn't open, the screen's frame does"
+              data-testid="open-frame-in-figma"
+            >
+              frame
+            </a>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

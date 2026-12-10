@@ -49,6 +49,8 @@ export interface ScreenCanvasProps {
   legend?: ReactNode;
   /** Drawn on top of the design image (specs outlines/highlights). */
   designLayer?: ReactNode;
+  /** Drawn on the build shot under the issue layer (B16 targeting outline). */
+  buildLayer?: ReactNode;
   /** Pins/boxes: rendered on top of each image, sized to the displayed image. */
   renderLayer?: (target: CanvasTarget, size: { width: number; height: number }) => ReactNode;
   /** Above the pins (colour picker click layer). */
@@ -463,6 +465,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           className="pointer-events-none block size-full select-none"
           style={inOverlay ? { opacity: prefs.opacity, mixBlendMode: prefs.difference ? "difference" : "normal" } : undefined}
         />
+        {props.buildLayer}
         {props.renderLayer?.("build", { width: displayW, height: buildH })}
         {props.topLayer?.("build")}
         {inOverlay && props.align ? <AlignLayer transform={transform} zoom={zoom} buildWidth={displayW} onChange={props.align.onChange} /> : null}
