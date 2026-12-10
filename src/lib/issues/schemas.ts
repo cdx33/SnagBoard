@@ -235,6 +235,8 @@ export const listIssuesQuerySchema = z.object({
     .optional(),
   /** B13: `false` = open P1/P2 whose severity no person confirmed yet (the triage filter). */
   confirmed: boolParam.optional(),
+  /** B17: `true` = issues with unconfirmed auto data; `false` = without. */
+  autoData: boolParam.optional(),
   /** Comma list of issue numbers (a selection, or a Send's "only new"). */
   numbers: z
     .string()

@@ -1,6 +1,6 @@
 import type { DesignContext } from "@shared/design-context";
 import type { OverlayTransform } from "@shared/expected-specs";
-import type { IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
+import type { AutoData, IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
 import type { StatCounts } from "@/lib/stats-types";
 import type { FeatureKind, FeatureStatus } from "@shared/features";
@@ -65,8 +65,12 @@ export type ExportIssue = Omit<IssueDto, "id" | "version" | "replyCount" | "feat
   /** The linked catalogue feature (SPEC §6.2), or null. */
   feature: ExportFeatureRef | null;
   replies: ExportReply[];
-  /** "Gotham Medium 14/14 · #542338 (Cherry Cocoa)" when a text layer sits under the pin/box centre. */
+  /** The stored Expected as one line ("Gotham Medium 14/14 · #542338 (Cherry Cocoa)"), or null (B17: none attached). */
   expected: string | null;
+  /** B17: false while the Expected is auto data (not confirmed by a person) — printed "Expected (unconfirmed)". */
+  expectedConfirmed: boolean;
+  /** B17: auto data not confirmed yet (null = none). */
+  autoData: AutoData | null;
   /** B14: the visual facts as one line ("iOS · colour … ΔE 18.2 ✗ · …"), or null (SPEC §9.4). */
   measured: string | null;
   /** Numbers of the live issues marked as duplicates of this one (SPEC §5), ascending. */

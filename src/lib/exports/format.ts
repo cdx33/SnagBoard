@@ -129,3 +129,8 @@ export function elementOrName(
   const lines = render(i.element, d.project.figmaFileKey, i.elementName);
   return lines.length ? lines : [`- **Element:** ${i.elementName}`];
 }
+
+/** B17 (SPEC §9): "Expected (from Figma)" when a person attached it, "Expected (unconfirmed)" for auto data. */
+export function expectedLabel(i: Pick<ExportIssue, "expectedConfirmed">): string {
+  return i.expectedConfirmed ? "Expected (from Figma)" : "Expected (unconfirmed)";
+}

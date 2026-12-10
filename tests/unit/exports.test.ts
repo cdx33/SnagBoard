@@ -11,12 +11,11 @@ import { exportSearch } from "@/lib/exports/links";
 import { renderFeatures } from "@/lib/exports/features";
 import { renderReport } from "@/lib/exports/report";
 import { renderTasks } from "@/lib/exports/tasks";
-import { expectedSpecs } from "@/lib/exports/specs";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@8)", () => {
+describe("export.md (snag-report@9)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -26,16 +25,18 @@ describe("export.md (snag-report@8)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@8 -->");
+    expect(md).toContain("<!-- snag-report@9 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
   });
 
-  it("shows 'Expected (design specs)' only when the issue has a matching text layer", () => {
+  it("labels an attached Expected 'from Figma' and auto data 'unconfirmed' (B17)", () => {
     const md = renderReport(dataset());
-    expect(md.match(/Expected \(design specs\)/g)).toHaveLength(1);
-    expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(md.match(/\*\*Expected \(/g)).toHaveLength(2);
+    expect(md).toContain("- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(md).toContain("- **Expected (unconfirmed):** 24×24 · fill #542338 (Cherry Cocoa)");
+    expect(md).not.toContain("design specs");
   });
 
   it("shows the Type line only when the issue has a type", () => {
@@ -124,7 +125,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@7)", () => {
+describe("export.json (snag-export@8)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -135,7 +136,7 @@ describe("export.json (snag-export@7)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@7");
+    expect(json.format).toBe("snag-export@8");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -295,42 +296,6 @@ describe("shared filter parser", () => {
 
   it("rejects bad values with a 400", () => {
     expect(() => parse("severity=P9")).toThrowError(/severity/);
-  });
-});
-
-describe("expectedSpecs", () => {
-  const annotations: Annotations = {
-    screenKey: "101-2",
-    frame: { width: 430, height: 932 },
-    texts: [
-      { nodeId: "1", name: "Card", text: "Card", box: { x: 0, y: 0, w: 430, h: 400 }, font: { family: "Gotham", style: "Book", weight: 400, size: 12, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", opacity: 1, styleName: null, mixed: false },
-      { nodeId: "2", name: "Price", text: "€12", box: { x: 100, y: 100, w: 100, h: 40 }, font: { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 14, letterSpacingPx: 1 }, color: "#542338", opacity: 1, styleName: null, mixed: false },
-    ],
-    layers: [],
-    colors: [{ hex: "#542338", name: "Cherry Cocoa", uses: 3, kinds: ["text"] }],
-    fonts: [],
-  };
-
-  it("picks the smallest text box around the centre and formats font and colour", () => {
-    const pin = { target: "design" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
-  });
-
-  it("falls back to the bigger box, with 'auto' line height and a colour without a name", () => {
-    const pin = { target: "design" as const, x: 0.1, y: 0.1, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Book 12/auto · #000000");
-  });
-
-  it("returns null outside every text box or without annotations", () => {
-    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.9, w: null, h: null }, annotations, null)).toBeNull();
-    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.1, w: null, h: null }, null, null)).toBeNull();
-  });
-
-  it("maps build-shot positions only when the shot has the design's shape", () => {
-    const pin = { target: "build" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, { width: 1290, height: 2796 })).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
-    expect(expectedSpecs(pin, annotations, { width: 1290, height: 1000 })).toBeNull();
-    expect(expectedSpecs(pin, annotations, null)).toBeNull();
   });
 });
 

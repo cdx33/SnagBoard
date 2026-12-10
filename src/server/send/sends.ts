@@ -77,7 +77,7 @@ export async function buildSend(
     return { text: sendText(template, renderLiveMarkdown(c)), numbers: c.data.issues.map((i) => i.number) };
   }
   const skip = onlyNew ? await unchangedSince(project.id, template.id) : null;
-  const loaded = await loadExportData(project, filter, { appUrl, specs: true, skip });
+  const loaded = await loadExportData(project, filter, { appUrl, skip });
   // Handoffs leave duplicates out (SPEC §9.1): one ticket / task per real problem.
   const data = template.track ? { ...loaded, issues: loaded.issues.filter((i) => i.duplicateOf === null) } : loaded;
   const groupByFeature = template.groupByFeature && opts.groupByFeature === true;

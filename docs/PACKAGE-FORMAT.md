@@ -209,7 +209,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@8`)
+## 2. Snag report — `export.md` (format `snag-report@9`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -220,7 +220,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@8 -->
+<!-- snag-report@9 -->
 
 ## Shared component notes            (only when an issue's screen uses one; each listed once)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -242,7 +242,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set: name, kind and its Jira label `feature-<key>`)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (the issue's stored Expected; else a text layer under the pin)
+- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (only when attached; "Expected (unconfirmed)" for auto data, B17)
 - **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗ · box 212×48 vs design 200×44 (+12, +4)     (build-side issues with visual facts, SPEC §9.4; one entry per platform, `;`-separated)
 - **Design notes:**            (the screen's design notes, only when it has some; at most 5, each ≤ 200 chars)
   - Label: GWP states: reached / not reached
@@ -329,7 +329,10 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   dev-handoff, `snag-tasks@6`) leave them out too. The CSV Description starts with the Element lines in plain text
   (`Element: <path> (<kind> · W×H) · node <id>`, `Figma node: <url>`, `Element spec (from Figma): …`, `Parent (from Figma): …`)
   when the issue has a picked node, else `Element: <name>`.
-- `export.json` is `snag-export@7` (schema in `shared/export-schema.ts`). `@7` adds issues' `element` (SPEC §4: the
+- `export.json` is `snag-export@8` (schema in `shared/export-schema.ts`). `@8` adds issues' `expectedConfirmed` (false = auto data,
+  "Expected (unconfirmed)") and `autoData` (`{expected?: true, feature?: true}` or `null`), screens stay as they are, and a
+  top-level `hiddenScreens[]` lists hidden duplicate screens (`{key, displayName, duplicateOf, duplicateOfName, note, markedAt,
+  markedBy, stepUrl}`; their issues are left out). `@7` adds issues' `element` (SPEC §4: the
   picked design node with its spec "from Figma", or `null`) and `links.figmaNode` (the node link, or `null`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
   `null`). `@5` added issues' `duplicateOf` (number or
   `null`) and `duplicates` (numbers of the issues marked as its duplicates). `@4` adds issues' `feature` (`{key, name, kind}`
@@ -517,7 +520,7 @@ never narrowed by the export scope; duplicates and suggested issues are not coun
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature)            (only when set)
 - **Where:** design pin at 41% / 12%
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)            (only when known)
+- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)            (only when attached; "Expected (unconfirmed)" for auto data)
 - **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (only when measured, SPEC §9.4)
 - **Assignee:** Ben            (only when set)
 - **Duplicate of:** SNAG-10            (or **Duplicates:** SNAG-14, SNAG-15; only when set)
@@ -551,13 +554,13 @@ section per UTC day, at most 2,000 lines (the header says when cut):
 
 ### data.json (`snag-claude-export@1`, zod schema `shared/claude-export-schema.ts`)
 `{ format, asOf, project {slug, name, url, figmaUrl, round, platforms, firstPassCompletedAt, lastClaudeExportAt},
-scope {filter (snag-export@7 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
+scope {filter (snag-export@8 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
 cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
 openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
-[snag-export@7 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
-shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@7 issue (incl. duplicateOf,
+[snag-export@8 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
+shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@8 issue (incl. duplicateOf,
 duplicates, visualFacts) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
-(always the card.png URL), replyCount}], features [snag-export@7 features], activity [{at, by, type, issue, screen,
+(always the card.png URL), replyCount}], features [snag-export@8 features], activity [{at, by, type, issue, screen,
 platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
 platform?}], sharedComponentNotes [{id, componentName, text, nodeId, screens [keys]}] (B15) }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
 

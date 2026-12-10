@@ -156,6 +156,19 @@ export function featureFilter(keys: readonly string[]): SQL | undefined {
   return or(...parts);
 }
 
+/** B17: the issue still has auto data nobody confirmed or removed. */
+const HAS_AUTO_DATA = sql`(${issues.autoData} ->> 'expected' = 'true' or ${issues.autoData} ->> 'feature' = 'true')`;
+
+/** B17 (SPEC §8 item 10): issues (any status, not suggested) on visible screens with unconfirmed auto data. */
+export async function countAutoDataIssues(project: Project): Promise<number> {
+  const [row] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(issues)
+    .innerJoin(screens, eq(screens.id, issues.screenId))
+    .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt), sql`${issues.status} <> 'suggested'`, HAS_AUTO_DATA));
+  return row?.n ?? 0;
+}
+
 export async function listIssues(project: Project, q: ListIssuesQuery): Promise<IssueDto[]> {
   const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)];
   if (q.screen) where.push(eq(screens.key, q.screen));
@@ -182,6 +195,7 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   if (q.source) where.push(eq(issues.source, q.source));
   if (q.hasJira !== undefined) where.push(q.hasJira ? isNotNull(issues.jiraKey) : isNull(issues.jiraKey));
   if (q.confirmed !== undefined) where.push(q.confirmed ? isNotNull(issues.severityConfirmedAt) : isNull(issues.severityConfirmedAt));
+  if (q.autoData !== undefined) where.push(q.autoData ? HAS_AUTO_DATA : sql`not coalesce(${HAS_AUTO_DATA}, false)`);
   if (q.category) {
     where.push(
       inArray(

@@ -77,9 +77,10 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@8`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
-issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
-text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
+Markdown snag report (`snag-report@9`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+issue number. "Expected (from Figma)" is the Expected a person attached to the issue; "Expected (unconfirmed)" is one
+attached automatically before B17 and not confirmed yet; no attachment = no Expected line (B17). Hidden duplicate
+screens are listed once after the header and their issues are left out. "Type" and "Feature" appear when the issue has one;
 "Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
 
 ```bash
@@ -95,7 +96,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@8 -->
+<!-- snag-report@9 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -117,10 +118,10 @@ team-managed projects) → choose the file → pick the project → map `Summary
 Afterwards paste the new issue keys back with *Paste from Claude* / *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@7` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@8` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
 filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
-platform, screens, open issues). `@7` adds issues' `element` (the picked design node with its spec "from Figma", or `null`) and `links.figmaNode`. `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+platform, screens, open issues). `@8` adds issues' `expectedConfirmed` and `autoData` (`{expected?, feature?}` or `null`) and a top-level `hiddenScreens[]` (hidden duplicate screens: `{key, displayName, duplicateOf, duplicateOfName, note, markedAt, markedBy, stepUrl}`; their issues are left out). `@7` adds issues' `element` (the picked design node with its spec "from Figma", or `null`) and `links.figmaNode`. `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -207,7 +208,7 @@ curl "<app>/c/<key>/issue/12.json"
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@8`, `snag-tasks@6` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@9`, `snag-tasks@7` for
 `fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
 `claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
 `dev-handoff`) leave duplicates out.

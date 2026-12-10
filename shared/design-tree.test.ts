@@ -18,11 +18,12 @@ import {
   elementColor,
   elementFromNode,
   elementLabel,
-  expectedFromElement,
+  expectedSuggestion,
   issueElementSchema,
   parentText,
   specText,
 } from "./element";
+import { specLine } from "./expected-specs";
 
 const text = (ch: string) => ({ ff: "Gotham", fs: "Medium", fw: 500, sz: 14, lh: 16, ls: 0, tc: "UPPER", ta: "LEFT", col: "#542338", op: 1, sn: "Body/Bold", ch });
 
@@ -135,9 +136,43 @@ describe("issue element (B16)", () => {
   });
 
   it("derives expectedSpecs: text spec for texts, a layer otherwise", () => {
-    expect(expectedFromElement(elementFromNode(nodes, 1, "hover"))).toMatchObject({ kind: "text", color: "#542338", colorName: "Cherry Cocoa", font: { family: "Gotham", size: 14 } });
-    expect(expectedFromElement(icon)).toEqual({ kind: "layer", nodeId: "I1:12;5:1", name: "Close icon", box: { x: 48, y: 164, w: 24, h: 24 } });
-    expect(expectedFromElement(customElement("Promo banner"))).toBeNull();
+    expect(expectedSuggestion(elementFromNode(nodes, 1, "hover"))).toMatchObject({ kind: "text", color: "#542338", colorName: "Cherry Cocoa", font: { family: "Gotham", size: 14 } });
+    expect(expectedSuggestion(icon)).toMatchObject({ kind: "layer", nodeKind: "icon", nodeId: "I1:12;5:1", name: "Close icon", box: { x: 48, y: 164, w: 24, h: 24 } });
+    expect(expectedSuggestion(customElement("Promo banner"))).toBeNull();
     expect(elementLabel(customElement("Promo banner"))).toBe("Promo banner");
+  });
+});
+
+describe("Expected suggestion per kind (B17)", () => {
+  it("offers font + colour only for text", () => {
+    const t = expectedSuggestion(elementFromNode(nodes, 1, "hover"));
+    expect(t?.kind).toBe("text");
+    expect(t && specLine(t)).toBe("Gotham Medium 14/16 · #542338 (Cherry Cocoa)");
+  });
+
+  it("never offers text specs for an icon, container or image", () => {
+    for (const i of [3, 0, 2, 7]) {
+      const s = expectedSuggestion(elementFromNode(nodes, i, "hover"));
+      expect(s?.kind).toBe("layer");
+      expect(s && "font" in s).toBe(false);
+    }
+  });
+
+  it("icon: size + colour (+ stroke when it has one)", () => {
+    const s = expectedSuggestion(elementFromNode(nodes, 3, "hover"));
+    expect(s).toMatchObject({ nodeKind: "icon", fill: { hex: "#FFFFFF" } });
+    expect(s && specLine(s)).toBe("24×24 · fill #FFFFFF");
+  });
+
+  it("container: size, background, radius, padding and gap from its own auto layout", () => {
+    const s = expectedSuggestion(elementFromNode(nodes, 2, "hover"));
+    expect(s).toMatchObject({ nodeKind: "container", background: { hex: "#542338" }, radius: [8, 8, 8, 8], padding: { top: 12, right: 16, bottom: 12, left: 16 }, gap: 8 });
+    expect(s && specLine(s)).toBe("200×48 · background #542338 (Cherry Cocoa) · radius 8 · padding 12/16/12/16 · gap 8");
+  });
+
+  it("image: size + radius", () => {
+    const s = expectedSuggestion(elementFromNode(nodes, 7, "hover"));
+    expect(s).toMatchObject({ nodeKind: "image", radius: 0 });
+    expect(s && specLine(s)).toBe("430×200 · radius 0");
   });
 });

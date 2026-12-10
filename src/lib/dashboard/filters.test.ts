@@ -139,4 +139,13 @@ describe("dashboard filters", () => {
     expect(numbers({ group: "not_rechecked", platform: "ios" })).toEqual([]);
     expect(numbers({ group: "persisting", platform: "android" })).toEqual([]);
   });
+
+  it("triage 'auto' asks the API for unconfirmed auto data and keeps only those (B17)", () => {
+    const f = parseDashboardFilters({ triage: "auto", status: "all" });
+    expect(f.triage).toBe("auto");
+    expect(toApiQuery(f).autoData).toBe(true);
+    expect(filtersToSearch(f)).toBe("?status=all&triage=auto");
+    const list = [issue({ number: 1, autoData: { expected: true } }), issue({ number: 2, autoData: null }), issue({ number: 3, autoData: { feature: true } })];
+    expect(applyDashboardFilters(list, f, 1, ["ios"], () => undefined).map((i) => i.number)).toEqual([1, 3]);
+  });
 });

@@ -27,7 +27,7 @@ import { copyMarkerText } from "@/lib/duplicate/schemas";
 import { ProjectEmpty, ProjectImporting } from "@/components/project/project-importing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { applyDashboardFilters, hasActiveFilters, parseDashboardFilters, toApiQuery } from "@/lib/dashboard/filters";
+import { applyDashboardFilters, DEFAULT_FILTERS, filtersToSearch, hasActiveFilters, parseDashboardFilters, toApiQuery } from "@/lib/dashboard/filters";
 import { decideEntry } from "@/lib/step/entry";
 import { stepPath } from "@/lib/step/types";
 import { getTeam } from "@/server/auth/team";
@@ -35,7 +35,7 @@ import { getJourney } from "@/server/journey";
 import { listProjectActivity } from "@/server/activity";
 import { groupActivity } from "@/lib/activity/group";
 import { listProjectFeatures } from "@/server/services/features";
-import { listIssues } from "@/server/services/issues";
+import { countAutoDataIssues, listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
 import { backfillLater } from "@/server/visual-facts";
 import { projectRevision } from "@/server/revision";
@@ -56,7 +56,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
 
   const sp = await searchParams;
   const filters = parseDashboardFilters(sp);
-  const [rows, issues, team, revision, assignees, featureData, stepScreens] = await Promise.all([
+  const [rows, issues, team, revision, assignees, featureData, stepScreens, autoDataCount] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
     getTeam(),
@@ -64,6 +64,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     listAssignees(project.id),
     listProjectFeatures(project),
     listStepScreens(project.id),
+    countAutoDataIssues(project),
   ]);
   if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
@@ -277,6 +278,14 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 <h2 className="font-medium">Issues</h2>
                 <ExportClaudeButton slug={slug} platforms={platforms} filters={filters} {...claude} variant="ghost" label="Export these for Claude" testId="export-claude-list" />
               </div>
+              {autoDataCount > 0 && filters.triage !== "auto" ? (
+                <p className="text-sm text-amber-800 dark:text-amber-300" data-testid="auto-data-count">
+                  {autoDataCount === 1 ? "1 issue has" : `${autoDataCount} issues have`} unconfirmed auto data ·{" "}
+                  <Link className="underline underline-offset-2" href={`/p/${slug}/dashboard${filtersToSearch({ ...DEFAULT_FILTERS, status: "all", triage: "auto" })}#issues`}>
+                    Review
+                  </Link>
+                </p>
+              ) : null}
               <PendingRegion className="flex flex-col gap-3">
                 <IssueFilters
                   filters={filters}

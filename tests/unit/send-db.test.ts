@@ -82,7 +82,7 @@ describe.skipIf(!hasDb)("Send to… (database, SPEC §9.1)", () => {
     const first = await buildSend(project, jira, open(), true, APP);
     expect(first.numbers).toEqual([a.number, b.number, c.number]);
     expect(first.text.startsWith(jira.body.trimEnd())).toBe(true);
-    expect(first.text).toContain("snag-report@8");
+    expect(first.text).toContain("snag-report@9");
 
     expect(await recordSend(project, jira, first.numbers, "Ann")).toEqual({ recorded: 3 });
     const [row] = await getDb().select().from(issues).where(and(eq(issues.projectId, project.id), eq(issues.number, a.number)));

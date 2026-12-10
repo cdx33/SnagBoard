@@ -3,7 +3,7 @@ import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
 import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotesUsed } from "@shared/design-context";
 import { FEATURE_KIND_LABEL } from "@shared/features";
 import { firstLine } from "@/lib/issues/rules";
-import { elementOrName, filterText, groupByCategory, issueUrl, linkPlatform, platformsText, snagId, STATUS_WORD, utcStamp, whereText } from "@/lib/exports/format";
+import { elementOrName, expectedLabel, filterText, groupByCategory, issueUrl, linkPlatform, platformsText, snagId, STATUS_WORD, utcStamp, whereText } from "@/lib/exports/format";
 import type { ExportIssue, ExportScreen } from "@/lib/exports/types";
 import { cardText } from "./files";
 import { CLAUDE_MODE_LABEL } from "./options";
@@ -56,7 +56,7 @@ export function fullBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportIssu
   if (i.type) lines.push(`- **Type:** ${ISSUE_TYPE_LABEL[i.type]}`);
   if (i.feature) lines.push(`- **Feature:** ${i.feature.name} (${FEATURE_KIND_LABEL[i.feature.kind].toLowerCase()})`);
   lines.push(`- **Where:** ${whereText(i)}`);
-  if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
+  if (i.expected) lines.push(`- **${expectedLabel(i)}:** ${i.expected}`);
   if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
   if (i.assignee) lines.push(`- **Assignee:** ${i.assignee}`);
   if (i.duplicateOf !== null) lines.push(`- **Duplicate of:** ${snagId(i.duplicateOf)}`);
@@ -76,7 +76,7 @@ export function compactBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportI
     i.type ? ISSUE_TYPE_LABEL[i.type] : null,
     i.feature ? i.feature.name : null,
     i.element?.nodeId ? `Element: ${elementLabel(i.element)} · node ${i.element.nodeId}` : null,
-    i.expected ? `Expected: ${i.expected}` : null,
+    i.expected ? `${expectedLabel(i)}: ${i.expected}` : null,
     i.assignee ? `@${i.assignee}` : null,
     i.duplicateOf !== null ? `duplicate of ${snagId(i.duplicateOf)}` : null,
     i.duplicates.length > 0 ? `duplicates: ${i.duplicates.map(snagId).join(", ")}` : null,

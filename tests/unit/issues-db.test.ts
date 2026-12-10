@@ -4,11 +4,12 @@ import type { IssueElement } from "@shared/element";
 import { newProjectSlug } from "@shared/slug";
 import type { CreateIssueBody } from "@/lib/issues/schemas";
 import { getDb } from "@/server/db";
-import { buildShots, categories, events, projects, screens, type Project } from "@/server/db/schema";
+import { buildShots, categories, events, issues as issuesTable, projects, screens, type Project } from "@/server/db/schema";
 import { ApiError } from "@/server/http";
 import {
   acceptIssue,
   addReply,
+  countAutoDataIssues,
   createIssue,
   deleteIssue,
   getIssueWithReplies,
@@ -189,7 +190,7 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     expect(edits.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes("colour"))).toBe(true);
   }, 30_000);
 
-  it("stores the element (B16), derives Expected from it, and logs a retarget", async () => {
+  it("stores the element (B16); B17: Expected only when attached, rebuilt per kind; a retarget removes it", async () => {
     const element: IssueElement = {
       v: 1,
       source: "hover",
@@ -203,9 +204,16 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
       spec: { fills: [{ hex: "#FFFFFF", name: null }] },
       parent: { nodeId: "I1:12", name: "Button", autoLayout: null },
     };
-    const issue = await createIssue(project, pin({ elementName: "Close icon", element }), "Tester");
-    expect(issue.element).toEqual(element);
-    expect(issue.expectedSpecs).toEqual({ kind: "layer", nodeId: "I1:12;5:1", name: "Close icon", box: element.box });
+    // Not attached: no Expected, even though the element has a spec.
+    const plain = await createIssue(project, pin({ elementName: "Close icon", element }), "Tester");
+    expect(plain.element).toEqual(element);
+    expect(plain.expectedSpecs).toBeNull();
+    expect(plain.autoData).toBeNull();
+
+    // Attached: the server rebuilds it from the element for its kind (no text specs for an icon).
+    const forged = { kind: "text" as const, nodeId: "x", name: "x", box: element.box, font: { family: "Arial", style: "Bold", weight: 700, size: 99, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", colorName: null, styleName: null };
+    const issue = await createIssue(project, pin({ elementName: "Close icon", element, expectedSpecs: forged }), "Tester");
+    expect(issue.expectedSpecs).toEqual({ kind: "layer", nodeKind: "icon", nodeId: "I1:12;5:1", name: "Close icon", box: element.box, fill: { hex: "#FFFFFF", name: null } });
 
     const label: IssueElement = {
       ...element,
@@ -224,14 +232,54 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     };
     const moved = await updateIssue(project, issue.number, { version: issue.version, element: label }, "Ann");
     expect(moved.element?.nodeId).toBe("I1:12;5:3");
-    expect(moved.expectedSpecs).toMatchObject({ kind: "text", nodeId: "I1:12;5:3", color: "#FFFFFF" });
+    expect(moved.expectedSpecs).toBeNull();
     const log = await getDb().select({ type: events.type, data: events.data }).from(events).where(eq(events.issueId, issue.id));
     expect(log.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes("Card › Button › Label"))).toBe(true);
+    expect(log.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes('"expected"'))).toBe(true);
+
+    // Attach the text suggestion by PATCH; then remove it.
+    const attached = await updateIssue(project, issue.number, { version: moved.version, expectedSpecs: forged }, "Ann");
+    expect(attached.expectedSpecs).toMatchObject({ kind: "text", nodeId: "I1:12;5:3", color: "#FFFFFF", font: { family: "Gotham", size: 14 } });
+    const removed = await updateIssue(project, issue.number, { version: attached.version, expectedSpecs: null }, "Ann");
+    expect(removed.expectedSpecs).toBeNull();
 
     // Older packages: no element, the client's Expected stays as it was.
     const old = await createIssue(project, pin({ expectedSpecs: { kind: "layer", nodeId: "9:9", name: "Hero", box: { x: 0, y: 0, w: 1, h: 1 } } }), "Tester");
     expect(old.element).toBeNull();
     expect(old.expectedSpecs?.nodeId).toBe("9:9");
+  }, 30_000);
+
+  it("names the element from the description when none is given (B17)", async () => {
+    const { elementName: _drop, ...noName } = pin();
+    void _drop;
+    const issue = await createIssue(project, { ...noName, body: "Checkout button colour is wrong on the sale banner, should be cherry" }, "Tester");
+    expect(issue.elementName).toBe("Checkout button colour is wrong on the sale banner, should");
+    expect(issue.elementName.length).toBeLessThanOrEqual(60);
+  }, 30_000);
+
+  it("confirms or removes auto data, logs it and filters on it (B17)", async () => {
+    const issue = await createIssue(project, pin({ expectedSpecs: { kind: "layer", nodeId: "9:8", name: "Banner", box: { x: 0, y: 0, w: 10, h: 10 } } }), "Tester");
+    await getDb().update(issuesTable).set({ autoData: { expected: true, feature: true } }).where(eq(issuesTable.id, issue.id));
+    expect((await listIssues(project, { status: "all", autoData: true })).map((i) => i.number)).toContain(issue.number);
+    expect(await countAutoDataIssues(project)).toBeGreaterThanOrEqual(1);
+
+    const fresh = (await listIssues(project, { status: "all", numbers: [issue.number] }))[0]!;
+    expect(fresh.autoData).toEqual({ expected: true, feature: true });
+    const kept = await updateIssue(project, issue.number, { version: fresh.version, confirmAuto: "expected" }, "Ann");
+    expect(kept.autoData).toEqual({ feature: true });
+    expect(kept.expectedSpecs?.nodeId).toBe("9:8");
+    const done = await updateIssue(project, issue.number, { version: kept.version, confirmAuto: "feature" }, "Ann");
+    expect(done.autoData).toBeNull();
+    expect((await listIssues(project, { status: "all", autoData: true })).map((i) => i.number)).not.toContain(issue.number);
+    const log = await getDb().select({ data: events.data }).from(events).where(eq(events.issueId, issue.id));
+    expect(log.filter((e) => JSON.stringify(e.data).includes('"confirmed"'))).toHaveLength(2);
+
+    // Removing an auto Expected clears its flag too.
+    await getDb().update(issuesTable).set({ autoData: { expected: true } }).where(eq(issuesTable.id, issue.id));
+    const again = (await listIssues(project, { status: "all", numbers: [issue.number] }))[0]!;
+    const gone = await updateIssue(project, issue.number, { version: again.version, expectedSpecs: null }, "Ann");
+    expect(gone.expectedSpecs).toBeNull();
+    expect(gone.autoData).toBeNull();
   }, 30_000);
 
   it("saves, resets and bounds a build shot's overlay alignment (B10)", async () => {

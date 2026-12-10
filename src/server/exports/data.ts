@@ -1,10 +1,8 @@
 import "server-only";
 import { and, asc, inArray, isNull } from "drizzle-orm";
 import type { Platform } from "@shared/constants";
-import type { Annotations } from "@shared/package-schema";
 import { figmaFrameUrl } from "@/lib/step/types";
 import { sortExportIssues } from "@/lib/exports/format";
-import { expectedSpecs } from "@/lib/exports/specs";
 import { specLine } from "@shared/expected-specs";
 import { factsLine } from "@shared/visual-facts";
 import type {
@@ -19,7 +17,6 @@ import type {
 } from "@/lib/exports/types";
 import { checkedStates, compareFeatures, statusOn } from "@shared/features";
 import type { ProjectFeaturesData } from "@/lib/features/types";
-import { fetchManyAnnotations } from "../annotations";
 import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
 import { listProjectFeatures } from "../services/features";
@@ -40,7 +37,6 @@ export async function loadExportData(
    */
   opts: {
     appUrl: string;
-    specs: boolean;
     skip?: ReadonlySet<number> | null;
     only?: ReadonlySet<number> | null;
     preloaded?: { rows: Awaited<ReturnType<typeof loadStatsRows>>; features: ProjectFeaturesData };
@@ -93,19 +89,11 @@ export async function loadExportData(
     }
   }
 
-  // "Expected (design specs)" needs the annotations of the screens that have issues.
-  const annotations = new Map<string, Annotations | null>();
-  if (opts.specs) {
-    const keys = [...new Set(sorted.map((i) => i.screenKey))];
-    const got = await fetchManyAnnotations(keys.map((key) => screenByKey.get(key)?.annotationsUrl ?? null));
-    keys.forEach((key, n) => annotations.set(key, got[n] ?? null));
-  }
-
   const featureRefs = new Map<string, ExportFeatureRef>(
     [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
   );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@7 stays as it is).
+    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@8 stays as it is).
     const { id, version, replyCount, featureId, severityConfirmed, progress, ...i } = dto;
     void version;
     void replyCount;
@@ -118,12 +106,10 @@ export async function loadExportData(
       ...i,
       feature: featureId ? (featureRefs.get(featureId) ?? null) : null,
       replies: repliesByIssue.get(id) ?? [],
-      // Stored at creation (B10); older issues: the text layer under the pin, from the annotations.
-      expected: i.expectedSpecs
-        ? specLine(i.expectedSpecs)
-        : opts.specs && (i.target === "design" || shot)
-          ? expectedSpecs(i, annotations.get(i.screenKey) ?? null, shot)
-          : null,
+      // B17 (SPEC §9): only the stored Expected — attached by a person, or auto data (labelled "unconfirmed").
+      expected: i.expectedSpecs ? specLine(i.expectedSpecs) : null,
+      expectedConfirmed: i.expectedSpecs ? !i.autoData?.expected : false,
+      autoData: i.autoData && Object.keys(i.autoData).length > 0 ? i.autoData : null,
       measured: factsLine(i.visualFacts),
     };
   });
