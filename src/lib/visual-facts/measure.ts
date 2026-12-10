@@ -120,6 +120,8 @@ export interface MeasureInput {
   /** The design frame (screen frameW × frameH). */
   frame: Size;
   expectedSpecs: ExpectedSpecs | null;
+  /** B16: the issue's element colour (text colour or icon/shape fill, `elementColor`); wins when set. */
+  elementColor?: string | null;
   annotations: Annotations | null;
   at: string;
 }
@@ -142,8 +144,9 @@ export function measureFacts(m: MeasureInput): PlatformFacts {
   const mappedCentre = buildToFrame(centre, shot, frame);
   const mapped = mappedCentre !== null;
 
-  // Expected colour: the stored Expected (text), else the annotated text under the mapped centre.
-  let expected: string | null = m.expectedSpecs?.kind === "text" ? m.expectedSpecs.color : null;
+  // Expected colour: the element's colour (B16), else the stored Expected (text), else the annotated text under the
+  // mapped centre.
+  let expected: string | null = m.elementColor ?? (m.expectedSpecs?.kind === "text" ? m.expectedSpecs.color : null);
   if (!expected && !m.expectedSpecs && mappedCentre && m.annotations) {
     const el = hitTest(m.annotations, mappedCentre, "text");
     expected = el ? (m.annotations.texts[el.index]?.color ?? null) : null;

@@ -45,8 +45,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       { icon: MessageSquarePlusIcon, name: "Comment", description: "Click an image for a pin, drag for a box.", keys: ["C"] },
       { icon: HandIcon, name: "Hand", description: "Drag to pan. Or hold Space with any tool.", keys: ["H"] },
       { icon: PipetteIcon, name: "Colour picker", description: "Click copies the hex; Shift+click the spec line. Esc leaves.", keys: ["I"] },
-      { icon: ScanSearchIcon, name: "Inspect", description: "Hover the design to see an element's specs in the Inspector.", keys: ["hover"] },
+      { icon: ScanSearchIcon, name: "Inspect", description: "Hover the design (or the build, in Comment mode) to see the element's specs.", keys: ["hover"] },
       { icon: RulerIcon, name: "Measure", description: "Hold Alt/⌥ while hovering for spacing to the neighbours.", keys: ["Alt/⌥", "hover"] },
+      { icon: ScanSearchIcon, name: "Deeper / parent", description: "Comment on the element inside (Ctrl/⌘+click) or around it (Alt/⌥+click).", keys: ["Ctrl/⌘", "click"] },
+      { icon: ScanSearchIcon, name: "Levels", description: "While hovering: go to the parent or one level deeper.", keys: ["[", "]"] },
+      { icon: MessageSquarePlusIcon, name: "Box without snap", description: "Boxes snap to element edges; hold Shift to draw freely.", keys: ["Shift", "drag"] },
     ],
   },
   {

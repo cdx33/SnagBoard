@@ -187,7 +187,7 @@ export type UnmappedName = {
 export type DetectionResult = {
   occurrences: DetectedOccurrence[];
   /** Distinct features found / screens with at least one feature / screens whose annotations carry components. */
-  summary: { features: number; screens: number; screensWithComponents: number; totalScreens: number };
+  summary: { features: number; screens: number; screensWithComponents: number; totalScreens: number; screensWithTree: number };
   unmapped: UnmappedName[];
 };
 
@@ -201,10 +201,12 @@ export function detectProject(
   const occurrences: DetectedOccurrence[] = [];
   const unmappedMap = new Map<string, UnmappedName>();
   let screensWithComponents = 0;
+  let screensWithTree = 0;
   const screensWithFeatures = new Set<string>();
 
   for (const s of screens) {
     if (s.annotations?.components) screensWithComponents++;
+    if (s.annotations?.tree) screensWithTree++;
     const r = detectScreen(s, compiled, ignoredSet);
     occurrences.push(...r.occurrences);
     if (r.occurrences.length) screensWithFeatures.add(s.key);
@@ -232,6 +234,7 @@ export function detectProject(
       screens: screensWithFeatures.size,
       screensWithComponents,
       totalScreens: screens.length,
+      screensWithTree,
     },
     unmapped,
   };

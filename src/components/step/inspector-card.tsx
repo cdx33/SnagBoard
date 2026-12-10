@@ -1,11 +1,13 @@
 "use client";
 
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
+import { parentText, specText, type IssueElement } from "@shared/element";
 import { fontLine, plainSpecLine, specLine, type ExpectedSpecs } from "@shared/expected-specs";
 import { Button } from "@/components/ui/button";
 import { hexDeltaE, isColorMatch } from "@/lib/step/color";
 import { formatPx, SIDES, type Measurement } from "@/lib/step/measure";
 import { copyWithToast, Swatch } from "./copy-toast";
+import { NodeKindIcon } from "./node-kind-icon";
 import type { InspectHit } from "./use-inspector";
 
 const SIDE_ARROW = { top: "↑", bottom: "↓", left: "←", right: "→" } as const;
@@ -61,6 +63,48 @@ function Spec({ specs }: { specs: ExpectedSpecs }) {
   );
 }
 
+/** A tree node (B16): name, kind, path, then its spec by kind (text keeps the font rows). */
+function TreeElement({ el, specs }: { el: IssueElement; specs: ExpectedSpecs | null }) {
+  const spec = specText(el);
+  const parent = parentText(el);
+  const fill = el.spec?.fills?.[0];
+  return (
+    <>
+      <p className="flex items-center gap-2">
+        <NodeKindIcon kind={el.kind} type={el.type} className="text-muted-foreground" />
+        <span className="truncate font-medium" title={el.name} data-testid="inspector-name">
+          {el.name}
+        </span>
+        <span className="text-muted-foreground ml-auto shrink-0 capitalize" data-testid="inspector-kind">
+          {el.kind}
+        </span>
+      </p>
+      {el.path && el.path !== el.name ? (
+        <p className="text-muted-foreground truncate" title={el.path} data-testid="inspector-path">
+          {el.path}
+        </p>
+      ) : null}
+      {specs?.kind === "text" ? (
+        <Spec specs={specs} />
+      ) : (
+        <>
+          {spec ? (
+            <p className="text-muted-foreground" data-testid="inspector-spec">
+              {spec}
+            </p>
+          ) : null}
+          {fill && el.kind !== "image" ? <ColorRow hex={fill.hex} name={fill.name} /> : null}
+        </>
+      )}
+      {parent ? (
+        <p className="text-muted-foreground" data-testid="inspector-parent">
+          Parent {parent}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Inspector (SPEC §1, §6.1): pinned at the top of the side panel. Shows the hovered design element's specs, or in the
  * colour picker the pixel colour and, on the build shot, the expected design colour with a ΔE match mark.
@@ -105,7 +149,9 @@ export function InspectorCard({
             </p>
           ) : null}
           {picker && hit.pixel ? <ColorRow hex={hit.pixel} name={null} label={hit.target === "build" ? "Build" : "Pixel"} /> : null}
-          {hit.target === "build" ? (
+          {hit.el && !(picker && hit.target === "build") ? (
+            <TreeElement el={hit.el} specs={specs} />
+          ) : hit.target === "build" ? (
             hit.frame === null ? (
               <p className="text-muted-foreground">The build shot&apos;s shape differs from the design. Align it in Overlay to compare colours.</p>
             ) : expected ? (

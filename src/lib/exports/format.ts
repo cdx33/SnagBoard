@@ -1,3 +1,4 @@
+import type { IssueElement } from "@shared/element";
 import { PLATFORM_LABEL, SEVERITIES, type IssueStatus, type Platform } from "@shared/constants";
 import { statusOn } from "@/lib/issues/platforms";
 import { firstLine } from "@/lib/issues/rules";
@@ -117,4 +118,14 @@ export function sortExportIssues<T extends Pick<ExportIssue, "screenKey" | "numb
   const categoryOrder = new Map(categories.map((c, i) => [c.key, i]));
   const rank = (i: T) => categoryOrder.get(screenByKey.get(i.screenKey)?.categoryKey ?? "") ?? Number.MAX_SAFE_INTEGER;
   return [...list].sort((a, b) => rank(a) - rank(b) || (screenByKey.get(a.screenKey)?.step ?? 0) - (screenByKey.get(b.screenKey)?.step ?? 0) || a.number - b.number);
+}
+
+/** The Element bullets: the picked node's path, node id, Figma node link and spec (B16), else the typed name. */
+export function elementOrName(
+  d: Pick<ExportDataset, "project">,
+  i: Pick<ExportIssue, "element" | "elementName">,
+  render: (e: IssueElement | null | undefined, fileKey: string | null, typed?: string) => string[],
+): string[] {
+  const lines = render(i.element, d.project.figmaFileKey, i.elementName);
+  return lines.length ? lines : [`- **Element:** ${i.elementName}`];
 }

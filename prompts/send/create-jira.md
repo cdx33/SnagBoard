@@ -21,8 +21,9 @@ optional epic/parent.
    wait until I reply **go**. Create nothing before that.
 4. **Create** each ticket with:
    - Summary: the title line without the `SNAG-n · Pn ·` prefix, at most 120 characters.
-   - Description: platforms, element, type, feature, screen, where, expected (design specs), description, assignee, and the links
-     (Snagboard, Figma, crop image) as clickable links.
+   - Description: platforms, element (with its Figma path and node id when given), type, feature, screen, where, expected
+     (design specs), element spec and parent (from Figma) when given, description, assignee, and the links (Snagboard,
+     Figma node when given, Figma frame, crop image) as clickable links.
    - Priority: P1 → High, P2 → Medium, P3 → Low (use the project's own names if they differ; ask once if unclear).
    - Component: the snag's **Type** (Colour, Font, Spacing…) if the Jira project has a component with that name;
      otherwise leave it empty (don't create components).

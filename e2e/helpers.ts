@@ -42,9 +42,9 @@ export async function unlock(page: Page) {
  * Package → Summary → Phone/full (Full length only) → Pairs → Screens; returns at the Screens step.
  * `platforms`: the project's platforms (Summary step). Most specs check one build (iOS); platforms.spec uses both.
  */
-export async function walkWizard(page: Page, name: string, platforms: readonly Platform[] = ["ios"]) {
+export async function walkWizard(page: Page, name: string, platforms: readonly Platform[] = ["ios"], fixture = FIXTURE) {
   await page.goto("/import");
-  await page.getByLabel("Package file", { exact: true }).setInputFiles(FIXTURE);
+  await page.getByLabel("Package file", { exact: true }).setInputFiles(fixture);
   await expect(page.getByRole("heading", { name: "Check the package" })).toBeVisible();
   await expect(page.getByLabel("Project name")).toHaveValue("Sample app — App Design");
   await page.getByLabel("Project name").fill(name);
@@ -88,9 +88,9 @@ export async function walkWizard(page: Page, name: string, platforms: readonly P
 export const SAMPLE_KEYS = ["101-1", "101-2", "101-4", "101-5"] as const;
 
 /** Imports the sample through the wizard; returns the new project's slug (page ends on its first step). */
-export async function importSample(page: Page, name: string, platforms: readonly Platform[] = ["ios"]): Promise<string> {
+export async function importSample(page: Page, name: string, platforms: readonly Platform[] = ["ios"], fixture = FIXTURE): Promise<string> {
   await unlock(page);
-  await walkWizard(page, name, platforms);
+  await walkWizard(page, name, platforms, fixture);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.waitForURL(/\/p\/[A-Za-z0-9]{12}\/s\/\d+-\d+/, { timeout: 90_000 });
   return /\/p\/([A-Za-z0-9]{12})\//.exec(page.url())![1]!;

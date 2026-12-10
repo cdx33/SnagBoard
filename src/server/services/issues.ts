@@ -35,6 +35,7 @@ import { prepareIssueFeature, syncHasIssues } from "./features";
 import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
 import { remeasureLater } from "../visual-facts";
+import { elementLabel, expectedFromElement, type IssueElement } from "@shared/element";
 
 /** Issues, replies and their events (SPEC §4, §5, §6.2 — B05). */
 
@@ -80,6 +81,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     assignee: r.assignee,
     type: r.type,
     expectedSpecs: r.expectedSpecs,
+    element: r.element ?? null,
     visualFacts: r.visualFacts ?? null,
     featureId: r.featureId,
     duplicateOf: r.duplicateOf,
@@ -251,7 +253,11 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const state = JSON.stringify(stateFor([platform], "open"));
   const w = input.shape === "box" ? (input.w ?? null) : null;
   const h = input.shape === "box" ? (input.h ?? null) : null;
-  const expected = input.expectedSpecs ? JSON.stringify(input.expectedSpecs) : null;
+  // B16: a precise element decides Expected; without one, the client's annotation-based Expected stays.
+  const element = input.element ?? null;
+  const expectedSpecs = (element?.nodeId ? expectedFromElement(element) : null) ?? input.expectedSpecs ?? null;
+  const expected = expectedSpecs ? JSON.stringify(expectedSpecs) : null;
+  const elementJson = element ? JSON.stringify(element) : null;
   const featureId = await prepareIssueFeature(project.id, input.featureId);
 
   const result = await getDb().execute<{ id: string }>(sql`
@@ -262,13 +268,13 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     )
     insert into ${issues}
       (project_id, screen_id, number, target, build_shot_id, shape, x, y, w, h,
-       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs, feature_id,
+       element_name, body, severity, status, platform_state, source, round_created, author_name, type, expected_specs, element, feature_id,
        severity_confirmed_at, severity_confirmed_by)
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
        ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
-       ${input.type ?? null}, ${expected}::jsonb, ${featureId}, now(), ${author})
+       ${input.type ?? null}, ${expected}::jsonb, ${elementJson}::jsonb, ${featureId}, now(), ${author})
     returning id`);
   const id = result.rows[0]?.id;
   if (!id) throw new ApiError("internal", "Couldn't save the issue. Try again.");
@@ -316,6 +322,10 @@ export async function duplicateFacts(
   };
 }
 
+const elementLabelOf = (e: IssueElement | null | undefined) => (e ? elementLabel(e) : null);
+const sameElement = (a: IssueElement | null, b: IssueElement | null) =>
+  a === null || b === null ? a === b : a.nodeId === b.nodeId && a.name === b.name && a.source === b.source && a.path === b.path;
+
 const geometryOf = (r: Pick<Issue, "x" | "y" | "w" | "h">): IssueGeometry => ({ x: r.x, y: r.y, w: r.w, h: r.h });
 const sameNum = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 1e-9);
 const sameGeometry = (a: IssueGeometry, b: IssueGeometry) => sameNum(a.x, b.x) && sameNum(a.y, b.y) && sameNum(a.w, b.w) && sameNum(a.h, b.h);
@@ -361,6 +371,13 @@ export async function updateIssue(project: Project, number: number, change: Patc
       set.severityConfirmedAt = null;
       set.severityConfirmedBy = null;
     }
+  }
+
+  // B16 retarget (SPEC §6.2): the element and the Expected it decides change together.
+  if (change.element !== undefined && !sameElement(change.element, current.element)) {
+    set.element = change.element;
+    set.expectedSpecs = change.element?.nodeId ? expectedFromElement(change.element) : null;
+    log.push({ type: "issue_edited", data: { from: { element: elementLabelOf(current.element) }, to: { element: elementLabelOf(change.element) } } });
   }
 
   let state: PlatformState = current.platformState;

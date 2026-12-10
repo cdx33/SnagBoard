@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { designContextSchema } from "./design-context";
+import { treeSchema } from "./design-tree";
 
 /**
  * Design package contract — `snagpkg` version 1 (docs/PACKAGE-FORMAT.md §1).
@@ -197,6 +198,8 @@ export const annotationsSchema = z.object({
   components: z.array(annotationComponentSchema).optional(),
   /** Optional: the designer's context around the screen (B15, PACKAGE-FORMAT §1). Packages made before B15 have none. */
   designContext: designContextSchema.optional(),
+  /** Optional: every visible node as a compact tree (B16, PACKAGE-FORMAT §1). Packages made before B16 have none. */
+  tree: treeSchema.optional(),
   colors: z.array(
     z.object({
       hex: hexColorSchema,

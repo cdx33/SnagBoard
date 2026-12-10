@@ -172,7 +172,7 @@ describe("detectProject", () => {
       ],
       FEATURES,
     );
-    expect(r.summary).toEqual({ features: 1, screens: 1, screensWithComponents: 2, totalScreens: 4 });
+    expect(r.summary).toEqual({ features: 1, screens: 1, screensWithComponents: 2, screensWithTree: 0, totalScreens: 4 });
     expect(r.unmapped[0]).toMatchObject({ name: "Promo Ribbon", uses: 3, screenKeys: ["1-1", "1-2"], small: false });
     expect(r.unmapped.find((u) => u.name === "Icon / Heart")?.small).toBe(true);
   });

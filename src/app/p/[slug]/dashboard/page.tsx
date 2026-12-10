@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isProjectSlug } from "@shared/slug";
 import { PageShell } from "@/components/app/top-bar";
+import { PreciseTargetingBanner } from "@/components/step/precise-targeting-banner";
 import { CategoryCard, FeaturesCard, SeverityCard, TopScreensCard, TypeCard } from "@/components/dashboard/breakdowns";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { ExportClaudeButton } from "@/components/claude/export-claude-button";
@@ -75,6 +76,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const stats = statsFromRows(project, rows, filters.platform);
   const allStats = filters.platform ? statsFromRows(project, rows) : stats;
 
+  // B16: some screens come from a package without the element tree (older packages, or never detected).
+  const detection = project.featureDetection;
+  const oldPackage = !detection || (detection.screensWithTree ?? 0) < detection.screens;
   const firstPassDone = project.firstPassCompletedAt !== null;
   const target = decideEntry({
     lastKey: null,
@@ -193,6 +197,13 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         ) : null}
         {team ? <ProjectMenu project={{ id: project.id, name: project.name }} /> : null}
       </div>
+      {oldPackage ? (
+        <PreciseTargetingBanner
+          slug={slug}
+          refresh={isTeam ? { projectId: project.id, figmaFileKey: project.figmaFileKey, screenKeys: stepScreens.map((s) => s.key) } : null}
+          className="mb-6 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-950"
+        />
+      ) : null}
       {archived ? (
         <p role="note" className="mb-6 rounded-lg border bg-neutral-100 px-4 py-2 text-sm text-neutral-700">
           This project is archived, so it is read-only: you can look around and download exports. Ask your team to restore it to

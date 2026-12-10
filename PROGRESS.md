@@ -25,6 +25,8 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | *(ad-hoc, no prompt file)* B15.1 | Claude can fetch the hub: robots.txt allows `/c/` for Claude-User, honest Test hub, responsive wizard | B14 | Sonnet 5.5 | low | off |
 | [x] | `prompts/B15-design-context-lightbox.md` | Design context from Figma (Design notes) + Lightbox, hover preview, thumbnail sizes | B14 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
+| [x] | *(chat prompt, no file)* B16 | Precise element targeting: Figma element tree, hover/levels/snap/build mapping, element in issues + outputs | B15, migration 0012 | Opus 5.5 | high | **on** |
+| [ ] | *(chat prompt)* B17 | Comment form + Cursor (builds on B16's element) | B16 merged | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -525,6 +527,31 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   keeps every screen's notes complete; the dedupe is per project in the app. Map mark and Notes badge count **own notes only**
   (SQL `ownNotesCount`). Real file: one shared note (S1 Product Grid Cell / SuperGrid, 43 screens).
 - 2026-12-10 · B15 · The real Sculpted package is **not published**; the user re-makes it once after B16 (precise element targeting).
+- 2026-12-10 · B16 · **Tree in annotations**: optional `tree` key in `annotations/<key>.json` (package `version` stays 1), compact
+  keys (`id p n t k b vb c vp s`), pre-order, path not stored (the app derives it). Older packages still import; the step
+  view (per screen) and dashboard (`featureDetection.screensWithTree < screens`, or no detection) show the banner.
+- 2026-12-10 · B16 · **Kinds**: vector-only icons up to **96×96** (the prompt said 48; real icons are often 64–96 px frames),
+  name-matched icons (`icon|ic|glyph|chevron|arrow|close|logo`) up to 64; ELLIPSE / LINE / RECTANGLE count as **shape** (not
+  icon) unless they carry an image fill. Picking: icon › text › nearest meaningful ancestor (image, instance/component,
+  named container); a later opaque node hides earlier ones outside its subtree.
+- 2026-12-10 · B16 · **Element** (`issues.element` jsonb, migration 0012) is a snapshot with readable keys; the **server
+  derives `expectedSpecs`** from it (text spec, else a layer box), so Expected, Measured and old outputs keep working.
+  A retarget (PATCH `element`) logs `issue_edited` with the old/new path. `featureDetection.screensWithTree` drives the
+  dashboard banner. Typing another name keeps the node; × in the draft makes it `custom` (name only).
+- 2026-12-10 · B16 · **Unaligned build shots** (user decision): shared-width guess, element `approx: true`, amber chip
+  "Approximate — Align the screenshot for precise targeting"; a shot that can't be mapped (shape differs > 15 %, no
+  alignment) gets no element and a "Align the screenshot…" note. Picker mode on a build shot keeps comparing with texts.
+- 2026-12-10 · B16 · **Figma link** (user decision): node link (`node-id` with `:`→`-`, URL-encoded, e.g.
+  `I101-596%3B101-3980`) plus a small "frame" link as the fallback. The API resolves the real nested id; opening it in
+  Figma is the hand-off check.
+- 2026-12-10 · B16 · Unchanged on purpose: the status bar / home indicator / keyboard subtrees stay skipped (user
+  decision); Alt measure keeps today's neighbour set (texts + named layers); breadcrumb retargets to ancestors only
+  (Cmd/Ctrl+click and `]` go deeper).
+- 2026-12-10 · B16 · Formats: `snag-report@8`, `snag-tasks@6` (Element / Element spec (from Figma) / Parent (from Figma)
+  lines), `snag-export@7` (issue `element` + `links.figmaNode`); CSV description gets the plain lines. `snag-claude-export@1`
+  and `snag-hub@1` change additively. Visual facts' expected colour prefers the element's colour (text colour or icon fill).
+- 2026-12-10 · B16 · The session's `DATABASE_URL` is malformed (no user/host parse), so DB unit tests and e2e ran on the
+  local Postgres (`scripts/local-db.sh`). Migration 0012 (`ADD COLUMN IF NOT EXISTS element`) runs on deploy as before.
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -625,3 +652,8 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   run (sign-off stage read before it updated) and passed on its own rerun.
 - 2026-12-10 · B15.2 · PR (see hand-off) · Duplicate project: SPEC §2/§4/§10.1, API.md; card ⋯ + dashboard ⋯ dialog with progress/resume, "Copy of …" marker;
   5 DB + 3 schema + 2 storage unit tests (counts, numbers, images, delete-original-keeps-copy, resume, options); lint + typecheck green.
+- 2026-12-10 · B16 · PR (see hand-off) · Precise element targeting: Figma element tree per screen (packager `tree`, 8,762 nodes / 1.6 MB on
+  the Sculpted file), hover/levels (Cmd/Ctrl+click, Alt+click, `[` `]`), box snap + alternatives, build clicks through the alignment (or
+  "approximate"), `issues.element` (migration 0012) with breadcrumb retarget, thread facts + Open in Figma (node + frame), old-package banner;
+  outputs `snag-report@8`, `snag-tasks@6`, `snag-export@7`, Claude/hub/Send carry path, node id, link, spec "from Figma". 671 unit + e2e
+  118 passed (4 opt-in skipped, new `targeting.spec`) on local Postgres; lint + typecheck green.

@@ -92,6 +92,13 @@ describe("visual facts — measureFacts", () => {
     expect(f.size).toBeNull();
   });
 
+  it("the element's colour (B16: icon fill) wins over the stored Expected", async () => {
+    const img = await raw(PAGE, 800, 1600);
+    const f = measureFacts({ img, geometry: { x: 0.5, y: 0.275, w: null, h: null }, shot: shot(), frame: FRAME, expectedSpecs: textSpecs("#000000"), elementColor: "#542338", annotations, at: AT });
+    expect(f.colour.expected).toBe("#542338");
+    expect(f.colour.match).toBe(true);
+  });
+
   it("a wrong colour gives ✗ with the CIEDE2000 distance", async () => {
     const img = await raw(PAGE, 800, 1600);
     const f = measureFacts({ img, geometry: { x: 0.5, y: 0.275, w: null, h: null }, shot: shot(), frame: FRAME, expectedSpecs: textSpecs("#000000"), annotations, at: AT });

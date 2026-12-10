@@ -5,8 +5,9 @@
 import type { Annotations, AnnotationText } from "@shared/package-schema";
 import type { ComponentIndex, FigmaBox, FigmaColor, FigmaNode, FigmaPaint, FigmaStyleMeta, FigmaTypeStyle } from "./figma-types";
 import { EMPTY_TOKENS, fontTokenName, type TokenNames } from "./tokens";
+import { buildTree } from "./tree";
 
-const IGNORED_SUBTREES = /^(status bar|home indicator|keyboard)$/i;
+export const IGNORED_SUBTREES = /^(status bar|home indicator|keyboard)$/i;
 const AUTO_NAME = /^(Frame|Group|Rectangle|Vector|Ellipse|Line) ?\d*$/i;
 const LAYER_TYPES = new Set(["FRAME", "INSTANCE", "COMPONENT"]);
 const MAX_LAYER_DEPTH = 4;
@@ -17,14 +18,14 @@ const MAX_TEXT = 120;
 type Kind = "text" | "fill" | "stroke";
 type FontSpec = AnnotationText["font"];
 
-const round = (n: number) => Math.round(n * 100) / 100;
+export const round = (n: number) => Math.round(n * 100) / 100;
 
 export function toHex(c: FigmaColor): string {
   const h = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0");
   return `#${h(c.r)}${h(c.g)}${h(c.b)}`.toUpperCase();
 }
 
-function firstSolid(paints: FigmaPaint[] | undefined): FigmaPaint | null {
+export function firstSolid(paints: FigmaPaint[] | undefined): FigmaPaint | null {
   return paints?.find((p) => p.type === "SOLID" && p.visible !== false && p.color) ?? null;
 }
 
@@ -39,7 +40,7 @@ export function fontStyleName(style: FigmaTypeStyle): string {
   return WEIGHT_NAMES[Math.round((style.fontWeight ?? 400) / 100) * 100] ?? "Regular";
 }
 
-function fontSpec(style: FigmaTypeStyle): FontSpec {
+export function fontSpec(style: FigmaTypeStyle): FontSpec {
   return {
     family: style.fontFamily ?? "Unknown",
     style: fontStyleName(style),
@@ -51,8 +52,31 @@ function fontSpec(style: FigmaTypeStyle): FontSpec {
   };
 }
 
-function intersects(b: { x: number; y: number; w: number; h: number }, frame: { width: number; height: number }) {
+export function intersects(b: { x: number; y: number; w: number; h: number }, frame: { width: number; height: number }) {
   return b.x <= frame.width && b.y <= frame.height && b.x + b.w >= 0 && b.y + b.h >= 0;
+}
+
+/** A TEXT node's characters and its most used style (+ fills) — `mixed` when it has several styles. */
+export function resolveTextStyle(node: FigmaNode): { characters: string; style: FigmaTypeStyle; fills: FigmaPaint[] | undefined; mixed: boolean } | null {
+  const characters = (node.characters ?? "").trim();
+  if (!characters) return null;
+  const base = node.style ?? {};
+  const overrides = node.characterStyleOverrides ?? [];
+  const mixed = overrides.some((id) => id !== 0);
+  let style: FigmaTypeStyle = base;
+  let fills = node.fills;
+  if (mixed) {
+    // Most used style across characters (0 = base style; chars beyond the overrides array use the base).
+    const counts = new Map<number, number>([[0, Math.max(0, characters.length - overrides.length)]]);
+    for (const id of overrides) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
+    const override = top !== 0 ? node.styleOverrideTable?.[String(top)] : undefined;
+    if (override) {
+      style = { ...base, ...override };
+      if (override.fills) fills = override.fills;
+    }
+  }
+  return { characters, style, fills, mixed };
 }
 
 export function buildAnnotations(
@@ -125,24 +149,9 @@ export function buildAnnotations(
   };
 
   const visitText = (node: FigmaNode): Omit<AnnotationText, "box"> | null => {
-    const characters = (node.characters ?? "").trim();
-    if (!characters) return null;
-    const base = node.style ?? {};
-    const overrides = node.characterStyleOverrides ?? [];
-    const mixed = overrides.some((id) => id !== 0);
-    let style: FigmaTypeStyle = base;
-    let fills = node.fills;
-    if (mixed) {
-      // Most used style across characters (0 = base style; chars beyond the overrides array use the base).
-      const counts = new Map<number, number>([[0, Math.max(0, characters.length - overrides.length)]]);
-      for (const id of overrides) counts.set(id, (counts.get(id) ?? 0) + 1);
-      const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
-      const override = top !== 0 ? node.styleOverrideTable?.[String(top)] : undefined;
-      if (override) {
-        style = { ...base, ...override };
-        if (override.fills) fills = override.fills;
-      }
-    }
+    const resolved = resolveTextStyle(node);
+    if (!resolved) return null;
+    const { characters, style, fills, mixed } = resolved;
     const fill = firstSolid(fills);
     // Every text colour counts once per text node, as kind "text".
     for (const p of fills ?? []) if (p.type === "SOLID" && p.visible !== false) addColor(p, "text", styleName(node.styles?.fill));
@@ -166,6 +175,7 @@ export function buildAnnotations(
     texts,
     layers,
     components,
+    tree: buildTree(screen, styles, tokens, index),
     colors: [...colors.values()]
       .sort((a, b) => b.uses - a.uses || a.hex.localeCompare(b.hex))
       .map((c) => ({ hex: c.hex, name: c.name, uses: c.uses, kinds: (["text", "fill", "stroke"] as const).filter((k) => c.kinds.has(k)) })),

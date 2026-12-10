@@ -113,6 +113,26 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
     { "nodeId": "I101:540;12:3", "name": "GWP cell", "componentName": "SuperListCell-GWP",
       "variant": "Type=Reached", "box": { "x": 16, "y": 820, "w": 398, "h": 96 } }
   ],
+  "tree": {                                                 // optional (packages made before B16 have none)
+    "v": 1,
+    "nodes": [                                              // pre-order: a parent always comes before its children
+      { "id": "101:540", "p": -1, "n": "Header", "t": "FRAME", "k": "container",
+        "b": [0, 54, 430, 56],                              // x, y, w, h in frame px (absoluteBoundingBox − frame origin)
+        "s": { "f": ["#FFFFFF"], "fn": "Surface/White", "r": [0, 0, 12, 12], "st": "#E5E5E5", "sw": 1,
+               "al": { "d": "H", "p": [8, 16, 8, 16], "g": 12, "pa": "SPACE_BETWEEN", "ca": "CENTER" },
+               "fx": [ { "t": "drop", "c": "#00000014", "x": 0, "y": 2, "bl": 8 } ] } },
+      { "id": "101:560", "p": 0, "n": "Title", "t": "TEXT", "k": "text", "b": [16, 70, 200, 24],
+        "s": { "ff": "Gotham", "fs": "Medium", "fw": 500, "sz": 14, "lh": 14, "ls": 1, "tc": "UPPER", "ta": "LEFT",
+               "col": "#542338", "op": 1, "sn": "Font Group/Fonts/Bold", "ch": "SECOND SKIN NATURAL GLOW" } },
+      { "id": "I101:541;12:3", "p": 0, "n": "Close icon", "t": "INSTANCE", "k": "icon", "b": [390, 70, 24, 24],
+        "c": "Icon/Close", "vp": { "Size": "24" }, "s": { "f": ["#542338"], "st": null, "sw": 0 } },
+      { "id": "I101:541;12:4", "p": 2, "n": "Vector", "t": "VECTOR", "k": "shape", "b": [395, 75, 14, 14],
+        "s": { "f": ["#542338"] } },
+      { "id": "101:570", "p": -1, "n": "image-VGallery", "t": "RECTANGLE", "k": "image", "b": [0, 110, 430, 500],
+        "vb": [0, 110, 430, 400],                           // only when the visible box differs (clipped)
+        "s": { "r": 0, "sm": "FILL" } }
+    ]
+  },
   "designContext": {                                        // optional (packages made before B15 have none)
     "section": null,                                        // the Figma section the screen sits in, if any
     "heading": "pdp (product display page)",                // the category heading text above it, if any
@@ -154,6 +174,32 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
   keeps every screen's notes complete; the app shows a component description that is identical on 2+ screens once, as a
   **shared component note** (SPEC §1). The app copies it to
   `screens.designContext` at import and on Refresh design data.
+- `tree` (optional, additive — the package stays version 1 and older apps ignore the key; B16) = **every visible node**
+  inside the screen frame, any depth and any type (vectors, boolean ops, instances' children…), for precise element
+  targeting (SPEC §6.2). Left out, with their subtrees: hidden nodes (`visible: false`), nodes whose visible box is empty
+  (outside the frame or a `clipsContent` parent) and the status bar / home indicator / keyboard subtrees (as for `layers`).
+  Compact keys: `id` Figma node id · `p` parent index in `nodes` (−1 = the screen frame) · `n` layer name · `t` Figma type ·
+  `k` kind · `b` box `[x, y, w, h]` frame px · `vb` visible box when clipping makes it smaller · `c` component name
+  (instances: the component **set** name for a variant, else the component's name) · `vp` variant properties
+  (`{"Size": "24"}`) · `s` spec. `path` is not stored: the app derives it from the parent chain (names joined with
+  ` › `, the frame left out).
+  - **Kinds** (`k`): `text` = TEXT · `image` = a node with a visible IMAGE fill and no visible children · `icon` = a
+    VECTOR, BOOLEAN_OPERATION, STAR or REGULAR_POLYGON of at most 96×96 that is not inside an icon, or an
+    INSTANCE / FRAME / GROUP / COMPONENT that is at most 64×64 and whose name or component name looks like an icon
+    (`/(^|[^a-z])(icons?|ic|glyph|chevron|arrow|close|logo)([^a-z]|$)/i`), or at most 96×96 with only vector
+    descendants · `container` = other FRAME / GROUP / INSTANCE / COMPONENT / COMPONENT_SET / SECTION · `shape` =
+    anything else (incl. vectors inside an icon).
+  - **Spec** (`s`, keys present when known): text — `ff` family, `fs` style, `fw` weight, `sz` size, `lh` line height px
+    (null = auto), `ls` letter spacing px, `tc` text case, `ta` horizontal align, `col` colour, `op` opacity, `sn` text
+    style name, `ch` characters (≤ 120), `mx` true when mixed (then the most used style, as `texts`) · icon — `f` solid
+    fill colours (the icon's own and its vectors', unique, most used first), `st` stroke colour, `sw` stroke weight ·
+    container — `f` solid fills (first = background), `r` corner radius (one number, or `[tl, tr, br, bl]` when they
+    differ), `st`, `sw`, `al` auto layout (`d` H | V, `p` padding `[t, r, b, l]`, `g` item spacing, `pa` / `ca` primary /
+    counter axis alignment), `fx` shadows (`t` drop | inner, `c` colour `#RRGGBBAA`, `x`, `y`, `bl` blur, `sp` spread) ·
+    image — `r`, `sm` scale mode (FILL | FIT | CROP | TILE) · shape — `f`, `st`, `sw`, `r`. Any kind may have `fn` (fill
+    style name) and `o` (layer opacity, when < 1). Colours are uppercase hex, `#RRGGBBAA` when the paint has alpha < 1.
+    Colour names come from styles and `--token-names`, as for `colors` (Figma variables are not read).
+  - The packager warns when a screen's tree is larger than 2 MB of JSON.
 - Colours include solid fills and strokes of visible nodes (hex uppercase `#RRGGBB`; opacity separate). Gradients/images are not listed.
 
 ### Image rules
@@ -163,7 +209,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@7`)
+## 2. Snag report — `export.md` (format `snag-report@8`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -174,7 +220,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@7 -->
+<!-- snag-report@8 -->
 
 ## Shared component notes            (only when an issue's screen uses one; each listed once)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -187,7 +233,12 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Platforms:** iOS open (last confirmed: round 2) · Android resolved
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Assignee:** Ben            (only when set)
-- **Element:** Price
+- **Element:** Price            (an issue without a picked node: the typed name. With one, B16 / `@8`:)
+- **Element:** Header › Actions › Close icon (icon · 24×24) · node `I101:541;12:3` · [Figma node](https://www.figma.com/design/<key>/?node-id=I101-541%3B12-3)
+                                  (prefixed "<typed name> — " when the typed name differs; ends with "via alignment" or
+                                   "approximate (build shot not aligned)" when picked on a build shot)
+- **Element spec (from Figma):** 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Close (Size=24)     (only with a node)
+- **Parent (from Figma):** Actions · auto layout horizontal · padding 8/16/8/16 · gap 12 · align center / center     (only when the parent has auto layout)
 - **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set: name, kind and its Jira label `feature-<key>`)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
@@ -231,7 +282,7 @@ is on, with its own status and last confirmed round); new **Assignee** line; lin
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@5` (Send to… → fix-in-cursor)
+### 2.1 Developer tasks — `snag-tasks@6` (Send to… → fix-in-cursor)
 
 Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
 
@@ -242,7 +293,7 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 - Platforms: iOS, Android
 - Tasks: 12
 
-<!-- snag-tasks@5 -->
+<!-- snag-tasks@6 -->
 
 ## Shared component notes            (as in §2: once, when a task's screen uses one)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -250,7 +301,7 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 ## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Platform:** iOS (open), Android (resolved)
-- **Element:** Price
+- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines; `@6` adds them)
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set; `@3` adds this line)
 - **Where:** design pin at 41% / 12%
@@ -275,8 +326,11 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
   without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
 - `export.csv` leaves duplicates out (one Jira ticket per real problem). Send handoffs (create-jira, fix-in-cursor,
-  dev-handoff, `snag-tasks@5`) leave them out too.
-- `export.json` is `snag-export@6` (schema in `shared/export-schema.ts`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
+  dev-handoff, `snag-tasks@6`) leave them out too. The CSV Description starts with the Element lines in plain text
+  (`Element: <path> (<kind> · W×H) · node <id>`, `Figma node: <url>`, `Element spec (from Figma): …`, `Parent (from Figma): …`)
+  when the issue has a picked node, else `Element: <name>`.
+- `export.json` is `snag-export@7` (schema in `shared/export-schema.ts`). `@7` adds issues' `element` (SPEC §4: the
+  picked design node with its spec "from Figma", or `null`) and `links.figmaNode` (the node link, or `null`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
   `null`). `@5` added issues' `duplicateOf` (number or
   `null`) and `duplicates` (numbers of the issues marked as its duplicates). `@4` adds issues' `feature` (`{key, name, kind}`
   or `null`) and a top-level `features[]`: `{key, name, kind, vendor, platforms: {ios?, android?: {status, statesChecked,
@@ -459,7 +513,7 @@ never narrowed by the export scope; duplicates and suggested issues are not coun
 - **Card:** images/issues/SNAG-12.png
 - **Status:** open · Round created: 1 · Source: human
 - **Platforms:** iOS open (last confirmed: round 2) · Android resolved
-- **Element:** Price
+- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines, B16)
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature)            (only when set)
 - **Where:** design pin at 41% / 12%
@@ -497,13 +551,13 @@ section per UTC day, at most 2,000 lines (the header says when cut):
 
 ### data.json (`snag-claude-export@1`, zod schema `shared/claude-export-schema.ts`)
 `{ format, asOf, project {slug, name, url, figmaUrl, round, platforms, firstPassCompletedAt, lastClaudeExportAt},
-scope {filter (snag-export@6 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
+scope {filter (snag-export@7 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
 cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
 openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
-[snag-export@6 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
-shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@6 issue (incl. duplicateOf,
+[snag-export@7 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
+shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@7 issue (incl. duplicateOf,
 duplicates, visualFacts) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
-(always the card.png URL), replyCount}], features [snag-export@6 features], activity [{at, by, type, issue, screen,
+(always the card.png URL), replyCount}], features [snag-export@7 features], activity [{at, by, type, issue, screen,
 platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
 platform?}], sharedComponentNotes [{id, componentName, text, nodeId, screens [keys]}] (B15) }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
 

@@ -1,15 +1,17 @@
 import { z } from "zod";
 import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
+import { issueElementSchema } from "./element";
 import { expectedSpecsSchema } from "./expected-specs";
 import { visualFactsSchema } from "./visual-facts";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@6` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * Machine-readable export — `snag-export@7` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
  * @4 = issue `feature` + project `features[]`, B11;
- * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14). Served by `GET /api/p/[slug]/export.json`.
+ * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14;
+ * @7 = issue `element` + `links.figmaNode`, B16). Served by `GET /api/p/[slug]/export.json`.
  */
-export const EXPORT_FORMAT = "snag-export@6";
+export const EXPORT_FORMAT = "snag-export@7";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -91,6 +93,8 @@ export const exportIssueSchema = z.object({
   expected: z.string().nullable(),
   /** B10: the annotated element the issue was created over (frame px), when stored. */
   expectedSpecs: expectedSpecsSchema.nullable(),
+  /** B16: the design node the issue is about, with its spec "from Figma"; null = none (older issues, typed names). */
+  element: issueElementSchema.nullable(),
   /** B14: measured on the build shot (SPEC §9.4); null = design-side or not measured yet. */
   visualFacts: visualFactsSchema.nullable(),
   /** B10: optional issue type. */
@@ -110,7 +114,13 @@ export const exportIssueSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** Crop per platform the issue is on. */
-  links: z.object({ snag: z.string(), figma: z.string(), crop: z.object({ ios: z.string().optional(), android: z.string().optional() }) }),
+  links: z.object({
+    snag: z.string(),
+    figma: z.string(),
+    /** B16: link to the element's node; null without one. */
+    figmaNode: z.string().nullable(),
+    crop: z.object({ ios: z.string().optional(), android: z.string().optional() }),
+  }),
   replies: z.array(exportReplySchema),
 });
 

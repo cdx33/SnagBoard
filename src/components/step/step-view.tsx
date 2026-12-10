@@ -42,7 +42,7 @@ import { HelpPopover } from "./shortcuts-dialog";
 import { ReviewFooter, SidePanel, type ReviewNextLabel } from "./side-panel";
 import { AlignPanel } from "./align-panel";
 import { StepTour, useStepTour } from "./step-tour";
-import { InspectLayer } from "./inspect-layer";
+import { BuildTargetOutline, InspectLayer } from "./inspect-layer";
 import { InspectorCard } from "./inspector-card";
 import { PickerLayer } from "./picker-layer";
 import { SpecsLayer } from "./specs-layer";
@@ -54,6 +54,8 @@ import { useDisplayName } from "@/hooks/use-display-name";
 import type { PlacedFeature } from "@shared/feature-match";
 import { SpecsList, type InspectedSpecs } from "./specs-list";
 import { useInspector } from "./use-inspector";
+import { useTargeting } from "./use-targeting";
+import { PreciseTargetingBanner } from "./precise-targeting-banner";
 import { useOverlayAlign } from "./use-overlay-align";
 import { StepTopBar } from "./step-top-bar";
 import { ScreenStatusBadge } from "./screen-status-badge";
@@ -381,6 +383,23 @@ export function StepView({
     [refreshFeatures, screenFeatures],
   );
 
+  // ---------- inspect, colour picker, overlay Align (SPEC §6.1) ----------
+  const frame = useMemo(() => ({ width: screen?.frameW ?? 1, height: screen?.frameH ?? 1 }), [screen?.frameW, screen?.frameH]);
+  const align = useOverlayAlign({
+    slug,
+    screenKey: screen?.key ?? "",
+    shot: shownShot,
+    frame,
+    enabled: prefs.overlay && shownShot !== null && !readOnly,
+    onSaved: onAlignSaved,
+  });
+  const liveShot = useMemo(
+    () => (shownShot ? { ...shownShot, overlay: isIdentity(align.transform) ? null : align.transform } : null),
+    [align.transform, shownShot],
+  );
+  // B16: the design tree (packages made before B16 have none → texts and named layers as before).
+  const targeting = useTargeting({ annotations: annotations.data, frame, shot: liveShot });
+
   const issues = useIssueWorkspace({
     slug,
     screen,
@@ -400,25 +419,13 @@ export function StepView({
     assignees: initial.assignees,
     features: issueFeatures,
     onSend: (issue) => setSendIssue(issue.number),
+    targeting,
+    figmaFileKey: project.figmaFileKey,
   });
   useEffect(() => {
     leaveGuard.current = issues.confirmLeave;
   }, [issues.confirmLeave]);
 
-  // ---------- inspect, colour picker, overlay Align (SPEC §6.1) ----------
-  const frame = useMemo(() => ({ width: screen?.frameW ?? 1, height: screen?.frameH ?? 1 }), [screen?.frameW, screen?.frameH]);
-  const align = useOverlayAlign({
-    slug,
-    screenKey: screen?.key ?? "",
-    shot: shownShot,
-    frame,
-    enabled: prefs.overlay && shownShot !== null && !readOnly,
-    onSaved: onAlignSaved,
-  });
-  const liveShot = useMemo(
-    () => (shownShot ? { ...shownShot, overlay: isIdentity(align.transform) ? null : align.transform } : null),
-    [align.transform, shownShot],
-  );
   const inspector = useInspector({
     coordsRef,
     annotations: annotations.data,
@@ -426,6 +433,7 @@ export function StepView({
     tool: issues.tool,
     designUrl: screen?.imageUrl ?? "",
     shot: liveShot,
+    targeting,
   });
   const inspectedSpecs = useMemo<InspectedSpecs>(() => {
     const s = inspector.shown?.specs;
@@ -565,6 +573,7 @@ export function StepView({
     h: () => issues.setTool(issues.tool === "hand" ? "comment" : "hand"),
     ...(narrow ? {} : { i: () => issues.setTool(issues.tool === "picker" ? "comment" : "picker") }),
     ...(issues.tool === "picker" ? { Escape: () => issues.setTool("comment") } : {}),
+    ...(targeting ? { "[": inspector.levelUp, "]": inspector.levelDown } : {}),
   });
 
   const categoryName = useMemo(
@@ -709,6 +718,13 @@ export function StepView({
           Read-only on small screens — use a wider window to upload or comment.
         </p>
       ) : null}
+      {annotations.data && !annotations.data.tree ? (
+        <PreciseTargetingBanner
+          slug={slug}
+          refresh={isTeam && !archived ? { projectId: project.id, figmaFileKey: project.figmaFileKey, screenKeys: screens.map((s) => s.key) } : null}
+          onRefreshed={() => window.location.reload()}
+        />
+      ) : null}
       <div className={narrow ? "flex flex-col" : "flex min-h-0 flex-1"}>
         <ScreenCanvas
           className={narrow ? "h-[70dvh]" : "flex-1"}
@@ -746,6 +762,7 @@ export function StepView({
               />
             ) : null
           }
+          buildLayer={<BuildTargetOutline hover={inspector.hover} targeting={targeting} />}
           renderLayer={issues.renderLayer}
           topLayer={inspector.picker ? (target) => <PickerLayer target={target} onPick={inspector.pick} /> : undefined}
           overlayTransform={align.transform}

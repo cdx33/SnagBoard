@@ -70,7 +70,10 @@ exports[`brief.md > matches the snapshot on a fixed dataset 1`] = `
 
 exports[`export.csv (Jira) > matches the snapshot on a fixed dataset 1`] = `
 "﻿Summary,Description,Priority,Component,Labels,Labels,Labels,Labels,Snag ID,Platform,Feature,Screen,Figma link,Snag link,Image link
-SPLASH › Logo — Logo is 20 px too low,"Element: Logo
+SPLASH › Logo — Logo is 20 px too low,"Element: Header › Logo (icon · 24×24) · node I101:541;12:3
+Figma node: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+Element spec (from Figma): 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Logo (Size=24)
+Parent (from Figma): Header · auto layout horizontal · padding 8/16/8/16 · gap 12 · align space between / center
 Platforms: iOS open
 Where: design box at 30% / 40% (40% × 10%)
 Severity: P3 · Round created: 2
@@ -119,7 +122,7 @@ Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=i
 "
 `;
 
-exports[`export.md (snag-report@7) > matches the snapshot on a fixed dataset 1`] = `
+exports[`export.md (snag-report@8) > matches the snapshot on a fixed dataset 1`] = `
 "# Snag report — Sample app — App Design
 - Project: https://snag.example.com/p/abc234defghj
 - Figma: https://www.figma.com/design/FILE/?node-id=100-1
@@ -127,7 +130,7 @@ exports[`export.md (snag-report@7) > matches the snapshot on a fixed dataset 1`]
 - Platforms: iOS, Android
 - Counts: 4 open (P1 2 · P2 1 · P3 1)
 
-<!-- snag-report@7 -->
+<!-- snag-report@8 -->
 
 ## onboarding
 
@@ -136,7 +139,9 @@ exports[`export.md (snag-report@7) > matches the snapshot on a fixed dataset 1`]
 - **Status:** open · Round created: 2
 - **Platforms:** iOS open
 - **Screen:** SPLASH · step 1
-- **Element:** Logo
+- **Element:** Header › Logo (icon · 24×24) · node \`I101:541;12:3\` · [Figma node](https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3)
+- **Element spec (from Figma):** 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Logo (Size=24)
+- **Parent (from Figma):** Header · auto layout horizontal · padding 8/16/8/16 · gap 12 · align space between / center
 - **Where:** design box at 30% / 40% (40% × 10%)
 - **Description:**
   > Logo is 20 px too low

@@ -151,7 +151,9 @@ test("Expected and Type chips on a new issue reach the exports", async ({ page }
   const p = await at(page, "design", PRICE.x, PRICE.y);
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
-  await expect(draft.getByTestId("draft-expected")).toContainText("Gotham Medium 14/16 · ls 1 · #FFFFFF");
+  // With a design tree the element block (B16) replaces the Expected line: same specs, "From Figma".
+  await expect(draft.getByTestId("draft-element-spec")).toContainText("Gotham Medium 14/16 · ls 1");
+  await expect(draft.getByTestId("draft-element-spec")).toContainText("#FFFFFF");
   await draft.getByLabel("Element", { exact: true }).fill("Price");
   await draft.getByLabel("What's wrong").fill("Price is the wrong colour");
   await draft.getByRole("button", { name: "Colour", exact: true }).click();

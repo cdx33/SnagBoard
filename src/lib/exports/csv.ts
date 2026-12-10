@@ -1,3 +1,4 @@
+import { elementPlain } from "@shared/element";
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITY_TO_JIRA_PRIORITY } from "@shared/constants";
 import { isOnPlatform } from "@/lib/issues/platforms";
 import { cropUrl, featureLabel, featureText, issueTitle, issueUrl, jiraLabel, linkPlatform, platformsText, snagId, whereText } from "./format";
@@ -42,7 +43,8 @@ function summary(screen: ExportScreen | undefined, i: ExportIssue): string {
 /** Plain text (Jira's CSV importer keeps it as written). Starts with a fixed label, never with user text. */
 function description(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined): string {
   const p = linkPlatform(d, i);
-  const lines = [`Element: ${i.elementName}`, `Platforms: ${platformsText(i)}`, `Where: ${whereText(i)}`];
+  const element = elementPlain(i.element, d.project.figmaFileKey, i.elementName);
+  const lines = [...(element.length ? element : [`Element: ${i.elementName}`]), `Platforms: ${platformsText(i)}`, `Where: ${whereText(i)}`];
   if (i.assignee) lines.push(`Assignee: ${i.assignee}`);
   if (i.feature) lines.push(`Feature: ${featureText(i.feature)}`);
   if (i.expected) lines.push(`Expected (design specs): ${i.expected}`);

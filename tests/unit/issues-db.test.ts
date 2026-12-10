@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { IssueElement } from "@shared/element";
 import { newProjectSlug } from "@shared/slug";
 import type { CreateIssueBody } from "@/lib/issues/schemas";
 import { getDb } from "@/server/db";
@@ -186,6 +187,51 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     expect(changed.type).toBeNull();
     const edits = await getDb().select({ type: events.type, data: events.data }).from(events).where(eq(events.issueId, issue.id));
     expect(edits.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes("colour"))).toBe(true);
+  }, 30_000);
+
+  it("stores the element (B16), derives Expected from it, and logs a retarget", async () => {
+    const element: IssueElement = {
+      v: 1,
+      source: "hover",
+      nodeId: "I1:12;5:1",
+      name: "Close icon",
+      path: "Card › Button › Close icon",
+      type: "INSTANCE",
+      kind: "icon",
+      box: { x: 48, y: 164, w: 24, h: 24 },
+      componentName: "Icon/Close",
+      spec: { fills: [{ hex: "#FFFFFF", name: null }] },
+      parent: { nodeId: "I1:12", name: "Button", autoLayout: null },
+    };
+    const issue = await createIssue(project, pin({ elementName: "Close icon", element }), "Tester");
+    expect(issue.element).toEqual(element);
+    expect(issue.expectedSpecs).toEqual({ kind: "layer", nodeId: "I1:12;5:1", name: "Close icon", box: element.box });
+
+    const label: IssueElement = {
+      ...element,
+      source: "picker",
+      nodeId: "I1:12;5:3",
+      name: "Label",
+      path: "Card › Button › Label",
+      type: "TEXT",
+      kind: "text",
+      box: { x: 80, y: 164, w: 120, h: 24 },
+      componentName: null,
+      spec: {
+        font: { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 16, letterSpacingPx: 0, textCase: null, textAlign: null },
+        color: { hex: "#FFFFFF", name: null },
+      },
+    };
+    const moved = await updateIssue(project, issue.number, { version: issue.version, element: label }, "Ann");
+    expect(moved.element?.nodeId).toBe("I1:12;5:3");
+    expect(moved.expectedSpecs).toMatchObject({ kind: "text", nodeId: "I1:12;5:3", color: "#FFFFFF" });
+    const log = await getDb().select({ type: events.type, data: events.data }).from(events).where(eq(events.issueId, issue.id));
+    expect(log.some((e) => e.type === "issue_edited" && JSON.stringify(e.data).includes("Card › Button › Label"))).toBe(true);
+
+    // Older packages: no element, the client's Expected stays as it was.
+    const old = await createIssue(project, pin({ expectedSpecs: { kind: "layer", nodeId: "9:9", name: "Hero", box: { x: 0, y: 0, w: 1, h: 1 } } }), "Tester");
+    expect(old.element).toBeNull();
+    expect(old.expectedSpecs?.nodeId).toBe("9:9");
   }, 30_000);
 
   it("saves, resets and bounds a build shot's overlay alignment (B10)", async () => {

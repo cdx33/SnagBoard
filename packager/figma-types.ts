@@ -19,6 +19,19 @@ export interface FigmaPaint {
   visible?: boolean;
   opacity?: number;
   color?: FigmaColor;
+  /** IMAGE paints (B16). */
+  scaleMode?: string;
+  imageRef?: string;
+}
+
+/** A layer effect (B16: shadows only). */
+export interface FigmaEffect {
+  type: string;
+  visible?: boolean;
+  color?: FigmaColor;
+  offset?: { x: number; y: number };
+  radius?: number;
+  spread?: number;
 }
 
 export interface FigmaTypeStyle {
@@ -30,6 +43,7 @@ export interface FigmaTypeStyle {
   lineHeightPx?: number;
   letterSpacing?: number;
   textCase?: string;
+  textAlignHorizontal?: string;
 }
 
 export interface FigmaNode {
@@ -50,6 +64,23 @@ export interface FigmaNode {
   styles?: Record<string, string>;
   /** INSTANCE only: id of the main component (key into the response's `components` map). */
   componentId?: string;
+  /** B16 element tree: geometry, auto layout, appearance. */
+  clipsContent?: boolean;
+  opacity?: number;
+  layoutMode?: string;
+  paddingLeft?: number;
+  paddingRight?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
+  itemSpacing?: number;
+  primaryAxisAlignItems?: string;
+  counterAxisAlignItems?: string;
+  cornerRadius?: number;
+  rectangleCornerRadii?: number[];
+  strokeWeight?: number;
+  effects?: FigmaEffect[];
+  /** INSTANCE only: `{"Size": {type: "VARIANT", value: "24"}, "Label#12:0": {type: "TEXT", …}}`. */
+  componentProperties?: Record<string, { type?: string; value?: string | boolean }>;
   /** Dev Mode annotations — only when the REST response carries them (B15; read defensively). */
   annotations?: FigmaAnnotation[];
 }

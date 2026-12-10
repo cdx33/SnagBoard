@@ -300,6 +300,7 @@ export function renderIssuePage(b: HubBase, c: ClaudeDataset, timeline: readonly
   if (timeline.length === 0) lines.push("No steps recorded.");
   for (const t of timeline) lines.push(`- ${utcStamp(new Date(t.at)).replace(" UTC", "")} · round ${t.round}${t.by ? ` · ${t.by}` : ""} · ${t.text}`);
   lines.push("", "## Links", "", `- Snagboard: ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`);
+  if (i.element?.nodeId) lines.push(`- Figma node (${i.element.name}): ${figmaNodeUrl(d.project.figmaFileKey, i.element.nodeId)}`);
   if (screen) lines.push(`- Figma frame: ${screen.figmaLink}`, `- Screen page: ${hubUrl(b, `screen/${screen.key}`)}`);
   for (const p of i.platforms) lines.push(`- Card (${PLATFORM_LABEL[p.platform]}): ${cardUrl(d, i.number, p.platform)}`);
   const shared = sharedComponentNotes(d.screens);

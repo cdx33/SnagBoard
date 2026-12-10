@@ -1,4 +1,5 @@
 import type { IssueStatus, IssueType, Platform, Severity } from "@shared/constants";
+import { expectedFromElement, type IssueElement } from "@shared/element";
 import {
   addPlatform,
   deriveStateStatus,
@@ -29,6 +30,8 @@ export interface IssueChange {
   duplicateOf?: number | null;
   /** B13: a person confirms the severity (sent with every severity change from the UI). */
   severityConfirmed?: true;
+  /** B16 retarget: the element and the Expected it decides change together. */
+  element?: IssueElement | null;
 }
 
 /** True when a geometry change on `p` moves the issue's own place there instead of its base position. */
@@ -41,6 +44,7 @@ export function applyChange(before: IssueDto, change: IssueChange, by: string, n
   const { geometry, status, platform, buildShotId, alsoOn, removeFrom, severityConfirmed, ...fields } = change;
   let state: PlatformState = toPlatformState(before.platforms);
   const next: IssueDto = { ...before, ...fields };
+  if (change.element !== undefined) next.expectedSpecs = change.element?.nodeId ? expectedFromElement(change.element) : null;
   if (alsoOn) state = addPlatform(state, alsoOn);
   if (removeFrom) state = removePlatform(state, removeFrom) ?? state;
   if (status) {

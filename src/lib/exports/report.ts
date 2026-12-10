@@ -1,7 +1,9 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
 import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotesUsed, type SharedNote } from "@shared/design-context";
+import { elementMarkdown } from "@shared/element";
 import { firstLine } from "@/lib/issues/rules";
 import {
+  elementOrName,
   featureText,
   countsLine,
   cropUrl,
@@ -19,9 +21,9 @@ import {
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@7" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@8" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@7";
+export const REPORT_FORMAT = "snag-report@8";
 
 function quote(text: string): string {
   return text
@@ -47,7 +49,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
     `- **Platforms:** ${platformsText(i)}`,
     `- **Screen:** ${screen ? `${screen.displayName}${screen.stateLabel ? ` (state: ${screen.stateLabel})` : ""} · step ${screen.step}` : "Unknown screen"}`,
     ...(i.assignee ? [`- **Assignee:** ${i.assignee}`] : []),
-    `- **Element:** ${i.elementName}`,
+    ...elementOrName(d, i, elementMarkdown),
     ...(i.type ? [`- **Type:** ${ISSUE_TYPE_LABEL[i.type]}`] : []),
     ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,
