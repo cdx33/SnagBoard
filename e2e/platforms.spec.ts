@@ -160,7 +160,7 @@ test("Send to… → Copy: template + data; only-new skips what was already sent
 
   // Second time: nothing new for create-jira; a summary template still sends everything.
   await page.keyboard.press("Escape");
-  await page.reload();
+  await gotoDashboard(page, dashboardUrl());
   await page.getByTestId("send-filters").click();
   const again = page.getByRole("dialog", { name: "Send to…" });
   await again.getByRole("radio", { name: "Create Jira tickets" }).check();

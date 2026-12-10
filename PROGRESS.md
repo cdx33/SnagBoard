@@ -685,3 +685,11 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   "approximate"), `issues.element` (migration 0012) with breadcrumb retarget, thread facts + Open in Figma (node + frame), old-package banner;
   outputs `snag-report@8`, `snag-tasks@6`, `snag-export@7`, Claude/hub/Send carry path, node id, link, spec "from Figma". 671 unit + e2e
   118 passed (4 opt-in skipped, new `targeting.spec`) on local Postgres; lint + typecheck green.
+- 2026-12-10 · B17 · PR (see hand-off) · Simpler comment form (one "Describe the issue" field, element chip with breadcrumb / Custom… / ✕,
+  per-kind "+ Expected" and "+ feature?" chips, detected type, ⌘↵), Expected and feature only when clicked; auto data from before B17
+  flagged "auto — please confirm" (migration 0013 backfill, ✓/✕, Triage filter + dashboard count, "Expected (unconfirmed)" in outputs);
+  Fix in Cursor `snag-tasks@7` (dialog: Copy task · Copy image · Download .md+.png / ZIP; thread, selection, screen menu, Features row),
+  `snagboard.mdc` Cursor rules page, hub `tasks.md` + `task/<n>.md`, ZIP `tasks.md`; Mark screen as duplicate (Shift+D, ⋯, screen
+  menu, map card; moves issues with shot copy; Undo; map "+n duplicate hidden", dashboard card, banner; hidden from counts,
+  navigation, journey, exports with a "Hidden duplicate screens" list). 727 unit + e2e 129 passed (4 opt-in skipped; new
+  comment-form, cursor, duplicate-screen specs; dashboard clicks now wait for hydration) on local Postgres; lint + typecheck green.
