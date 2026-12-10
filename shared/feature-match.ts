@@ -1,3 +1,4 @@
+import { CONTEXT_LIMITS, MATCHABLE_SOURCES, type DesignContext, type MatchableSource } from "./design-context";
 import type { Annotations } from "./package-schema";
 import { FEATURE_LIMITS, KIND_PRIORITY, type FeatureKind } from "./features";
 
@@ -80,8 +81,21 @@ export function matchName(features: readonly CompiledFeature[], name: string): s
   return out;
 }
 
-export type DetectScreenInput = { key: string; figmaName: string; annotations: Annotations | null };
-export type DetectedOccurrence = { featureId: string; screenKey: string; box: Box | null; matchedName: string };
+export type DetectScreenInput = {
+  key: string;
+  figmaName: string;
+  annotations: Annotations | null;
+  /** B15: the screen's design notes (DB copy on the server, annotations in the wizard). */
+  context?: DesignContext | null;
+};
+export type DetectedOccurrence = {
+  featureId: string;
+  screenKey: string;
+  box: Box | null;
+  matchedName: string;
+  /** Set when the feature was found only in a design note (SPEC §8.3); names win. */
+  via?: MatchableSource;
+};
 type UnmappedHit = { name: string; norm: string; box: Box };
 
 /** Figma auto names (`Frame 1000009282`, `Component 14`) say nothing about a feature: never listed as unmapped. */
@@ -132,6 +146,22 @@ export function detectScreen(
       }
     }
     for (const l of a.layers) for (const id of matchName(features, l.name)) add(id, l.box, l.name);
+  }
+
+  // Design notes (B15): lower priority — only features no name matched on this screen; one whole-screen row each.
+  const notes = screen.context?.items ?? screen.annotations?.designContext?.items ?? [];
+  for (const item of notes) {
+    if (!(MATCHABLE_SOURCES as readonly string[]).includes(item.source)) continue;
+    for (const id of matchName(features, item.text)) {
+      if (found.some((o) => o.featureId === id)) continue;
+      found.push({
+        featureId: id,
+        screenKey: screen.key,
+        box: null,
+        matchedName: item.text.replace(/\s+/g, " ").slice(0, CONTEXT_LIMITS.matchedChars),
+        via: item.source as MatchableSource,
+      });
+    }
   }
 
   // Drop boxes nested inside another box of the same feature on this screen.

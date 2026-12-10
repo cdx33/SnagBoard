@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designContextSchema } from "./design-context";
 
 /**
  * Design package contract — `snagpkg` version 1 (docs/PACKAGE-FORMAT.md §1).
@@ -194,6 +195,8 @@ export const annotationsSchema = z.object({
   layers: z.array(z.object({ nodeId: z.string(), name: z.string(), box })),
   /** Optional: packages made before B11 have none. */
   components: z.array(annotationComponentSchema).optional(),
+  /** Optional: the designer's context around the screen (B15, PACKAGE-FORMAT §1). Packages made before B15 have none. */
+  designContext: designContextSchema.optional(),
   colors: z.array(
     z.object({
       hex: hexColorSchema,

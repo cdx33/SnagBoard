@@ -22,11 +22,43 @@ import { firstLine } from "@/lib/issues/rules";
 import { issueLink, type IssueDto } from "@/lib/issues/types";
 import { jiraUrl } from "@/lib/jira";
 import { plural } from "@/lib/format";
+import { useHoverPreview } from "@/components/images/hover-preview";
+import { buildImage, designImage, type ScreenImages } from "@/components/images/items";
+import { Lightbox, useLightbox } from "@/components/images/lightbox";
+import { ThumbButton } from "@/components/images/thumb-button";
+import { ThumbSizeControl } from "@/components/images/thumb-size-control";
+import { compareModes, type LightboxItem } from "@/components/images/types";
+import { useThumbSize } from "@/components/images/use-thumb-size";
 
 export interface IssueRowInfo {
   screenName: string;
   stateLabel: string | null;
   categoryName: string;
+  /** Thumbnail and full images (row thumb, Lightbox, SPEC §11.1). */
+  images?: ScreenImages & { thumbUrl: string; thumbW: number; thumbH: number; frameW: number; frameH: number };
+}
+
+/** Lightbox item of an issue: its card (design and build crops with the marker), or the two screens side by side. */
+function issueItem(slug: string, i: IssueDto, info: IssueRowInfo | undefined, platform: Platform | null): LightboxItem {
+  const p = platform ?? i.platforms[0]?.platform ?? null;
+  const card = {
+    src: `/api/p/${slug}/issues/${i.number}/card.png${p ? `?platform=${p}` : ""}`,
+    width: 0,
+    height: 0,
+    whole: true,
+    label: "Card",
+    alt: `Card of issue #${i.number}: ${i.elementName}`,
+  };
+  const im = info?.images;
+  const screens = im ? compareModes(designImage(im), buildImage(im, p))[0]! : null;
+  return {
+    id: String(i.number),
+    title: `#${i.number} · ${i.elementName}`,
+    subtitle: info ? `${info.screenName}${info.stateLabel ? ` · ${info.stateLabel}` : ""} — ${firstLine(i.body, 120)}` : firstLine(i.body, 120),
+    href: issueLink(slug, i.screenKey, i.number, p ?? undefined),
+    hrefLabel: "Open issue",
+    modes: [{ label: "Card", panes: [card] }, ...(screens ? [{ label: "Screens", panes: screens.panes }] : [])],
+  };
 }
 
 /**
@@ -60,6 +92,9 @@ export function IssueTable({
   const [confirming, setConfirming] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const thumbs = useThumbSize("dashboard");
+  const preview = useHoverPreview();
+  const lightbox = useLightbox();
   const visible = useMemo(() => new Set(issues.map((i) => i.number)), [issues]);
   // Only issues still in the list count (filters may have changed since they were ticked).
   const selected = useMemo(() => [...picked].filter((n) => visible.has(n)).sort((a, b) => a - b), [picked, visible]);
@@ -110,6 +145,21 @@ export function IssueTable({
               disabled={i.status === "suggested"}
               checked={picked.has(i.number)}
               onCheckedChange={(v) => toggle(i.number, v === true)}
+            />
+          </span>
+        ) : null}
+        {where?.images ? (
+          <span className="py-2 pl-3">
+            <ThumbButton
+              src={where.images.thumbUrl}
+              name={`#${i.number} on ${where.screenName}`}
+              thumbW={where.images.thumbW}
+              thumbH={where.images.thumbH}
+              height={thumbs.px}
+              pin={i.target === "design" ? { x: i.x, y: i.y, w: i.w, h: i.h, frameW: where.images.frameW, frameH: where.images.frameH } : null}
+              onClick={() => lightbox.open(issues.findIndex((x) => x.number === i.number))}
+              data-testid="issue-thumb"
+              {...preview.bind({ src: where.images.imageUrl, width: where.images.imageW, height: where.images.imageH, alt: where.screenName })}
             />
           </span>
         ) : null}
@@ -186,6 +236,7 @@ export function IssueTable({
           {plural(issues.length, "issue")}
           {selected.length > 0 ? ` · ${selected.length} selected` : ""}
         </p>
+        {selected.length === 0 ? <ThumbSizeControl size={thumbs.size} onChange={thumbs.setSize} className="ml-auto" /> : null}
         {selectable && selected.length > 0 ? (
           <div className="ml-auto flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>
@@ -231,6 +282,8 @@ export function IssueTable({
           return out;
         })}
       </ul>
+      {preview.element}
+      {lightbox.props.open ? <Lightbox {...lightbox.props} items={issues.map((i) => issueItem(slug, i, info[i.screenKey], platform))} /> : null}
       {selectable ? (
         <SendDialog slug={slug} scope={{ kind: "selection", numbers: selected }} open={sendOpen} onOpenChange={setSendOpen} readOnly={readOnly} />
       ) : null}

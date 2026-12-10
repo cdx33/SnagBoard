@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { renderTasks, TASKS_FORMAT } from "@/lib/exports/tasks";
+import { renderReport } from "@/lib/exports/report";
 import { chunks, linkNumbers, scopeSearch, sendApiPath, sendDownloadPath, sendLinkPath } from "@/lib/send/scope";
 import { expectsText, GROUP_BY_FEATURE_LINE, parseFrontMatter, SEND_TEMPLATE_IDS, sendText } from "@/lib/send/types";
 import { parseTemplate } from "@/server/send/templates";
@@ -63,7 +64,7 @@ describe("Send to… templates (prompts/send)", () => {
   });
 });
 
-describe("fix-in-cursor tasks (snag-tasks@4)", () => {
+describe("fix-in-cursor tasks (snag-tasks@5)", () => {
   it("has one task per issue with screen, platform, element, specs, Figma, crop and issue link", () => {
     const md = renderTasks(dataset());
     expect(md).toContain(`<!-- ${TASKS_FORMAT} -->`);
@@ -74,6 +75,27 @@ describe("fix-in-cursor tasks (snag-tasks@4)", () => {
     expect(md).toContain("- **Crop image:** https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios");
     expect(md).toContain("- **Issue link:** https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios");
     expect(md).not.toMatch(/\b(you should|please|make sure)\b/i);
+  });
+
+  it("carries the screen's design notes on every task (5 × 200 characters)", () => {
+    const md = renderTasks(dataset());
+    const task = (n: number) => md.slice(md.indexOf(`— SNAG-${n} `), md.indexOf("## Task", md.indexOf(`— SNAG-${n} `)));
+    expect(task(12)).toContain("- **Design notes:**\n  - Label: Sale states: on sale / full price");
+    expect(task(12)).toContain("  - + 1 more");
+    expect(task(3)).not.toContain("Design notes");
+  });
+
+  it("lists a shared component note once at the top and references it on each task (B15)", () => {
+    const base = dataset();
+    const gwp = { source: "component" as const, text: "Shows the free gift progress", nodeId: "I101:9;12:3", nodeName: "SuperListCell-GWP" };
+    const d = dataset({ screens: base.screens.map((x) => (x.key === "101-3" ? { ...x, designContext: { section: null, heading: "cart", items: [gwp] } } : x)) });
+    for (const md of [renderTasks(d), renderReport(d)]) {
+      expect(md.match(/## Shared component notes/g)).toHaveLength(1);
+      expect(md.match(/Shows the free gift progress/g)).toHaveLength(1);
+      expect(md).toContain("- **S1** · SuperListCell-GWP · 2 screens: Shows the free gift progress");
+      expect(md).toContain("  - Shared component notes: S1 (SuperListCell-GWP)");
+    }
+    expect(renderTasks(base)).not.toContain("Shared component notes");
   });
 
   it("with a platform filter lists that platform only", () => {

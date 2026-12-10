@@ -22,6 +22,7 @@ export type HubPageId =
   | "issues"
   | "issue"
   | "screen"
+  | "notes"
   | "activity"
   | "features"
   | "rounds"

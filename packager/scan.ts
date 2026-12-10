@@ -5,6 +5,7 @@ import { detectScreens, type DetectOptions } from "./detect";
 import { FigmaClient } from "./figma-client";
 import type { FigmaNode } from "./figma-types";
 import { figmaNodeLink, parseFigmaUrl } from "./figma-url";
+import { loadRootTree } from "./root-tree";
 import { SCAN_FORMAT, scanFileSchema, type ScanFile } from "./scan-file";
 
 export interface ScanOptions {
@@ -59,23 +60,9 @@ export async function runScan(opts: ScanOptions): Promise<ScanFile> {
     );
   }
 
-  const res = await client.nodes([link.nodeId], 2);
-  const root = res.nodes[link.nodeId]?.document as FigmaNode;
+  const res = await loadRootTree(client, link.nodeId, opts.includeArchive);
+  const root = res.root;
   opts.log(`Scanning "${root.name}" (${root.type}) in "${res.name}"…`);
-
-  // Load section children one level deeper so label frames inside sections can be read.
-  if (root.type === "CANVAS" || root.type === "SECTION") {
-    const sections = (root.children ?? []).filter(
-      (c) => c.type === "SECTION" && c.visible !== false && (opts.includeArchive || !/archive/i.test(c.name)),
-    );
-    if (sections.length > 0) {
-      const deep = await client.nodes(sections.map((s) => s.id), 2);
-      for (const s of sections) {
-        const loaded = deep.nodes[s.id]?.document;
-        if (loaded?.children) s.children = loaded.children;
-      }
-    }
-  }
 
   if (opts.saveFixture) {
     await mkdir(dirname(opts.saveFixture), { recursive: true });

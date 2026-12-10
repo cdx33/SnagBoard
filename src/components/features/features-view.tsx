@@ -13,6 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { postJson, getJson } from "@/lib/api-client";
 import { fetchCatalogue, type CatalogueData } from "@/lib/features/catalogue-client";
+import { useHoverPreview } from "@/components/images/hover-preview";
+import { designImage } from "@/components/images/items";
+import { ThumbSizeControl } from "@/components/images/thumb-size-control";
+import { useThumbSize } from "@/components/images/use-thumb-size";
 import { openIssuesOf, type FeatureScreenInfo, type ProjectFeatureDto, type ProjectFeaturesData } from "@/lib/features/types";
 import { plural } from "@/lib/format";
 import { FeaturePickerDialog } from "./feature-picker-dialog";
@@ -53,6 +57,8 @@ export function FeaturesView({
   initialShow?: Show;
 }) {
   const api = useProjectFeatures(slug, initial, userName);
+  const thumbs = useThumbSize("features");
+  const preview = useHoverPreview();
   const data = api.data ?? initial;
   const [show, setShow] = useState<Show>(initialShow);
   const [kind, setKind] = useState<FeatureKind | "all">("all");
@@ -137,10 +143,14 @@ export function FeaturesView({
         </div>
       </div>
 
-      <p className="text-sm text-neutral-600" data-testid="feature-coverage">
-        {coverage.map(({ p, checked }) => `${PLATFORM_LABEL[p]} ${checked} / ${data.features.length} checked`).join(" · ")}
-        {data.detection ? ` · detected ${new Date(data.detection.at).toLocaleDateString()}` : ""}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm text-neutral-600" data-testid="feature-coverage">
+          {coverage.map(({ p, checked }) => `${PLATFORM_LABEL[p]} ${checked} / ${data.features.length} checked`).join(" · ")}
+          {data.detection ? ` · detected ${new Date(data.detection.at).toLocaleDateString()}` : ""}
+        </p>
+        <ThumbSizeControl size={thumbs.size} onChange={thumbs.setSize} className="ml-auto" />
+      </div>
+      {preview.element}
 
       {noComponents ? (
         <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
@@ -179,7 +189,7 @@ export function FeaturesView({
           catalogue={unmapped.catalogue.features}
           thumb={(k) => {
             const s = screenMap.get(k);
-            return s ? { url: s.thumbUrl, frameW: s.frameW, frameH: s.frameH } : null;
+            return s ? { url: s.thumbUrl, frameW: s.frameW, frameH: s.frameH, name: s.displayName, full: designImage(s) } : null;
           }}
           onChanged={() => redetect(true)}
         />
@@ -261,7 +271,7 @@ export function FeaturesView({
               </h2>
               <ul className="flex flex-col gap-2">
                 {list.map((f) => (
-                  <FeatureRow key={f.id} slug={slug} feature={f} data={data} platforms={shownPlatforms} screens={screenMap} api={api} readOnly={readOnly} />
+                  <FeatureRow key={f.id} slug={slug} feature={f} data={data} platforms={shownPlatforms} screens={screenMap} api={api} readOnly={readOnly} isTeam={isTeam} thumbPx={thumbs.px} hover={preview.bind} />
                 ))}
               </ul>
             </section>

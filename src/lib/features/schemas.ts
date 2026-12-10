@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designContextSchema } from "@shared/design-context";
 import { PLATFORMS } from "@shared/constants";
 import { importRowSchema } from "@shared/catalogue-import";
 import { FEATURE_KINDS, FEATURE_LIMITS, FEATURE_STATUSES, catalogueFieldsSchema } from "@shared/features";
@@ -23,6 +24,7 @@ export const createCatalogueBodySchema = catalogueFieldsSchema.extend({
 /** Edit (versioned) or "Map to existing feature" (`addRule`: adds an exact component name as a rule, no version). */
 export const patchCatalogueBodySchema = z.union([
   z.object({ addRule: z.string().trim().min(1).max(FEATURE_LIMITS.rule.max) }).strict(),
+  z.object({ addState: z.string().trim().min(1).max(FEATURE_LIMITS.state.max) }).strict(),
   catalogueFieldsSchema
     .partial()
     .extend({ version })
@@ -65,6 +67,8 @@ export const refreshDesignBodySchema = z
         z.object({
           key: screenKeySchema,
           annotationsUrl: z.url(),
+          /** B15: the new annotations' design notes; null = none (replaces the stored ones). */
+          designContext: designContextSchema.nullable().optional(),
           image: z
             .object({
               url: z.url(),

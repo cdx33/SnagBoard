@@ -18,7 +18,7 @@ const prefsSchema = z.object({
   /** Dashed outlines of feature boxes on the design (SPEC §6.1, key F). */
   featureOutlines: z.boolean().catch(false),
   panelOpen: z.boolean().catch(true),
-  panelTab: z.enum(["issues", "specs"]).catch("issues"),
+  panelTab: z.enum(["issues", "specs", "notes"]).catch("issues"),
   /** Pins shown on the canvas (SPEC §6.2). Default All: resolved pins stay visible as green ✓. */
   canvasFilter: z.enum(["all", "open", "mine"]).catch("all"),
   /** Side panel Issues list filter. */

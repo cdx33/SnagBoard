@@ -17,7 +17,7 @@ export const maxDuration = 60;
 export const POST = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/design-data">) => {
   await requireTeam(req);
   const project = await requireWritableProject(slugParam((await params).slug));
-  const { screens } = await parseJson(req, refreshDesignBodySchema, 1024 * 1024);
+  const { screens } = await parseJson(req, refreshDesignBodySchema, 4 * 1024 * 1024);
   const prefix = getStorage().publicUrl(projectFilePrefix(project.id));
   const urls = screens.flatMap((s) => [s.annotationsUrl, s.image?.url, s.thumb?.url].filter((u): u is string => Boolean(u)));
   if (urls.some((u) => !u.startsWith(prefix))) throw new ApiError("forbidden", "Files must be uploaded to this project first.");

@@ -2,7 +2,7 @@
 
 import { DuplicateControl } from "./duplicate-control";
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, ImageIcon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -22,6 +22,7 @@ import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "
 import { specLine } from "@shared/expected-specs";
 import { platformFactsText } from "@shared/visual-facts";
 import { copyImage } from "@/lib/clipboard";
+import { Lightbox, useLightbox } from "@/components/images/lightbox";
 import { AnchoredPopover } from "./draft-popover";
 import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChip, TypeChips } from "./issue-type";
@@ -94,6 +95,7 @@ export function ThreadPopover({
   onSend: (issue: IssueDto) => void;
 }) {
   const ids = { element: useId(), body: useId(), reply: useId(), assignee: useId(), list: useId() };
+  const cardView = useLightbox();
   const [assignee, setAssignee] = useState(issue.assignee ?? "");
   const [seenAssignee, setSeenAssignee] = useState(issue.assignee);
   if (seenAssignee !== issue.assignee) {
@@ -231,6 +233,42 @@ export function ThreadPopover({
           {readOnly && issue.type ? <TypeChip type={issue.type} /> : null}
           {multi ? <span className="text-muted-foreground text-xs">on {PLATFORM_LABEL[platform]}</span> : null}
           <div className="ml-auto flex items-center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="View card"
+              title="View card — the design and build crops, large"
+              data-testid="view-card"
+              onClick={() => cardView.open(0)}
+            >
+              <Maximize2Icon />
+            </Button>
+            {cardView.props.open ? (
+              <Lightbox
+                {...cardView.props}
+                items={[
+                  {
+                    id: String(issue.number),
+                    title: `#${issue.number} · ${issue.elementName}`,
+                    modes: [
+                      {
+                        label: "Card",
+                        panes: [
+                          {
+                            src: `/api/p/${slug}/issues/${issue.number}/card.png?platform=${platform}`,
+                            width: 0,
+                            height: 0,
+                            whole: true,
+                            label: `Card${multi ? ` · ${PLATFORM_LABEL[platform]}` : ""}`,
+                            alt: `Card of issue #${issue.number}: ${issue.elementName}`,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ]}
+              />
+            ) : null}
             <Button
               variant="ghost"
               size="icon-sm"

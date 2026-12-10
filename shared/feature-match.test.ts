@@ -118,6 +118,47 @@ describe("detectScreen", () => {
   });
 });
 
+describe("detectScreen with design notes (B15, SPEC §8.3)", () => {
+  const ctx = (items: { source: "label" | "note" | "category_note" | "annotation" | "component" | "comment"; text: string }[]) => ({
+    section: null,
+    heading: null,
+    items: items.map((i) => ({ ...i, nodeId: "9:9" })),
+  });
+  it("a feature found only in a note gets one whole-screen occurrence marked via the note", () => {
+    const r = detectScreen(
+      { key: "1-1", figmaName: "CART", annotations: ann(), context: ctx([{ source: "note", text: "GWP reached:\nshow the free gift" }, { source: "label", text: "GWP states" }]) },
+      compiled,
+      new Set(),
+    );
+    expect(r.occurrences).toEqual([{ featureId: "gwp", screenKey: "1-1", box: null, matchedName: "GWP reached: show the free gift", via: "note" }]);
+  });
+  it("a name match wins: no extra row for the same feature", () => {
+    const a = ann({ components: [{ nodeId: "1", name: "GWP cell", componentName: "SuperListCell-GWP", box: box(0, 0, 100, 100) }] });
+    const r = detectScreen({ key: "1-1", figmaName: "X", annotations: a, context: ctx([{ source: "note", text: "GWP" }]) }, compiled, new Set());
+    expect(r.occurrences).toHaveLength(1);
+    expect(r.occurrences[0]!.via).toBeUndefined();
+  });
+  it("ignores comments, never adds unmapped names, and cuts the matched text to 120 characters", () => {
+    const long = `Push opt-in ${"x".repeat(200)}`;
+    const r = detectScreen(
+      { key: "1-1", figmaName: "X", annotations: ann(), context: ctx([{ source: "comment", text: "GWP?" }, { source: "annotation", text: long }, { source: "component", text: "Promo Ribbon" }]) },
+      compiled,
+      new Set(),
+    );
+    expect(r.occurrences.map((o) => [o.featureId, o.via])).toEqual([["push", "annotation"]]);
+    expect(r.occurrences[0]!.matchedName).toHaveLength(120);
+    expect(r.unmapped).toEqual([]);
+  });
+  it("matches category notes like notes", () => {
+    const r = detectScreen({ key: "1-1", figmaName: "X", annotations: ann(), context: ctx([{ source: "category_note", text: "Every cart shows GWP" }]) }, compiled, new Set());
+    expect(r.occurrences.map((o) => [o.featureId, o.via])).toEqual([["gwp", "category_note"]]);
+  });
+  it("falls back to the annotations' designContext (import wizard)", () => {
+    const a = ann({ designContext: ctx([{ source: "component", text: "Multi threshold progress" }]) });
+    expect(detectScreen({ key: "1-1", figmaName: "X", annotations: a }, compiled, new Set()).occurrences[0]).toMatchObject({ featureId: "mt", via: "component" });
+  });
+});
+
 describe("detectProject", () => {
   it("aggregates occurrences, summary and unmapped names with counts", () => {
     const icon = { nodeId: "9", name: "Heart", componentName: "Icon / Heart", box: box(0, 0, 24, 24) };

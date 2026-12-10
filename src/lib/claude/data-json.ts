@@ -1,4 +1,5 @@
 import { CLAUDE_EXPORT_FORMAT, type ClaudeExport } from "@shared/claude-export-schema";
+import { sharedComponentNotes, sharedNotesUsed, splitShared } from "@shared/design-context";
 import { buildExportJson } from "@/lib/exports/json";
 import { filterText, projectUrl } from "@/lib/exports/format";
 import { activityText } from "./activity";
@@ -11,6 +12,7 @@ export function buildClaudeJson(c: ClaudeDataset, cards: ReadonlyMap<number, Cla
   const base = buildExportJson(d);
   const categoryName = new Map(d.categories.map((k) => [k.key, k.name]));
   const screenByKey = new Map(d.screens.map((s) => [s.key, s]));
+  const shared = sharedComponentNotes(d.screens);
   const features = new Map(c.featureIndex.map((f) => [f.id, f]));
   const featureNames = new Map(c.featureIndex.map((f) => [f.id, f.name]));
   const screenFiles = new Map<string, string[]>();
@@ -65,7 +67,14 @@ export function buildClaudeJson(c: ClaudeDataset, cards: ReadonlyMap<number, Cla
     screens: base.screens.map((screen) => {
       const { compareUrls, ...s } = screen; // tiles are screen images: cards replace them here (SPEC §9.2)
       void compareUrls;
-      return { ...s, category: categoryName.get(s.categoryKey) ?? null, files: screenFiles.get(s.key) ?? [] };
+      const { own, refs } = splitShared(screenByKey.get(s.key)?.designContext, shared);
+      return {
+        ...s,
+        category: categoryName.get(s.categoryKey) ?? null,
+        files: screenFiles.get(s.key) ?? [],
+        designContext: own,
+        sharedNotes: refs.map((r) => r.id),
+      };
     }),
     issues: base.issues.map((i) => {
       const card = cards.get(i.number);
@@ -98,6 +107,13 @@ export function buildClaudeJson(c: ClaudeDataset, cards: ReadonlyMap<number, Cla
       ...(f.issue !== undefined ? { issue: f.issue } : {}),
       ...(f.screen !== undefined ? { screen: f.screen } : {}),
       ...(f.platform !== undefined ? { platform: f.platform } : {}),
+    })),
+    sharedComponentNotes: sharedNotesUsed(shared, base.screens.map((s) => s.key)).map((n) => ({
+      id: n.id,
+      componentName: n.componentName,
+      text: n.text,
+      nodeId: n.nodeId,
+      screens: n.screenKeys,
     })),
   };
 }

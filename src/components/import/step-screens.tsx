@@ -9,7 +9,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { candidateScreens, type CandidateScreen, type ImportChoices } from "@/lib/import/plan";
 import { CATEGORY_NAME_MAX } from "@/lib/import/schemas";
-import { ScreenThumb } from "./screen-thumb";
+import { useHoverPreview } from "@/components/images/hover-preview";
+import { useLightboxSet } from "@/components/images/lightbox";
+import { ThumbButton } from "@/components/images/thumb-button";
+import { ThumbSizeControl } from "@/components/images/thumb-size-control";
+import type { LightboxItem } from "@/components/images/types";
+import { useThumbSize } from "@/components/images/use-thumb-size";
+import { useWizardImages } from "./wizard-images";
 
 export function StepScreens({
   manifest,
@@ -28,6 +34,16 @@ export function StepScreens({
   const byCategory = new Map<string, CandidateScreen[]>();
   for (const c of candidates) byCategory.set(c.screen.categoryKey, [...(byCategory.get(c.screen.categoryKey) ?? []), c]);
   const order = choices.categoryOrder.filter((k) => byCategory.has(k));
+  const images = useWizardImages();
+  const lightbox = useLightboxSet();
+  const preview = useHoverPreview();
+  const thumbSize = useThumbSize("wizard");
+  // The Lightbox shows every screen in the current order (SPEC §10).
+  const inOrder = order.flatMap((k) => byCategory.get(k)!.map((c) => c.screen.key));
+  const enlarge = (key: string) => {
+    const items = inOrder.map((k) => images.item(k)).filter((i): i is LightboxItem => i !== null);
+    lightbox.show(items, Math.max(0, items.findIndex((i) => i.id === key)));
+  };
 
   const setExcluded = (keys: string[], include: boolean) => {
     const next = new Set(excluded);
@@ -48,6 +64,12 @@ export function StepScreens({
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <p className="text-muted-foreground text-sm">Click a thumbnail to see the screen large.</p>
+        <ThumbSizeControl size={thumbSize.size} onChange={thumbSize.setSize} className="ml-auto" />
+      </div>
+      {preview.element}
+      {lightbox.element}
       {order.map((key, index) => {
         const items = byCategory.get(key)!;
         const included = items.filter((c) => !excluded.has(c.screen.key)).length;
@@ -110,8 +132,18 @@ export function StepScreens({
                         checked={!excluded.has(screen.key)}
                         onCheckedChange={(v) => setExcluded([screen.key], v === true)}
                       />
+                      {thumbs[screen.key] ? (
+                        <ThumbButton
+                          src={thumbs[screen.key]!}
+                          name={screen.displayName}
+                          thumbW={screen.thumb.width}
+                          thumbH={screen.thumb.height}
+                          height={thumbSize.px}
+                          onClick={() => enlarge(screen.key)}
+                          {...preview.bind(images.preview(screen.key))}
+                        />
+                      ) : null}
                       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                        <ScreenThumb src={thumbs[screen.key]} alt="" width={32} />
                         <span
                           className="min-w-0 flex-1 truncate text-sm"
                           title={screen.stateLabel ? `${screen.displayName} · ${screen.stateLabel}` : screen.displayName}

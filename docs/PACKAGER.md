@@ -14,7 +14,9 @@ npm run package:sample                                    # tiny synthetic packa
 
 Options (scan): `--include-archive` (default off), `--exclude "<regex>"` (extra name exclusions, repeatable),
 `--label-frame "TYPE"` (name of state-label frames, default `TYPE`), `--device-width 430` (override detection).
-Options (build): `--scale 2` (1 or 2), `--token-names tokens.json` (optional name map, see below), `--concurrency 3`.
+Options (build): `--scale 2` (1 or 2), `--token-names tokens.json` (optional name map, see below), `--concurrency 3`,
+`--comments` (also put Figma comments pinned inside each screen into its design notes; the token needs the scope
+*File comments: Read* (`file_comments:read`) — without it the build prints "Comments skipped: …" and carries on).
 
 The scan file is plain JSON (same shape as the manifest's `screens`/`categories`/`excluded`, without images).
 A person (or Claude, after asking) may edit it between scan and build: set `"include": false` on a screen,
@@ -43,7 +45,8 @@ packages made in a cloud session reach the app without downloading anything. To 
 ## Token
 
 `FIGMA_TOKEN` in `.env.local` (never committed, never printed). Create it in Figma: avatar menu →
-Settings → Security → Personal access tokens → scope **File content: Read-only**. The CLI checks it with
+Settings → Security → Personal access tokens → scope **File content: Read-only** (and **File comments: Read** only for
+`--comments`). The CLI checks it with
 `GET /v1/me` first and explains clearly if it is missing, expired or has no access to the file.
 
 ## Figma REST calls
@@ -58,7 +61,13 @@ Settings → Security → Personal access tokens → scope **File content: Read-
 4. Images: `GET /v1/images/<key>?ids=<≤10 ids>&format=png&scale=2&use_absolute_bounds=true` (without it, frame
    shadows make renders larger than the frame — 830 px instead of 430 on the example file) → download each S3 URL. If Figma returns a
    null URL or the request times out, retry that id alone, then at scale 1, then report it as a warning.
-5. Every call: retry on 429/5xx with exponential backoff (respect `Retry-After`), max 5 tries. Clear error text
+5. Design context (build, B15): the root is read again exactly like the scan (`depth=2`, then non-archive sections at
+   `depth=2`; cached per file version), and note candidates are fetched at full depth (`nodes?ids=` ≤ 20 per call,
+   cached) for their text. Dev Mode annotations and component descriptions come from the screens' own nodes responses
+   (step 3) — no extra call.
+6. With `--comments`: `GET /v1/files/<key>/comments?as_md=true` once per build (not cached: comments change without
+   a new file version).
+7. Every call: retry on 429/5xx with exponential backoff (respect `Retry-After`), max 5 tries. Clear error text
    for 403 ("token has no access to this file") and 404 ("check the link").
 
 ## Detection rules (scan)
@@ -129,6 +138,43 @@ outside the frame. Ignore by default: subtrees named `/^(status bar|home indicat
   (`Type=Reached`), else `variant` is null. The app matches these names against the feature catalogue
   (SPEC §8.3) — the packager never knows about features.
 
+## Design context (B15)
+
+Per included screen, written into `annotations/<key>.json` as `designContext` (PACKAGE-FORMAT §1). The packager only
+collects text; it never interprets it (feature matching happens in the app, SPEC §8.3).
+
+- **section / heading**: from the scan file's categories — a `section` category gives `section`, a `heading` category
+  gives `heading` (the names as they are in the scan file, so edits there win).
+- **Labels**: in the screen's container (the root, or the section it sits in), TEXT nodes and frames/groups that contain
+  TEXT (their text = the TEXT descendants, top to bottom, joined with " · "), which are not screens, screen candidates
+  or notes, whose box ends at most 400 px above the screen's top (`screen.y − 400 ≤ bottom ≤ screen.y + 1`) and overlaps
+  the screen's x-range. Top to bottom. Left out: the TEXT node that is the screen's category heading, and a text equal
+  to the screen's state label (both are already fields).
+- **Notes**: nodes named `/^(notes?|annotations?|sticky|stickies)\b/i` (FRAME, INSTANCE, COMPONENT, GROUP) or of type
+  `STICKY`, among the root's and sections' children. A note goes to every screen its box overlaps. One that overlaps
+  none and lies between a category's heading and that category's first row of screens is a **category note** (below).
+  Otherwise it goes to the nearest screen(s) whose edge is within 300 px (ties within 1 px all get it), so a note between two
+  screens isn't repeated on both. Text = `characters` (STICKY) or the TEXT descendants of the note (top to bottom).
+- **Category notes** (`category_note`): a note that overlaps no screen, sits in the same container as a category's
+  screens, lies vertically between the category heading's bottom and the category's first row (the smallest screen
+  `y`; for a `section` category without a heading TEXT node, the section's top) and overlaps the category's column
+  horizontally (from min(heading x, leftmost screen x) to the rightmost screen edge, over all the category's scanned
+  screens). If several columns qualify, the largest horizontal overlap wins. It goes to every **included** screen of
+  that category; `nodeName` = the note's name. The heading is the container's TEXT node whose text equals the category
+  name.
+- **Dev Mode annotations**: `annotations[]` on the screen node and its visible layers, when the REST response has them
+  (the REST API may not return them; then there are none). Text = `label`, else `labelMarkdown`; annotated properties
+  are appended (`· shows: fills, width`); `nodeName` = the layer's name.
+- **Component descriptions**: for every distinct main component used on the screen (the instances of `components`):
+  the component set's `description`, else the component's own; empty ones are skipped; `nodeName` = the component
+  (set) name, `nodeId` = the first instance.
+- **Comments** (`--comments`): top-level comments whose `client_meta.node_id` is the screen or any node in its subtree,
+  or whose `client_meta` point (`x`, `y`) lies inside the screen's box. Replies are appended (`— Reply (handle): text`).
+  `author` = the user's handle, `createdAt`, `resolved` = `resolved_at` is set.
+- Every text is trimmed and whitespace runs collapsed (line breaks kept), cut to 500 characters (`…`); at most 30 items
+  per screen in the order labels → notes → category notes → annotations → components → comments; an exact repeat of an earlier text is
+  dropped.
+
 ### Optional token-name enrichment (`--token-names tokens.json`)
 
 Figma variable names need the Enterprise Variables API, so they are not read by the CLI. If Claude Code has
@@ -175,3 +221,15 @@ on the spec requests; the retries handle them). `VARIANT_THRESHOLD = 0.90`. Simi
 | PLP - FILTER ↔ PLP - DEFAULT | 0.946 | 0.000 | no |
 | PLP - RELATED CATEGORIES ↔ PLP - DEFAULT | 0.941 | 0.144 | no |
 | Videowise screens (3 candidates) | ≤ 0.72 | ≤ 0.28 | no |
+
+**Measured in B15 (2026-12-10, `--comments --no-publish`, with category notes):** 98 screens, 8.9 MB, ~2 min 35 s
+(warm cache). Design context: **all 98 screens** have notes, **154 items**:
+- Category notes: **98**. 9 `Note` instances sit under the category headings ("Editable via Support" — login, plp, pdp,
+  cart; "Some Content editable via Venn Apps Dashboard" / "editable via Venn Apps Dashboard" — onboarding, home, shop
+  menu, profile), so every included screen gets its category's note. The `app icon` note has no category with screens,
+  and the 2 notes by the placeholder sections only reach excluded screens.
+- Component descriptions: **43** (43 screens), all the same `Product Grid Cell / SuperGrid` text. The app shows it once
+  as shared component note **S1** (43 screens).
+- Dev Mode annotations: **13** (7 screens: PDP / cart / home slots; several carry Jira links, e.g. PROD-822…828).
+- Labels and other notes: **0** (nothing sits within 400 px above a screen; the category headings are excluded).
+- Comments: skipped. The token lacks `file_comments:read`, so the build warned "Comments skipped …".
