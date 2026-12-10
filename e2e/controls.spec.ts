@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cleanup, createIssue, importSample, NAME, onScreen, ORIGIN, passcode, pasteImage, rememberName, SAMPLE_KEYS } from "./helpers";
+import { cleanup, createIssue, importSample, NAME, onScreen, ORIGIN, passcode, pasteImage, rememberName, SAMPLE_KEYS, nameElement } from "./helpers";
 
 /**
  * B10.1 control audit (SPEC §6.1): every control of the step view's top bar, toolbar, Align panel, review flow,
@@ -547,8 +547,8 @@ test("Align: pins on the build shot follow the transform", async ({ page }) => {
   const box = (await buildStage(page).boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.5, box.y + 100);
   const draft = page.getByRole("dialog", { name: "New comment" });
-  await draft.getByLabel("Element", { exact: true }).fill("Hero");
-  await draft.getByLabel("What's wrong").fill("Hero image is cropped");
+  await nameElement(draft, "Hero");
+  await draft.getByLabel("Describe the issue").fill("Hero image is cropped");
   await draft.getByRole("button", { name: /^Save/ }).click();
   await expect(draft).toBeHidden();
   const pin = page.getByTestId("screen-canvas").getByRole("button", { name: /^Issue #\d+: Hero/ }).last();

@@ -73,7 +73,7 @@ test("Export for Claude: estimate, presets, ZIP with data.json and issue cards",
   expect(dl.suggestedFilename()).toMatch(/^snagboard-e2e-claude-\d+-\d{8}-\d{4}\.zip$/);
   const zip = await JSZip.loadAsync(await readFile(await dl.path()), { checkCRC32: true });
   const names = Object.keys(zip.files);
-  expect(names.slice(0, 5)).toEqual(["README.md", "overview.md", "issues.md", "activity.md", "data.json"]);
+  expect(names.slice(0, 6)).toEqual(["README.md", "overview.md", "issues.md", "tasks.md", "activity.md", "data.json"]);
   expect(names.filter((n) => n.startsWith("images/issues/")).sort()).toEqual(["images/issues/SNAG-1.png", "images/issues/SNAG-2.png", "images/issues/SNAG-3.png"]);
   expect(names.some((n) => n.startsWith("images/screens/"))).toBe(false);
 

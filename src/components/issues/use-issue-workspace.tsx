@@ -323,11 +323,11 @@ export function useIssueWorkspace({
       const centre = framePoint(target, geometryCenter(geometry));
       const featurePoint =
         centre ?? (target === "design" && screen ? { x: geometryCenter(geometry).x * screen.frameW, y: geometryCenter(geometry).y * screen.frameH } : null);
-      const hit = !targeting && annotations && centre ? hitTest(annotations, centre) : null;
+      // No node targeted (no tree, or nothing under the click): the annotated text / layer there names it.
+      const hit = !element && annotations && centre ? hitTest(annotations, centre) : null;
       const values: DraftValues = {
         ...EMPTY_DRAFT,
         element,
-        // Without a tree the chip shows the annotated text / layer under the click (name only).
         elementName: hit && annotations ? (hit.kind === "text" ? annotations.texts[hit.index]!.name : annotations.layers[hit.index]!.name).trim().slice(0, 60) : "",
         annotationExpected: hit && annotations ? specsOf(annotations, hit) : null,
       };

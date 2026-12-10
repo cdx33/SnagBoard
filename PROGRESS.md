@@ -26,7 +26,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | `prompts/B15-design-context-lightbox.md` | Design context from Figma (Design notes) + Lightbox, hover preview, thumbnail sizes | B14 | Opus 5.5 | high | **on** |
 | [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
 | [x] | *(chat prompt, no file)* B16 | Precise element targeting: Figma element tree, hover/levels/snap/build mapping, element in issues + outputs | B15, migration 0012 | Opus 5.5 | high | **on** |
-| [ ] | *(chat prompt)* B17 | Comment form + Cursor (builds on B16's element) | B16 merged | Opus 5.5 | high | **on** |
+| [x] | *(chat prompt)* B17 | Simpler comment form, Fix in Cursor tasks + Cursor rules, unconfirmed auto data, mark screen as duplicate | B16 merged, migration 0013 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -552,7 +552,35 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   and `snag-hub@1` change additively. Visual facts' expected colour prefers the element's colour (text colour or icon fill).
 - 2026-12-10 · B16 · The session's `DATABASE_URL` is malformed (no user/host parse), so DB unit tests and e2e ran on the
   local Postgres (`scripts/local-db.sh`). Migration 0012 (`ADD COLUMN IF NOT EXISTS element`) runs on deploy as before.
-
+- 2026-12-10 · B17 · **Spec lines (user decision: keep both)**: B16's `Element spec (from Figma)` line stays in report / hub / ZIP /
+  CSV / export; the attached Expected is its own line, `Expected (from Figma)` or `Expected (unconfirmed)` for auto data. Fix in
+  Cursor tasks show attached Expected only (no Element-spec line). The old computed Expected fallback (annotation under the pin) is
+  gone: no attachment = no Expected line. Formats `snag-report@9`, `snag-export@8` (issue `expectedConfirmed`, `autoData`;
+  top-level `hiddenScreens[]`), `snag-tasks@7`.
+- 2026-12-10 · B17 · **Hub and ZIP tasks are data only (user decision)**: hub `tasks.md` / `task/<n>.md` and the ZIP's new `tasks.md`
+  carry the task sections without "Steps for you"; the steps live in `prompts/send/fix-in-cursor.md` and `snagboard.mdc` only. The
+  hub issue-page link in a task is added only for team requests while the hub is on (B14 rule); hub pages always link to themselves.
+- 2026-12-10 · B17 · **Duplicate screen, build issues (user decision: copy the shot over)**: a moved build issue goes onto the
+  original's current shot on that platform; if the original has none there, the duplicate's shot row is copied onto it (same file
+  URL, `build_shot_added` with `copiedFrom`). Undo (toast) moves back only issues unchanged since the move and soft-deletes
+  copied shots no live issue uses; a plain Unhide keeps moved issues where they are.
+- 2026-12-10 · B17 · **Auto data backfill** (migration 0013): every Expected that existed before B17 is `autoData.expected`; a feature
+  link is `autoData.feature` unless an `issue_edited` event set it to its current value. Nothing is deleted; ✓ keeps, ✕ removes,
+  each logged as `issue_edited`. Element, description, severity and type are unchanged.
+- 2026-12-10 · B17 · **Element name**: `elementName` stays required in storage; the server fills it from the chip or, with no element,
+  the description's first words (≤ 60 chars, cut at a word). The draft falls back to the annotated text / layer under the click whenever
+  no tree node is targeted (not only for old packages).
+- 2026-12-10 · B17 · **Hidden screens** use one SQL condition (`visibleScreen()`: not deleted, `duplicateOf` null) in steps, stats,
+  journey, features, projects, visual facts and issue lists; `requireScreen` / `findIssue` and `listIssues` with `screen=` still reach
+  a hidden screen (banner view, its thread). A screen that has hidden duplicates can't be hidden itself (no chains).
+- 2026-12-10 · B17 · **Duplicate suggestions** rank same display / Figma name (normalised, copy markers dropped), then same category,
+  then a similar image (dHash ≤ 6 of 64 bits). `screens.imageHash` is only filled for projects imported or design-refreshed after
+  B17; older ones get name / category suggestions only.
+- 2026-12-10 · B17 · Fix in Cursor leaves the screen's design notes out of the task (the prompt's section list has no place for them);
+  Measured still uses B16's element colour as the expected colour. Download ZIP takes at most 50 issues (Copy task works for any
+  number); the issue card PNG is the task's image.
+- 2026-12-10 · B17 · As in B16, DB unit tests and e2e ran on the local Postgres (`scripts/local-db.sh`); migration 0013 is additive
+  (`IF NOT EXISTS`, `ADD VALUE IF NOT EXISTS`) and runs on deploy.
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev

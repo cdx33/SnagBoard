@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import type { Platform } from "@shared/constants";
 
 export const FIXTURE = path.join(__dirname, "fixtures", "sample.snagpkg.zip");
@@ -120,6 +120,15 @@ export async function createIssue(
     data: { screenKey, target: "design", shape: "pin", x: 0.5, y: 0.5, elementName, body, severity, platform },
   });
   expect(res.status()).toBe(201);
+}
+
+/** B17 comment form: types an element name through the element chip's "Custom…" (Enter commits it). */
+export async function nameElement(draft: Locator, name: string) {
+  await draft.getByRole("button", { name: "Custom…" }).click();
+  const input = draft.getByLabel("Element name");
+  await input.fill(name);
+  await input.press("Enter");
+  await expect(draft.getByTestId("draft-element-name")).toContainText(name);
 }
 
 /** Marks a screen reviewed through the API (on `platform`; needed when the project checks both). */

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { exportSchema } from "../shared/export-schema";
-import { at, cleanup, download, drag, importSample, onScreen, passcode, pasteImage, rememberName, SAMPLE_KEYS } from "./helpers";
+import { at, cleanup, download, drag, importSample, onScreen, passcode, pasteImage, rememberName, SAMPLE_KEYS, nameElement } from "./helpers";
 
 /**
  * The whole team flow on the sample package, in one go (B08):
@@ -23,8 +23,8 @@ const issueList = (page: Page) => page.getByRole("list", { name: "Issues", exact
 async function addComment(page: Page, element: string, body: string, severity?: "P1" | "P3") {
   const d = draft(page);
   await expect(d).toBeVisible();
-  await d.getByLabel("Element", { exact: true }).fill(element);
-  await d.getByLabel("What's wrong").fill(body);
+  await nameElement(d, element);
+  await d.getByLabel("Describe the issue").fill(body);
   if (severity) await d.getByRole("radio", { name: severity }).click();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(d).toHaveCount(0);
@@ -38,10 +38,11 @@ test("the full journey", async ({ page }) => {
   await rememberName(page);
   await page.goto(`/p/${slug}/s/${SPLASH}`);
 
-  // 2. Splash: a pin on the design (suggested element), a build shot by paste, a box on the build.
+  // 2. Splash: a pin on the design (the element under the click), a build shot by paste, a box on the build.
+  await expect(page.getByRole("region", { name: "Fonts" }).first()).toBeVisible();
   const p = await at(page, "design", LOGO.x, LOGO.y);
   await page.mouse.click(p.x, p.y);
-  await draft(page).getByRole("option", { name: /^Logo/ }).click();
+  await expect(draft(page).getByTestId("draft-element")).toContainText("Logo");
   await page.keyboard.type("Logo is smaller than in the design");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByRole("button", { name: /^Issue #1:/ }).first()).toBeVisible({ timeout: 15_000 });

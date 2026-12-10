@@ -6,7 +6,7 @@ import { visualFactsSchema } from "./visual-facts";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@7` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * Machine-readable export — `snag-export@8` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
  * @4 = issue `feature` + project `features[]`, B11;
  * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14;
  * @7 = issue `element` + `links.figmaNode`, B16;
