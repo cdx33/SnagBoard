@@ -134,3 +134,20 @@ export function elementOrName(
 export function expectedLabel(i: Pick<ExportIssue, "expectedConfirmed">): string {
   return i.expectedConfirmed ? "Expected (from Figma)" : "Expected (unconfirmed)";
 }
+
+/** B17 (SPEC §6.3 / §9): the "Hidden duplicate screens" section of export.md, overview.md and the hub index ([] when none). */
+export function hiddenScreensSection(d: Pick<ExportDataset, "appUrl" | "project" | "hiddenScreens">, heading = "##"): string[] {
+  const list = d.hiddenScreens ?? [];
+  if (list.length === 0) return [];
+  return [
+    `${heading} Hidden duplicate screens`,
+    "",
+    "Left out of every number and list here; their issues are not included.",
+    "",
+    ...list.map(
+      (h) =>
+        `- ${h.displayName}${h.stateLabel ? ` (state: ${h.stateLabel})` : ""} → duplicate of ${h.duplicateOfName} · ${stepUrl(d, h.key)}${h.note ? ` · Note: ${firstLine(h.note, 120)}` : ""}`,
+    ),
+    "",
+  ];
+}

@@ -21,7 +21,8 @@ import { HEADLINE_ROWS, renderOverview } from "@/lib/claude/overview";
 import { dataDictionary } from "@/lib/claude/readme";
 import type { ClaudeActivity, ClaudeDataset } from "@/lib/claude/types";
 import { renderFeatures } from "@/lib/exports/features";
-import { filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, stepUrl, utcStamp } from "@/lib/exports/format";
+import { renderTaskData, taskBlocks, TASKS_FORMAT } from "@/lib/exports/tasks";
+import { filterText, hiddenScreensSection, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, stepUrl, utcStamp } from "@/lib/exports/format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "@/lib/exports/types";
 import { firstLine } from "@/lib/issues/rules";
 import type { TimelineStep } from "@/lib/issues/timeline";
@@ -45,7 +46,7 @@ const screenLabel = (s: Pick<ExportScreen, "displayName" | "stateLabel"> | undef
 
 export interface IndexInput {
   base: HubBase;
-  c: Pick<ClaudeDataset, "stats" | "featureStats"> & { data: Pick<ExportDataset, "appUrl" | "project"> };
+  c: Pick<ClaudeDataset, "stats" | "featureStats"> & { data: Pick<ExportDataset, "appUrl" | "project" | "hiddenScreens"> };
   journey: JourneyPayload;
   firstPassCompletedAt: string | null;
 }
@@ -56,6 +57,8 @@ export function hubPages(b: HubBase): { page: string; use: string; url: string }
     { page: "Overview", use: "Numbers: open / resolved per platform, severity, type, category, round, assignee, feature", url: hubUrl(b, "overview") },
     { page: "Issues", use: "One line per issue; filter with platform, severity, status, type, feature, category, round, screen, assignee, hasJira, since", url: hubUrl(b, "issues") },
     { page: "Issue", use: "Everything about one issue: description, specs, measured colours/sizes, replies, timeline, card URL", url: hubUrl(b, "issue/<n>") },
+    { page: "Tasks", use: "Fix-in-Cursor developer tasks (data only), grouped by screen then feature; same filters as Issues", url: hubUrl(b, "tasks") },
+    { page: "Task", use: "One issue as a developer task: Summary, Where, Reported, Expected, Measured, Acceptance criteria", url: hubUrl(b, "task/<n>") },
     { page: "Screen", use: "One screen: review status and build shots per platform, every issue on it", url: hubUrl(b, "screen/<screen key>") },
     { page: "Shared notes", use: "Component descriptions shared by several screens, once (screen pages link here)", url: hubUrl(b, "notes") },
     { page: "Activity", use: "What happened, newest first; since=<yyyy-mm-dd> or since=round-N (default: last 7 days)", url: hubUrl(b, "activity") },
@@ -128,6 +131,7 @@ export function renderIndex(x: IndexInput): HubPage {
     ),
     `| Open P1 / P2 / P3 | ${SEVERITIES.map((v) => s.bySeverity[v]).join(" / ")}${platforms.length > 1 ? platforms.map((p) => ` | ${SEVERITIES.map((v) => s.openByPlatformSeverity[p]?.[v] ?? 0).join(" / ")}`).join("") : ""} |`,
     "",
+    ...hiddenScreensSection(c.data),
     "## Pages",
     "",
     "| Page | Use when… | URL |",
@@ -161,6 +165,7 @@ export function renderIndex(x: IndexInput): HubPage {
     pages: hubPages(b),
     quickFilters: quickFilters(b, c),
     topScreens: s.topScreens.map((t) => ({ ...t, url: hubUrl(b, `screen/${t.key}`) })),
+    hiddenScreens: (c.data.hiddenScreens ?? []).map((h) => ({ ...h, stepUrl: stepUrl(c.data, h.key) })),
   });
 }
 
@@ -248,6 +253,48 @@ export function renderIssuesPage(x: IssuesPageInput): HubPage {
     prev: footer.prev,
     next: footer.next,
   });
+}
+
+// ---------- tasks ----------
+
+/** `tasks.md` (B17): `snag-tasks@7` data-only tasks for the filtered issues, grouped by screen then feature, paged. */
+export function renderTasksPage(x: IssuesPageInput): HubPage {
+  const { base: b, c } = x;
+  const d = c.data;
+  const opts = { hubIssueUrl: (n: number) => hubUrl(b, `issue/${n}`) };
+  const blocks = taskBlocks(d, opts);
+  const pages = paginate(blocks.map((t) => t.text));
+  const n = Math.min(Math.max(1, x.page), pages.length);
+  const footer = pageFooter(n, pages.length, (p) => hubUrl(b, "tasks", { ...x.params, page: p > 1 ? p : null }));
+  const scope = `Filter: ${filterText(d.filter)}${x.since ? ` · Changed since ${x.since.label}` : ""}`;
+  const lines = [
+    ...hubHeader(b, "tasks", "Tasks", [
+      scope,
+      `Tasks: ${d.issues.length} · Page ${n} of ${pages.length} · Format: ${TASKS_FORMAT} (data only) · Order: screen, feature, number`,
+    ]),
+    ...(d.issues.length === 0 ? ["No issues match this filter."] : pages[n - 1]!.flatMap((t, k) => (k > 0 ? ["", t] : [t]))),
+    ...(pages.length > 1 ? footer.lines : []),
+  ];
+  const onPage = new Set(pages[n - 1]!);
+  return page(b, "tasks", lines, {
+    format: TASKS_FORMAT,
+    filter: { ...d.filter, since: x.since?.label ?? null },
+    page: n,
+    pages: pages.length,
+    total: d.issues.length,
+    tasks: blocks.filter((t) => t.number !== null && onPage.has(t.text)).map((t) => ({ number: t.number, markdown: t.text, url: hubUrl(b, `task/${t.number}`) })),
+    prev: footer.prev,
+    next: footer.next,
+  });
+}
+
+/** `task/<n>.md` (B17): one data-only task. */
+export function renderTaskPage(b: HubBase, c: Pick<ClaudeDataset, "data">): HubPage {
+  const d = c.data;
+  const i = d.issues[0]!;
+  const body = renderTaskData(d, i, 2, { hubIssueUrl: (n) => hubUrl(b, `issue/${n}`) });
+  const lines = [...hubHeader(b, "task", `${snagId(i.number)} task`, [`Format: ${TASKS_FORMAT} (data only)`]), ...body];
+  return page(b, "task", lines, { format: TASKS_FORMAT, number: i.number, markdown: body.join("\n"), issueUrl: hubUrl(b, `issue/${i.number}`) });
 }
 
 // ---------- issue ----------

@@ -217,6 +217,16 @@ is this template and that has no edit, move, status change or reply since `lastS
 `GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew, groupByFeature, expects`); `expects` is a list of
 `send` (the data Copy adds), `zip` (an Export for Claude ZIP) and `live` (the live link).
 
+### `GET /api/p/<slug>/cursor.zip?<filters>`
+Link level. Fix in Cursor → Download for several issues (SPEC §9.1): a ZIP `snag-cursor-<slug>-<yyyymmdd>.zip` with
+`tasks.md` (the `fix-in-cursor` template + `snag-tasks@7` data, duplicates left out) and `SNAG-<n>.png` (the issue
+card) per issue, at most 50. Header `x-snag-numbers` lists the issues in it. Records nothing: the app posts to
+`/sends` after the download starts.
+
+### `GET /api/p/<slug>/cursor-rules.mdc`
+Link level. The Cursor rules file `snagboard.mdc` (SPEC §9.5) as an attachment; the page `/p/<slug>/cursor-rules`
+shows it with Copy, Download and install steps.
+
 ### `POST /api/p/<slug>/sends`
 Browser (or passcode). Records a send: `{ "template", "numbers": [1, 2] }` (1–1000 numbers). Only the handoff templates
 (`create-jira`, `fix-in-cursor`, `dev-handoff`) record anything: `lastSentAt`/`lastSentTo` on those issues (not an
@@ -412,6 +422,10 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `GET /docs/claude-project.md` | Public | `docs/CLAUDE-PROJECT.md` as plain Markdown (linked from the guide). |
 | `DELETE /api/p/<slug>/s/<key>` | Team | Soft-delete a screen: it and its issues drop out of steps, map, counts and exports. `{ "key", "issueCount", "firstPassCompletedAt" }` (deleting the last unreviewed screen completes the first pass). |
 | `POST /api/p/<slug>/s/<key>/restore` | Team | Undo a screen delete. `404` if the screen isn't deleted. |
+| `GET /api/p/<slug>/s/<key>/duplicate-candidates` | Link | Mark screen as duplicate dialog (SPEC §6.3): `{ candidates: [{ key, displayName, stateLabel, categoryName, thumbUrl, thumbW, thumbH, reason: "name"\|"category"\|"image"\|null }], issues: [{ number, elementName, target }] }` — suggested first (same name, same category, similar image hash), then project order. |
+| `POST /api/p/<slug>/s/<key>/duplicate` | Browser | Hide a screen as a duplicate: `{ "original": "<screen key>", "note"?: "…" (≤ 500), "moveIssues": true }`. Moves its live issues to the original (same positions; build issues onto the original's current shot, or a copy of theirs when it has none). `{ key, original: { key, name }, moved: [numbers], kept, copiedShots, firstPassCompletedAt }`. `409` when the original is the screen itself, deleted, hidden, or the screen has hidden duplicates of its own. Logs `screen_duplicate_marked` and `issue_moved` per issue. |
+| `POST /api/p/<slug>/s/<key>/unhide` | Browser | Show a hidden duplicate again: `{ "undoMove": false }`. `undoMove: true` (the Undo toast) also moves back the issues unchanged since the move and removes shots copied for them. `{ key, movedBack: [numbers] }`. Logs `screen_duplicate_cleared`. |
+| `GET /api/p/<slug>/hidden-screens` | Link | Screens hidden as duplicates: `{ hidden: [{ key, displayName, stateLabel, thumbUrl, duplicateOf, duplicateOfName, note, markedAt, markedBy, issueCount }] }`. |
 | `GET` · `POST /api/p/<slug>/s/<key>/build-shots` | Link · Browser | Build shot history (`?platform=`); record an uploaded build shot `{ url, width, height, platform }` (the platform must be enabled). |
 | `PATCH /api/p/<slug>/s/<key>/build-shots/<id>` | Browser | Overlay Align: `{ "overlay": { "dx", "dy", "scale" } }` (design px offset, scale 0.25–4 × the fitted width; offsets within ±2 frames) or `{ "overlay": null }` to reset. Last write wins. `200 { "buildShot": … }`. |
 | `POST /api/p/<slug>/s/<key>/reviewed` | Browser | `{ "reviewed": true, "platform"? }` (`platform` required when both are enabled). Idempotent. |

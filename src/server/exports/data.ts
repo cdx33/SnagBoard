@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, inArray, isNull } from "drizzle-orm";
 import type { Platform } from "@shared/constants";
 import { figmaFrameUrl } from "@/lib/step/types";
+import type { HiddenScreen } from "@/lib/step/duplicates";
 import { sortExportIssues } from "@/lib/exports/format";
 import { specLine } from "@shared/expected-specs";
 import { factsLine } from "@shared/visual-facts";
@@ -11,6 +12,7 @@ import type {
   ExportFeature,
   ExportFeatureRef,
   ExportFilter,
+  ExportHiddenScreen,
   ExportIssue,
   ExportReply,
   ExportScreen,
@@ -21,6 +23,7 @@ import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
 import { listProjectFeatures } from "../services/features";
 import { listIssues } from "../services/issues";
+import { listHiddenScreens } from "../services/screen-duplicates";
 import { listStepScreens, loadDesignContexts, orderedPlatforms } from "../services/steps";
 import { loadStatsRows, statsFromRows } from "../stats";
 import { toListQuery } from "./query";
@@ -42,12 +45,13 @@ export async function loadExportData(
     preloaded?: { rows: Awaited<ReturnType<typeof loadStatsRows>>; features: ProjectFeaturesData };
   },
 ): Promise<ExportDataset> {
-  const [rows, stepScreens, contexts, listed, featureData] = await Promise.all([
+  const [rows, stepScreens, contexts, listed, featureData, hidden] = await Promise.all([
     opts.preloaded?.rows ?? loadStatsRows(project),
     listStepScreens(project.id),
     loadDesignContexts(project.id),
     filter.status.length === 0 || opts.only?.size === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
     opts.preloaded?.features ?? listProjectFeatures(project),
+    listHiddenScreens(project.id),
   ]);
   const { skip, only } = opts;
   const issueList = listed.filter((i) => !skip?.has(i.number) && (!only || only.has(i.number)));
@@ -144,7 +148,15 @@ export async function loadExportData(
     screens,
     issues,
     features: exportFeatures(featureData, orderedPlatforms(project.platforms)),
+    hiddenScreens: hidden.map(exportHidden),
   };
+}
+
+function exportHidden(h: HiddenScreen): ExportHiddenScreen {
+  const { thumbUrl, issueCount, ...rest } = h;
+  void thumbUrl;
+  void issueCount;
+  return rest;
 }
 
 /** Project features for exports (SPEC §9): kind order, then name; platforms = the enabled ones. */
@@ -173,8 +185,13 @@ export function exportFeatures(data: ProjectFeaturesData, platforms: readonly Pl
 export async function loadFeaturesExport(
   project: Project,
   appUrl: string,
-): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features">> {
-  const [stepScreens, contexts, featureData] = await Promise.all([listStepScreens(project.id), loadDesignContexts(project.id), listProjectFeatures(project)]);
+): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features" | "hiddenScreens">> {
+  const [stepScreens, contexts, featureData, hidden] = await Promise.all([
+    listStepScreens(project.id),
+    loadDesignContexts(project.id),
+    listProjectFeatures(project),
+    listHiddenScreens(project.id),
+  ]);
   const platforms = orderedPlatforms(project.platforms);
   return {
     exportedAt: new Date(),
@@ -212,5 +229,6 @@ export async function loadFeaturesExport(
       designContext: contexts.get(s.key) ?? null,
     })),
     features: exportFeatures(featureData, platforms),
+    hiddenScreens: hidden.map(exportHidden),
   };
 }

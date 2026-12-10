@@ -214,6 +214,20 @@ export const exportSchema = z.object({
   issues: z.array(exportIssueSchema),
   /** B11: every project feature (not narrowed by the filter). */
   features: z.array(exportFeatureSchema),
+  /** B17: screens hidden as duplicates (SPEC §6.3) — not in `screens`, counts or `issues`. */
+  hiddenScreens: z.array(
+    z.object({
+      key: z.string(),
+      displayName: z.string(),
+      stateLabel: z.string().nullable(),
+      duplicateOf: z.string(),
+      duplicateOfName: z.string(),
+      note: z.string().nullable(),
+      markedAt: isoOrNull,
+      markedBy: z.string().nullable(),
+      stepUrl: z.string(),
+    }),
+  ),
 });
 
 export type SnagExport = z.infer<typeof exportSchema>;

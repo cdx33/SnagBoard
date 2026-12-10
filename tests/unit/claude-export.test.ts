@@ -30,10 +30,21 @@ import { screens as fixtureScreens } from "./export-fixture";
 const text = (name: string, c = claudeDataset()) => claudeBundle(c).texts.get(name)!;
 
 describe("ZIP contents", () => {
-  it("has the five text files in order, then one card per issue", () => {
+  it("has the six text files in order, then one card per issue", () => {
     const b = claudeBundle(claudeDataset());
-    expect([...b.texts.keys()]).toEqual(["README.md", "overview.md", "issues.md", "activity.md", "data.json"]);
+    expect([...b.texts.keys()]).toEqual(["README.md", "overview.md", "issues.md", "tasks.md", "activity.md", "data.json"]);
     expect(b.files.filter((f) => f.kind === "card").map((f) => f.path)).toEqual([3, 12, 14, 20, 21].map((n) => `images/issues/SNAG-${n}.png`));
+  });
+
+  it("tasks.md is data-only Fix in Cursor tasks (B17): no steps, duplicates left out", () => {
+    const c = claudeDataset();
+    const tasks = claudeBundle(c).texts.get("tasks.md")!;
+    expect(tasks).toContain("<!-- snag-tasks@7 -->");
+    expect(tasks).not.toContain("Steps for you");
+    for (const i of c.data.issues) {
+      if (i.duplicateOf === null) expect(tasks).toContain(`### SNAG-${i.number} — `);
+      else expect(tasks).not.toContain(`### SNAG-${i.number} — `);
+    }
   });
 
   it("never lists the same file twice", () => {

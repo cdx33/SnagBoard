@@ -210,7 +210,7 @@ export function SetupClaudeDialog({ open, onOpenChange, slug }: { open: boolean;
                     </ul>
                   </details>
                 ) : null}
-                <p className="text-muted-foreground text-xs">Done when: Knowledge lists README.md, overview.md, issues.md, activity.md, data.json and the SNAG-n.png cards.</p>
+                <p className="text-muted-foreground text-xs">Done when: Knowledge lists README.md, overview.md, issues.md, tasks.md, activity.md, data.json and the SNAG-n.png cards.</p>
               </>
             ) : null}
 

@@ -148,9 +148,24 @@ export function renderTasks(d: Dataset, opts: TaskOptions = {}): string {
     `<!-- ${TASKS_FORMAT} -->`,
   ];
   if (d.issues.length === 0) out.push("", "No issues match this filter.");
-  for (const g of taskGroups(d)) {
-    out.push("", `## ${g.screen ? screenText(g.screen) : "Unknown screen"} › ${g.feature ?? "No feature"}`);
-    for (const i of g.issues) out.push("", ...task(d, i, g.screen, 3, opts, false));
-  }
+  for (const b of taskBlocks(d, opts)) out.push("", b.text);
   return `${out.join("\n").replace(/\n+$/, "")}\n`;
+}
+
+/**
+ * The batch body as blocks (data only, no steps): a `## <screen> › <feature>` heading per group, then one `###` task per
+ * issue (`number` set). The hub pages `tasks.md` with them.
+ */
+export function taskBlocks(d: Dataset, opts: TaskOptions = {}): { text: string; number: number | null }[] {
+  const out: { text: string; number: number | null }[] = [];
+  for (const g of taskGroups(d)) {
+    out.push({ text: `## ${g.screen ? screenText(g.screen) : "Unknown screen"} › ${g.feature ?? "No feature"}`, number: null });
+    for (const i of g.issues) out.push({ text: task(d, i, g.screen, 3, opts, false).join("\n"), number: i.number });
+  }
+  return out;
+}
+
+/** One data-only task (hub `task/<n>.md`, ZIP): title at heading level `h`, no steps. */
+export function renderTaskData(d: Dataset, i: ExportIssue, h = 2, opts: Omit<TaskOptions, "steps"> = {}): string[] {
+  return task(d, i, d.screens.find((s) => s.key === i.screenKey), h, opts, false);
 }

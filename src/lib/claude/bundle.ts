@@ -3,6 +3,7 @@ import { buildClaudeJson } from "./data-json";
 import { estimateClaude, utf8Bytes, type ClaudeEstimate } from "./estimate";
 import { planCards, planFiles } from "./files";
 import { renderIssues } from "./issues-md";
+import { renderTasks } from "@/lib/exports/tasks";
 import { renderOverview } from "./overview";
 import { renderReadme } from "./readme";
 import type { ClaudeCard, ClaudeDataset, ClaudeFile } from "./types";
@@ -12,7 +13,7 @@ import type { ClaudeCard, ClaudeDataset, ClaudeFile } from "./types";
 export interface ClaudeBundle {
   cards: Map<number, ClaudeCard>;
   files: ClaudeFile[];
-  /** README.md, overview.md, issues.md, activity.md, data.json — in ZIP order. */
+  /** README.md, overview.md, issues.md, tasks.md, activity.md, data.json — in ZIP order. */
   texts: Map<string, string>;
 }
 
@@ -21,11 +22,14 @@ export function claudeBundle(c: ClaudeDataset): ClaudeBundle {
   const files = planFiles(c, cards);
   const overview = renderOverview(c);
   const issues = renderIssues(c, cards);
+  // B17: the same issues as data-only Fix-in-Cursor tasks (snag-tasks@7, no steps; duplicates left out like every handoff).
+  const tasks = renderTasks({ ...c.data, issues: c.data.issues.filter((i) => i.duplicateOf === null) });
   const activity = renderActivity(c);
   const json = `${JSON.stringify(buildClaudeJson(c, cards, files))}\n`;
   const sizes = new Map([
     ["overview.md", utf8Bytes(overview)],
     ["issues.md", utf8Bytes(issues)],
+    ["tasks.md", utf8Bytes(tasks)],
     ["activity.md", utf8Bytes(activity)],
     ["data.json", utf8Bytes(json)],
   ]);
@@ -37,6 +41,7 @@ export function claudeBundle(c: ClaudeDataset): ClaudeBundle {
       ["README.md", readme],
       ["overview.md", overview],
       ["issues.md", issues],
+      ["tasks.md", tasks],
       ["activity.md", activity],
       ["data.json", json],
     ]),

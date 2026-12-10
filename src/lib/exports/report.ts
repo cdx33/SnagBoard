@@ -3,6 +3,7 @@ import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotes
 import { elementMarkdown } from "@shared/element";
 import { firstLine } from "@/lib/issues/rules";
 import {
+  hiddenScreensSection,
   elementOrName,
   featureText,
   countsLine,
@@ -85,6 +86,7 @@ export function renderReport(d: ExportDataset): string {
     `<!-- ${REPORT_FORMAT} -->`,
     "",
   ];
+  out.push(...hiddenScreensSection(d));
   const shared = sharedComponentNotes(d.screens);
   out.push(...sharedNotesSection(sharedNotesUsed(shared, d.issues.map((i) => i.screenKey)), { compact: true }));
   const groups = groupByCategory(d);

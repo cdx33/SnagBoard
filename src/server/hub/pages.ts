@@ -13,6 +13,8 @@ import {
   renderIndex,
   renderIssuePage,
   renderIssuesPage,
+  renderTaskPage,
+  renderTasksPage,
   renderNotesPage,
   renderOverviewPage,
   renderRoundsPage,
@@ -146,6 +148,28 @@ export async function renderHub(project: Project, key: string, appUrl: string, p
       const c = await loadClaudeData(project, { status: EXPORTABLE, ...NO_FILTER, numbers: [n] }, { mode: "full", since: null, cards: true, screens: false }, hubOpts(appUrl));
       if (c.data.issues.length === 0) return null;
       return pageOf(renderIssuePage(b, c, await getIssueTimeline(project, n)));
+    }
+    case "tasks": {
+      if (arg !== undefined) return null;
+      const filter = parseExportFilter(q);
+      const since = await parseHubSince(project, q.get("since"));
+      const only = since ? new Set(await changedNumbersSince(project.id, since.at)) : null;
+      const c = await loadClaudeData(project, filter, { mode: "full", since: null, cards: false, screens: false }, hubOpts(appUrl, { only }));
+      // Handoff tasks leave duplicates out (as Send → fix-in-cursor does).
+      const data = { ...c.data, issues: c.data.issues.filter((i) => i.duplicateOf === null) };
+      return pageOf(renderTasksPage({ base: b, c: { ...c, data }, params: keptParams(q), since, page: parsePage(q.get("page")) }));
+    }
+    case "task": {
+      if (arg === undefined) return null;
+      let n: number;
+      try {
+        n = issueNumberParam(arg);
+      } catch {
+        return null;
+      }
+      const c = await loadClaudeData(project, { status: EXPORTABLE, ...NO_FILTER, numbers: [n] }, { mode: "full", since: null, cards: false, screens: false }, hubOpts(appUrl));
+      if (c.data.issues.length === 0) return null;
+      return pageOf(renderTaskPage(b, c));
     }
     case "screen": {
       if (arg === undefined) return null;

@@ -11,7 +11,7 @@ import { BASELINE_OPTIONS } from "@/lib/claude/options";
 import { estimateTokens } from "@/lib/claude/estimate";
 import type { ExportIssue, ExportScreen } from "@/lib/exports/types";
 import { HUB_INDEX_MAX_CHARS, HUB_PAGE_CHARS, hubUrl, paginate, redactSecrets, type HubBase } from "@/lib/hub/format";
-import { formatExamples, hubPages, issueLine, renderFormatsPage, renderIndex, renderIssuePage, renderIssuesPage, renderNotesPage, renderRoundsPage, renderScreenPage } from "@/lib/hub/pages";
+import { formatExamples, hubPages, issueLine, renderFormatsPage, renderIndex, renderIssuePage, renderIssuesPage, renderNotesPage, renderTaskPage, renderTasksPage, renderRoundsPage, renderScreenPage } from "@/lib/hub/pages";
 import type { JourneyPayload } from "@/lib/journey/types";
 import { computeStats } from "@/server/stats";
 import { claudeDataset, statsInput } from "./claude-fixture";
@@ -114,6 +114,49 @@ describe("hub pages", () => {
     expect(last.md).toContain(`Page ${pages} of ${pages}`);
   });
 
+  it("tasks.md: data-only snag-tasks@7 tasks grouped by screen › feature, paged; task/<n>.md one task (B17)", () => {
+    const { data } = bigDataset();
+    const first = renderTasksPage({ base, c: { data }, params: {}, since: null, page: 1 });
+    const pages = (first.json.data as { pages: number }).pages;
+    expect(pages).toBeGreaterThan(1);
+    expect(first.md).toContain("<!-- snag-hub@1 page=tasks -->");
+    expect(first.md).toContain("Format: snag-tasks@7 (data only)");
+    expect(first.md).toMatch(/^## .+ · step \d+ › .+$/m);
+    expect(first.md).toMatch(/^### SNAG-\d+ — /m);
+    expect(first.md).toContain("#### Acceptance criteria");
+    expect(first.md).not.toContain("Steps for you");
+    expect(first.md).toContain(`[Hub issue page](${base.appUrl}/c/${base.key}/issue/`);
+    expect(first.md).toContain(`Next: ${base.appUrl}/c/${base.key}/tasks.md?page=2`);
+    const seen: number[] = [];
+    for (let p = 1; p <= pages; p += 1) {
+      const page = renderTasksPage({ base, c: { data }, params: {}, since: null, page: p });
+      expect(page.md.length).toBeLessThan(HUB_PAGE_CHARS + 4000);
+      seen.push(...(page.json.data as { tasks: { number: number }[] }).tasks.map((t) => t.number));
+    }
+    expect(seen.sort((a, b) => a - b)).toEqual(data.issues.map((i) => i.number).sort((a, b) => a - b));
+
+    const c = claudeDataset();
+    const one = claudeDataset({ data: { issues: c.data.issues.filter((i) => i.number === 12) } });
+    const task = renderTaskPage(base, one);
+    expect(task.md).toContain("<!-- snag-hub@1 page=task -->");
+    expect(task.md).toMatch(/^## SNAG-12 — /m);
+    expect(task.md).toContain("### Reported");
+    expect(task.md).not.toContain("Steps for you");
+    expect(task.json.data).toMatchObject({ format: "snag-tasks@7", number: 12, issueUrl: `${base.appUrl}/c/${base.key}/issue/12.md` });
+    expect(hubPages(base).map((p) => p.page)).toEqual(expect.arrayContaining(["Tasks", "Task"]));
+  });
+
+  it("index lists hidden duplicate screens once, only when there are any (B17)", () => {
+    const { data, stats } = bigDataset();
+    const input = (hiddenScreens: typeof data.hiddenScreens) => ({ base, c: { stats, featureStats: { total: 3, coverage: {}, notChecked: [] }, data: { ...data, hiddenScreens } }, journey, firstPassCompletedAt: null });
+    expect(renderIndex(input([])).md).not.toContain("Hidden duplicate screens");
+    const hidden = [{ key: "101-9", displayName: "PDP copy", stateLabel: null, duplicateOf: "101-2", duplicateOfName: "PDP", note: "Same frame", markedAt: null, markedBy: "Anna" }];
+    const page = renderIndex(input(hidden));
+    expect(page.md).toContain("## Hidden duplicate screens");
+    expect(page.md).toContain(`- PDP copy → duplicate of PDP · ${base.appUrl}/p/${data.project.slug}/s/101-9 · Note: Same frame`);
+    expect((page.json.data as { hiddenScreens: unknown[] }).hiddenScreens).toHaveLength(1);
+  });
+
   it("an issue line carries severity, status per platform, screen › element, type, feature, assignee, Jira and the URL", () => {
     const i = { ...fixtureIssues[1]!, jiraKey: "ABC-123" };
     const line = issueLine(base, i, fixtureScreens.find((s) => s.key === i.screenKey));
@@ -191,7 +234,7 @@ describe("Project baseline preset", () => {
     const c = claudeDataset({ options: BASELINE_OPTIONS });
     const b = claudeBundle(c);
     const paths = b.files.map((f) => f.path);
-    expect(paths.slice(0, 5)).toEqual(["README.md", "overview.md", "issues.md", "activity.md", "data.json"]);
+    expect(paths.slice(0, 6)).toEqual(["README.md", "overview.md", "issues.md", "tasks.md", "activity.md", "data.json"]);
     expect(paths.every((p) => !p.includes("/"))).toBe(true);
     expect(b.files.filter((f) => f.kind === "screen")).toEqual([]);
     expect(b.files.filter((f) => f.kind === "card").map((f) => f.path)).toEqual(c.data.issues.map((i) => `SNAG-${i.number}.png`));

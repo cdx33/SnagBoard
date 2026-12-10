@@ -1,6 +1,6 @@
 import { ISSUE_TYPES, ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
 import { FEATURE_KIND_LABEL, FEATURE_STATUSES, FEATURE_STATUS_LABEL } from "@shared/features";
-import { projectUrl, utcStamp } from "@/lib/exports/format";
+import { hiddenScreensSection, projectUrl, utcStamp } from "@/lib/exports/format";
 import type { StatCounts } from "@/lib/stats-types";
 import type { ClaudeDataset } from "./types";
 
@@ -55,6 +55,7 @@ export function renderOverview(c: OverviewInput, opts: { heading?: boolean } = {
     "",
     `Duplicates (not counted): ${stats.duplicates}`,
     "",
+    ...hiddenScreensSection(d),
   );
 
   out.push("## Open by platform × severity", "");

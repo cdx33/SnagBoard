@@ -9,6 +9,7 @@ import { CategoryCard, FeaturesCard, SeverityCard, TopScreensCard, TypeCard } fr
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { ExportClaudeButton } from "@/components/claude/export-claude-button";
 import { FirstPassCard } from "@/components/dashboard/first-pass-card";
+import { HiddenScreensCard } from "@/components/dashboard/hidden-screens-card";
 import { IssueFilters } from "@/components/dashboard/issue-filters";
 import { IssueTable, type IssueRowInfo } from "@/components/dashboard/issue-table";
 import { OutputsCard } from "@/components/dashboard/outputs-card";
@@ -37,6 +38,7 @@ import { groupActivity } from "@/lib/activity/group";
 import { listProjectFeatures } from "@/server/services/features";
 import { countAutoDataIssues, listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
+import { listHiddenScreens } from "@/server/services/screen-duplicates";
 import { backfillLater } from "@/server/visual-facts";
 import { projectRevision } from "@/server/revision";
 import { listAssignees } from "@/server/services/issues";
@@ -56,7 +58,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
 
   const sp = await searchParams;
   const filters = parseDashboardFilters(sp);
-  const [rows, issues, team, revision, assignees, featureData, stepScreens, autoDataCount] = await Promise.all([
+  const [rows, issues, team, revision, assignees, featureData, stepScreens, autoDataCount, hiddenScreens] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
     getTeam(),
@@ -65,6 +67,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     listProjectFeatures(project),
     listStepScreens(project.id),
     countAutoDataIssues(project),
+    listHiddenScreens(project.id),
   ]);
   if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
@@ -323,6 +326,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             />
           </div>
         </div>
+
+        {/* Hidden duplicates are marked during the first pass too, so this card is never greyed (SPEC §8 item 9). */}
+        {hiddenScreens.length > 0 ? <HiddenScreensCard slug={slug} screens={hiddenScreens} readOnly={archived} /> : null}
 
         {/* Activity is useful from the first comment on, so it is never greyed. */}
         <ActivityCard slug={slug} groups={activity} />

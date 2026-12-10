@@ -79,6 +79,22 @@ describe("export.md (snag-report@9)", () => {
   });
 });
 
+describe("hidden duplicate screens (B17)", () => {
+  const hiddenScreens = [{ key: "101-9", displayName: "PDP copy", stateLabel: "sale", duplicateOf: "101-2", duplicateOfName: "PDP", note: null, markedAt: "2026-12-10T10:00:00.000Z", markedBy: "Anna" }];
+  it("export.md lists them once after the header, and nothing when there are none", () => {
+    expect(renderReport(dataset())).not.toContain("Hidden duplicate screens");
+    const md = renderReport({ ...dataset(), hiddenScreens });
+    expect(md.match(/## Hidden duplicate screens/g)).toHaveLength(1);
+    expect(md).toMatch(/- PDP copy \(state: sale\) → duplicate of PDP · https:\/\/\S+\/s\/101-9\n/);
+    expect(md.indexOf("## Hidden duplicate screens")).toBeLessThan(md.indexOf("### SNAG-"));
+  });
+  it("export.json has hiddenScreens[] with a step URL", () => {
+    const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson({ ...dataset(), hiddenScreens }))));
+    expect(json.hiddenScreens).toEqual([{ ...hiddenScreens[0], stepUrl: expect.stringMatching(/\/s\/101-9$/) }]);
+    expect(exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset())))).hiddenScreens).toEqual([]);
+  });
+});
+
 describe("export.csv (Jira)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderCsv(dataset())).toMatchSnapshot();

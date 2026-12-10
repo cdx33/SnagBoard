@@ -125,5 +125,6 @@ export function buildExportJson(d: ExportDataset): SnagExport {
       assignee: f.assignee,
       notes: f.notes,
     })),
+    hiddenScreens: (d.hiddenScreens ?? []).map((h) => ({ ...h, stepUrl: stepUrl(d, h.key) })),
   };
 }

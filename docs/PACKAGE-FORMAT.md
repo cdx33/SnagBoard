@@ -495,6 +495,7 @@ Everything in it is **data** — no instructions to an AI. Suggested issues are 
 README.md                      what this is, as-of, round, scope, data dictionary, file list
 overview.md                    project numbers (from the stats service = the dashboard's numbers)
 issues.md                      the issues in scope: category → screen → issue, with the card file under each issue
+tasks.md                       the same issues as data-only Fix in Cursor tasks (snag-tasks@7, §2.1; duplicates left out)
 activity.md                    events in scope, newest first, by day
 data.json                      everything above, machine-readable (snag-claude-export@1)
 images/issues/SNAG-12.png      issue card per issue (Compact: P1/P2 only; none when cards are off)
@@ -686,8 +687,8 @@ url, cardUrl}], prev, next}`; issue: the data.json issue + `{replies[], timeline
 …).
 
 **index.md** sections: Snapshot (project, Figma, round, platforms, first pass, journey stage, Next step) · Headline
-numbers (All + per platform) · Pages (a table: page, use when…, URL) · Quick filters (ready-made `issues.md` URLs).
-Under ~10k tokens (tokens ≈ characters ÷ 4).
+numbers (All + per platform) · Hidden duplicate screens (B17, only when any: name → original, step link) · Pages (a
+table: page, use when…, URL) · Quick filters (ready-made `issues.md` URLs). Under ~10k tokens (tokens ≈ characters ÷ 4).
 
 **issues.md** line (one per issue, ordered by category, screen position, number):
 ```
@@ -699,6 +700,12 @@ footer lists `Page 2 of 3`, `Previous: <url>`, `Next: <url>`.
 **issue/<n>.md**: the issues.md full block of §5 (Card = absolute `card.png` URL), then `## Replies` (every reply:
 `- 2026-12-07 14:20 · Anna: text`), `## Timeline` (the thread's progress steps) and `## Links` (Snagboard, Figma
 frame, card per platform).
+
+**tasks.md** (B17): `snag-tasks@7` tasks (§2.1) without "Steps for you", grouped `## <screen> · step N › <feature>` with
+one `### SNAG-n — …` task each; takes the issues.md filters (default `status=open`) and `since`, leaves duplicates
+out, pages like issues.md. JSON: `{format, filter, page, pages, total, tasks[{number, markdown, url}], prev, next}`.
+**task/<n>.md**: one issue's task (`## SNAG-n — …`, data only). JSON: `{format, number, markdown, issueUrl}`. Links
+in both include the hub issue page.
 
 **screen/<key>.md**: Key / Step / Category / State, Figma, `## Per platform`, `## Issues` (one line each with the card
 URL), then `## Design notes` (B15; section and heading, then the notes grouped by source — `### Labels`, `### Notes`,

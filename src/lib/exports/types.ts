@@ -133,4 +133,18 @@ export interface ExportDataset {
   issues: ExportIssue[];
   /** Project features (kind order, then name); not narrowed by the issue filter. */
   features: ExportFeature[];
+  /** B17: screens hidden as duplicates (SPEC §6.3), project order; left out of `screens`, counts and issues. Absent = none. */
+  hiddenScreens?: ExportHiddenScreen[];
+}
+
+/** A screen hidden as a duplicate of `duplicateOf` (SPEC §6.3). */
+export interface ExportHiddenScreen {
+  key: string;
+  displayName: string;
+  stateLabel: string | null;
+  duplicateOf: string;
+  duplicateOfName: string;
+  note: string | null;
+  markedAt: string | null;
+  markedBy: string | null;
 }
