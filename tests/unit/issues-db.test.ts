@@ -211,7 +211,7 @@ describe.skipIf(!hasDb)("issues service (database)", () => {
     expect(plain.autoData).toBeNull();
 
     // Attached: the server rebuilds it from the element for its kind (no text specs for an icon).
-    const forged = { kind: "text" as const, nodeId: "x", name: "x", box: element.box, font: { family: "Arial", style: "Bold", weight: 700, size: 99, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", colorName: null, styleName: null };
+    const forged = { kind: "text" as const, nodeId: "x", name: "x", box: { x: 48, y: 164, w: 24, h: 24 }, font: { family: "Arial", style: "Bold", weight: 700, size: 99, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", colorName: null, styleName: null };
     const issue = await createIssue(project, pin({ elementName: "Close icon", element, expectedSpecs: forged }), "Tester");
     expect(issue.expectedSpecs).toEqual({ kind: "layer", nodeKind: "icon", nodeId: "I1:12;5:1", name: "Close icon", box: element.box, fill: { hex: "#FFFFFF", name: null } });
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { exportSchema } from "@shared/export-schema";
-import type { Annotations } from "@shared/package-schema";
 import { renderBrief } from "@/lib/exports/brief";
 import { COMPARE_TILE_MAX_HEIGHT, compareLayout, tileRows } from "@/lib/exports/compare";
 import { CROP_PADDING, cropPlan } from "@/lib/exports/crop";

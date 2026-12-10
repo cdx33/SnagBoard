@@ -74,7 +74,6 @@ export async function loadExportData(
     buildShots: s.buildShots,
     designContext: contexts.get(s.key) ?? null,
   }));
-  const screenByKey = new Map(screens.map((s) => [s.key, s]));
   const sorted = sortExportIssues(issueList, screens, rows.categories);
 
   const repliesByIssue = new Map<string, ExportReply[]>();
@@ -99,9 +98,6 @@ export async function loadExportData(
     void replyCount;
     void severityConfirmed;
     void progress;
-    const screen = screenByKey.get(i.screenKey);
-    const current = i.buildPlatform ? (screen?.buildShots[i.buildPlatform] ?? null) : null;
-    const shot = i.target === "build" ? (current?.id === i.buildShotId ? current : null) : null;
     return {
       ...i,
       feature: featureId ? (featureRefs.get(featureId) ?? null) : null,
