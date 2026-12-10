@@ -21,7 +21,7 @@ export default async function StepPage({ params, searchParams }: PageProps<"/p/[
   const { slug, screenKey } = await params;
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
-  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
+  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} slug={project.slug} copying={project.copiedFrom?.progress !== undefined} />;
 
   const [data, issues, isTeam] = await Promise.all([getStepData(project), listScreenIssues(project, screenKey), getTeam()]);
   if (data.screens.length === 0) return <ProjectEmpty name={project.name} />;

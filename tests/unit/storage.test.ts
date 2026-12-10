@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createStorage, storageConfigFromEnv } from "@/server/storage/create";
 import { createLocalStorage, localPath } from "@/server/storage/local";
 import { localUploadQuery, verifyLocalUpload } from "@/server/storage/local-signing";
@@ -81,6 +81,16 @@ describe("local driver", () => {
     await expect(storage.deletePrefix("projects/p2")).rejects.toThrow();
   });
 
+  it("copies a file inside the store, keeps the original, and reports a missing source", async () => {
+    await storage.put("projects/c1/screens/1-1.webp", new Uint8Array([1, 2, 3]), "image/webp");
+    expect(await storage.copy("projects/c1/screens/1-1.webp", "projects/c2/screens/1-1.webp")).toBe(true);
+    expect(await storage.head("projects/c2/screens/1-1.webp")).toEqual({ size: 3 });
+    await storage.deletePrefix("projects/c1/");
+    expect(await storage.head("projects/c2/screens/1-1.webp")).toEqual({ size: 3 });
+    expect(await storage.copy("projects/c1/screens/gone.webp", "projects/c3/screens/gone.webp")).toBe(false);
+    expect(await storage.head("projects/c3/screens/gone.webp")).toBeNull();
+  });
+
   it("never writes outside its folder", async () => {
     expect(() => localPath(dir, "../outside.txt")).toThrow();
     await expect(storage.put("a/../../x", new Uint8Array([1]), "text/plain")).rejects.toThrow();
@@ -121,6 +131,18 @@ describe("R2 driver (offline)", () => {
     const signed = await storage.presignPut({ key: "projects/p1/build/101-2-1.png", contentType: "image/png", size: 10, overwrite: false });
     expect(new URL(signed.url).searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;content-type;host;if-none-match");
     expect(signed.headers).toEqual({ "content-type": "image/png", "if-none-match": "*" });
+  });
+
+  it("copies server-side with CopyObject (no download) and reports a missing source", async () => {
+    const sent: { input: Record<string, unknown> }[] = [];
+    const send = vi.fn(async (command: { input: Record<string, unknown> }) => {
+      sent.push(command);
+      if (command.input.Key === "projects/b/missing.webp") throw Object.assign(new Error("nope"), { name: "NoSuchKey" });
+      return {};
+    });
+    const fake = createR2Storage({ driver: "r2", accountId: "a", accessKeyId: "k", secretAccessKey: "s", bucket: "snagboard", publicUrl: "https://files.example.com" }, { send } as never);
+    expect(await fake.copy("projects/a/screens/1-1.webp", "projects/b/screens/1-1.webp")).toBe(true);
+    expect(sent[0]!.input).toMatchObject({ Bucket: "snagboard", Key: "projects/b/screens/1-1.webp", CopySource: "snagboard/projects/a/screens/1-1.webp", MetadataDirective: "COPY" });
   });
 
   it("presigns against the jurisdiction endpoint when one is set", async () => {

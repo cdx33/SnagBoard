@@ -67,6 +67,7 @@ export const EVENT_TYPES = [
   "issues_sent",
   "changes_applied",
   "journey_marked",
+  "project_copied",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

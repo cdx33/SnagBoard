@@ -19,7 +19,7 @@ export default async function ProjectEntryPage({ params }: PageProps<"/p/[slug]"
   const { slug } = await params;
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
-  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
+  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} slug={project.slug} copying={project.copiedFrom?.progress !== undefined} />;
 
   const decision = decideEntry({
     lastKey: (await cookies()).get(LAST_SCREEN_COOKIE)?.value,

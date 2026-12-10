@@ -73,6 +73,17 @@ export type JourneyMarks = {
   /** Per round number. */
   handedOff?: Record<string, JourneyMark>;
 };
+/** B15.2 `projects.copiedFrom` (SPEC §4, §10.1): where a duplicate came from; `progress` is present while its files are still being copied. */
+export type CopiedFrom = {
+  projectId: string;
+  name: string;
+  slug: string;
+  /** The original's package id, put back on the copy once it is ready (while copying it is `copy:<id>` so it can't clash with an import). */
+  packageId: string;
+  at: string;
+  options: { issues: boolean; buildShots: boolean; progress: boolean };
+  progress?: { copied: number; total: number; missing: number };
+};
 export type FrameBox = { x: number; y: number; w: number; h: number };
 
 export const projects = pgTable(
@@ -107,6 +118,8 @@ export const projects = pgTable(
     featureDetection: jsonb().$type<FeatureDetection>(),
     /** B13: hand-marked journey stages (SPEC §4, §8.4); null = none. */
     journey: jsonb().$type<JourneyMarks>(),
+    /** B15.2: set on a duplicate (SPEC §10.1); null = not a copy. */
+    copiedFrom: jsonb().$type<CopiedFrom>(),
     createdBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

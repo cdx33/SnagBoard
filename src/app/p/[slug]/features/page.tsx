@@ -24,7 +24,7 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
   const initialShow = showParam === "not_checked" || showParam === "has_issues" ? showParam : "all";
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
-  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
+  if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} slug={project.slug} copying={project.copiedFrom?.progress !== undefined} />;
   const [data, screens, team, name] = await Promise.all([listProjectFeatures(project), listStepScreens(project.id), getTeam(), getDisplayName()]);
   if (screens.length === 0) return <ProjectEmpty name={project.name} />;
   const archived = project.status === "archived";
