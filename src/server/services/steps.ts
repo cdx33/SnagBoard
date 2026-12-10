@@ -1,7 +1,7 @@
 import "server-only";
 import { buildIssuesOnScreen, remeasureLater } from "../visual-facts";
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { parseDesignContext, type DesignContext } from "@shared/design-context";
+import { parseDesignContext, sharedComponentNotes, type DesignContext, type SharedNote } from "@shared/design-context";
 import { LIMITS, PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
 import { buildShotPrefix, type AddBuildShotBody, type PatchBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
@@ -13,6 +13,7 @@ import { countFoundIssues } from "../stats";
 import { requirePlatform } from "./platforms";
 import { listAssignees } from "./issues";
 import { getProjectBySlug } from "./projects";
+import { ownNotesCount } from "./design-notes";
 
 /** Step view data + writes (SPEC §6, B04). */
 
@@ -99,7 +100,7 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
   const { designContext, ...cols } = getTableColumns(screens);
   const [rows, shots] = await Promise.all([
     db
-      .select({ ...cols, notes: sql<number>`coalesce(jsonb_array_length(${screens.designContext}->'items'), 0)::int` })
+      .select({ ...cols, notes: ownNotesCount })
       .from(screens)
       .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
       .orderBy(asc(screens.position)),
@@ -161,6 +162,16 @@ export async function loadDesignContexts(projectId: string, keys?: readonly stri
     if (ctx) out.set(r.key, ctx);
   }
   return out;
+}
+
+/** The project's shared component notes (SPEC §1; step Notes tab), in screen order. */
+export async function loadSharedNotes(projectId: string): Promise<SharedNote[]> {
+  const rows = await getDb()
+    .select({ key: screens.key, ctx: screens.designContext })
+    .from(screens)
+    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt), isNotNull(screens.designContext)))
+    .orderBy(asc(screens.position));
+  return sharedComponentNotes(rows.map((r) => ({ key: r.key, designContext: parseDesignContext(r.ctx) })));
 }
 
 export async function getStepData(project: Project): Promise<StepData> {

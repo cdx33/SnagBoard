@@ -151,9 +151,17 @@ collects text; it never interprets it (feature matching happens in the app, SPEC
   the screen's x-range. Top to bottom. Left out: the TEXT node that is the screen's category heading, and a text equal
   to the screen's state label (both are already fields).
 - **Notes**: nodes named `/^(notes?|annotations?|sticky|stickies)\b/i` (FRAME, INSTANCE, COMPONENT, GROUP) or of type
-  `STICKY`, among the root's and sections' children. A note goes to every screen its box overlaps; one that overlaps
-  none goes to the nearest screen(s) whose edge is within 300 px (ties within 1 px all get it), so a note between two
+  `STICKY`, among the root's and sections' children. A note goes to every screen its box overlaps. One that overlaps
+  none and lies between a category's heading and that category's first row of screens is a **category note** (below).
+  Otherwise it goes to the nearest screen(s) whose edge is within 300 px (ties within 1 px all get it), so a note between two
   screens isn't repeated on both. Text = `characters` (STICKY) or the TEXT descendants of the note (top to bottom).
+- **Category notes** (`category_note`): a note that overlaps no screen, sits in the same container as a category's
+  screens, lies vertically between the category heading's bottom and the category's first row (the smallest screen
+  `y`; for a `section` category without a heading TEXT node, the section's top) and overlaps the category's column
+  horizontally (from min(heading x, leftmost screen x) to the rightmost screen edge, over all the category's scanned
+  screens). If several columns qualify, the largest horizontal overlap wins. It goes to every **included** screen of
+  that category; `nodeName` = the note's name. The heading is the container's TEXT node whose text equals the category
+  name.
 - **Dev Mode annotations**: `annotations[]` on the screen node and its visible layers, when the REST response has them
   (the REST API may not return them; then there are none). Text = `label`, else `labelMarkdown`; annotated properties
   are appended (`· shows: fills, width`); `nodeName` = the layer's name.
@@ -164,7 +172,7 @@ collects text; it never interprets it (feature matching happens in the app, SPEC
   or whose `client_meta` point (`x`, `y`) lies inside the screen's box. Replies are appended (`— Reply (handle): text`).
   `author` = the user's handle, `createdAt`, `resolved` = `resolved_at` is set.
 - Every text is trimmed and whitespace runs collapsed (line breaks kept), cut to 500 characters (`…`); at most 30 items
-  per screen in the order labels → notes → annotations → components → comments; an exact repeat of an earlier text is
+  per screen in the order labels → notes → category notes → annotations → components → comments; an exact repeat of an earlier text is
   dropped.
 
 ### Optional token-name enrichment (`--token-names tokens.json`)
@@ -214,12 +222,14 @@ on the spec requests; the retries handle them). `VARIANT_THRESHOLD = 0.90`. Simi
 | PLP - RELATED CATEGORIES ↔ PLP - DEFAULT | 0.941 | 0.144 | no |
 | Videowise screens (3 candidates) | ≤ 0.72 | ≤ 0.28 | no |
 
-**Measured in B15 (2026-12-10, `--comments --no-publish`):** 98 screens, 8.9 MB, ~2 min 50 s (warm cache).
-Design context: **47 of 98 screens** have notes, **56 items** (max 6 on one screen):
-- Component descriptions: **43** (43 screens: the `Product Grid Cell / SuperGrid` description on every grid screen).
+**Measured in B15 (2026-12-10, `--comments --no-publish`, with category notes):** 98 screens, 8.9 MB, ~2 min 35 s
+(warm cache). Design context: **all 98 screens** have notes, **154 items**:
+- Category notes: **98**. 9 `Note` instances sit under the category headings ("Editable via Support" — login, plp, pdp,
+  cart; "Some Content editable via Venn Apps Dashboard" / "editable via Venn Apps Dashboard" — onboarding, home, shop
+  menu, profile), so every included screen gets its category's note. The `app icon` note has no category with screens,
+  and the 2 notes by the placeholder sections only reach excluded screens.
+- Component descriptions: **43** (43 screens), all the same `Product Grid Cell / SuperGrid` text. The app shows it once
+  as shared component note **S1** (43 screens).
 - Dev Mode annotations: **13** (7 screens: PDP / cart / home slots; several carry Jira links, e.g. PROD-822…828).
-- Labels: **0** (nothing sits within 400 px above a screen; the category headings are excluded).
-- Notes: **0**. The page has 11 `Note` instances ("Editable via Support", "Some Content editable via Venn Apps
-  Dashboard", "Editable via Shopify"). Each sits under a category heading, 635–770 px above that category's first
-  screen row, so outside the 300 px rule; two more are next to the excluded placeholder sections.
+- Labels and other notes: **0** (nothing sits within 400 px above a screen; the category headings are excluded).
 - Comments: skipped. The token lacks `file_comments:read`, so the build warned "Comments skipped …".

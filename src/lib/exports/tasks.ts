@@ -1,5 +1,5 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
-import { designNotesBlock } from "@shared/design-context";
+import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotesUsed, type SharedNote } from "@shared/design-context";
 import { cropUrl, featureText, filterText, issueUrl, linkPlatform, projectUrl, snagId, STATUS_WORD, utcStamp, whereText } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
@@ -16,7 +16,7 @@ function platformLine(d: ExportDataset, i: ExportIssue): string {
   return list.map((p) => `${PLATFORM_LABEL[p.platform]} (${STATUS_WORD[p.status]})`).join(", ");
 }
 
-function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined, n: number): string[] {
+function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined, n: number, shared: readonly SharedNote[]): string[] {
   const p = linkPlatform(d, i);
   const lines = [
     `## Task ${n} — ${snagId(i.number)} · ${i.severity} · ${screen?.displayName ?? "Unknown screen"} › ${i.elementName}`,
@@ -28,7 +28,7 @@ function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined
     `- **Where:** ${whereText(i)}`,
     `- **Expected (design specs):** ${i.expected ?? "— (see the Figma frame)"}`,
     ...(i.measured ? [`- **Measured:** ${i.measured}`] : []),
-    ...designNotesBlock(screen?.designContext, { compact: true }),
+    ...designNotesBlock(screen?.designContext, { compact: true, shared }),
     "- **Problem:**",
     ...i.body.split(/\r?\n/).map((line) => (line.trim() === "" ? "  >" : `  > ${line}`)),
   ];
@@ -53,7 +53,9 @@ export function renderTasks(d: ExportDataset): string {
     `<!-- ${TASKS_FORMAT} -->`,
     "",
   ];
+  const shared = sharedComponentNotes(d.screens);
+  out.push(...sharedNotesSection(sharedNotesUsed(shared, d.issues.map((i) => i.screenKey)), { compact: true }));
   if (d.issues.length === 0) out.push("No issues match this filter.", "");
-  d.issues.forEach((i, n) => out.push(...task(d, i, screenByKey.get(i.screenKey), n + 1), ""));
+  d.issues.forEach((i, n) => out.push(...task(d, i, screenByKey.get(i.screenKey), n + 1, shared), ""));
   return `${out.join("\n").replace(/\n+$/, "")}\n`;
 }

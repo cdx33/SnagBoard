@@ -119,7 +119,7 @@ describe("detectScreen", () => {
 });
 
 describe("detectScreen with design notes (B15, SPEC §8.3)", () => {
-  const ctx = (items: { source: "label" | "note" | "annotation" | "component" | "comment"; text: string }[]) => ({
+  const ctx = (items: { source: "label" | "note" | "category_note" | "annotation" | "component" | "comment"; text: string }[]) => ({
     section: null,
     heading: null,
     items: items.map((i) => ({ ...i, nodeId: "9:9" })),
@@ -148,6 +148,10 @@ describe("detectScreen with design notes (B15, SPEC §8.3)", () => {
     expect(r.occurrences.map((o) => [o.featureId, o.via])).toEqual([["push", "annotation"]]);
     expect(r.occurrences[0]!.matchedName).toHaveLength(120);
     expect(r.unmapped).toEqual([]);
+  });
+  it("matches category notes like notes", () => {
+    const r = detectScreen({ key: "1-1", figmaName: "X", annotations: ann(), context: ctx([{ source: "category_note", text: "Every cart shows GWP" }]) }, compiled, new Set());
+    expect(r.occurrences.map((o) => [o.featureId, o.via])).toEqual([["gwp", "category_note"]]);
   });
   it("falls back to the annotations' designContext (import wizard)", () => {
     const a = ann({ designContext: ctx([{ source: "component", text: "Multi threshold progress" }]) });

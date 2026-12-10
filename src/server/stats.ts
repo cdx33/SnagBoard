@@ -6,6 +6,7 @@ import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFiel
 import { FEATURE_STATUSES, statusOn, type FeaturePlatformStates, type FeatureStatus } from "@shared/features";
 import type { CategoryStat, FeatureStats, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
 import { getDb } from "./db";
+import { ownNotesCount } from "./services/design-notes";
 import { buildShots, categories, events, issues, screens, type Project } from "./db/schema";
 
 /**
@@ -377,7 +378,7 @@ export async function loadStatsRows(project: Project) {
         thumbUrl: screens.thumbUrl,
         thumbW: screens.thumbW,
         thumbH: screens.thumbH,
-        notes: sql<number>`coalesce(jsonb_array_length(${screens.designContext}->'items'), 0)::int`,
+        notes: ownNotesCount,
       })
       .from(screens)
       .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)))

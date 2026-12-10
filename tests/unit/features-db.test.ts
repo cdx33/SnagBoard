@@ -6,7 +6,7 @@ import { getDb } from "@/server/db";
 import { categories, featureCatalogue, projectFeatures, projects, screens, type Project } from "@/server/db/schema";
 import { projectRevision } from "@/server/revision";
 import { addState, createFeature, listCatalogue } from "@/server/services/catalogue";
-import { listStepScreens, loadDesignContexts } from "@/server/services/steps";
+import { listStepScreens, loadDesignContexts, loadSharedNotes } from "@/server/services/steps";
 import {
   attachToScreen,
   detachOccurrence,
@@ -228,6 +228,24 @@ describe.skipIf(!hasDb)("features (database)", () => {
 
     await refreshDesignData(project, [{ key: B, annotationsUrl: `https://example.invalid/${TAG}/${B}.json` }]);
     expect((await listStepScreens(project.id)).find((s) => s.key === B)?.notes).toBe(0);
+  });
+
+  it("a component description on 2 screens is shared: not counted per screen, listed once (B15)", async () => {
+    const desc = { source: "component" as const, text: `${TAG} grid cell description`, nodeId: "9:5", nodeName: "Grid cell" };
+    const cat = { source: "category_note" as const, text: "Editable via Support", nodeId: "9:6", nodeName: "Note" };
+    await refreshDesignData(project, [
+      { key: A, annotationsUrl: `https://example.invalid/${TAG}/${A}.json`, designContext: { section: null, heading: "Test", items: [cat, desc] } },
+      { key: B, annotationsUrl: `https://example.invalid/${TAG}/${B}.json`, designContext: { section: null, heading: "Test", items: [desc] } },
+    ]);
+    const listed = await listStepScreens(project.id);
+    expect(listed.find((s) => s.key === A)?.notes).toBe(1); // the category note; the shared description isn't counted
+    expect(listed.find((s) => s.key === B)?.notes).toBe(0);
+    expect(await loadSharedNotes(project.id)).toEqual([{ id: "S1", componentName: "Grid cell", text: desc.text, nodeId: "9:5", screenKeys: [A, B] }]);
+
+    // Only on one screen again: it is that screen's own note.
+    await refreshDesignData(project, [{ key: B, annotationsUrl: `https://example.invalid/${TAG}/${B}.json` }]);
+    expect((await listStepScreens(project.id)).find((s) => s.key === A)?.notes).toBe(2);
+    expect(await loadSharedNotes(project.id)).toEqual([]);
   });
 
   it("From the design: addState appends once, case-insensitive", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { annotationsSchema } from "@shared/package-schema";
 import { designContextSchema, type DesignContextItem } from "@shared/design-context";
-import { canvasContext, edgeDistance, matchComments, mergeContext, nodeText, placeOf, screenContext, type ContextScreen } from "./context";
+import { canvasContext, categoryColumns, edgeDistance, matchComments, mergeContext, nodeText, placeOf, screenContext, type ContextScreen } from "./context";
 import type { DetectedCategory } from "./detect";
 import { FigmaClient, FigmaError } from "./figma-client";
 import type { FigmaComment, FigmaNode } from "./figma-types";
@@ -210,13 +210,75 @@ describe("comments call", () => {
   });
 });
 
+describe("canvasContext (category notes)", () => {
+  // Two categories side by side: pdp (heading at y 500) and cart (heading at y 500, x 2000); first rows at y 1000.
+  const P1 = screen("301:1", 0, 1000);
+  const P2 = screen("301:2", 530, 1000);
+  const P3 = screen("301:3", 0, 2100, { include: false }); // second row, excluded
+  const K1 = screen("301:4", 2000, 1000, { categoryKey: "c3" });
+  const cats: DetectedCategory[] = [
+    { key: "c1", name: "pdp (product display page)", order: 1, source: "heading" },
+    { key: "c3", name: "cart", order: 3, source: "heading" },
+    { key: "c2", name: "Cart", order: 2, source: "section" },
+  ];
+  const S1 = screen("301:5", 5000, 1000, { categoryKey: "c2" });
+  const page: FigmaNode = frame("300:1", "Page", 0, 0, 0, 0, [], "CANVAS");
+  page.children = [
+    ...[P1, P2, P3, K1].map((s) => frame(s.figmaNodeId, s.key, s.frame.x, s.frame.y, 430, 932)),
+    text("3:1", "pdp (product display page)", 20, 500),
+    text("3:2", "cart", 2000, 500),
+    frame("3:3", "Note", 0, 650, 900, 80, [text("3:4", "Editable via Support", 10, 660)], "INSTANCE"), // pdp column, between
+    frame("3:5", "Note", 1800, 700, 600, 80, [text("3:6", "Editable via the CMS", 1810, 710)], "INSTANCE"), // spans both; cart overlap wins
+    frame("3:7", "Note", 0, 950, 200, 40, [text("3:8", "Overlaps nothing, inside 300 px", 10, 955)], "INSTANCE"), // between: still category
+    frame("3:9", "Note", 0, 1940, 200, 40, [text("3:10", "Below the first row", 10, 1945)], "INSTANCE"), // normal rule
+    frame("3:11", "Note", 600, 1500, 200, 40, [text("3:12", "On P2", 610, 1505)], "INSTANCE"), // overlaps P2: normal rule
+    frame("3:13", "Note", 0, 300, 200, 40, [text("3:14", "Above the heading", 10, 305)], "INSTANCE"), // not between
+    {
+      id: "400:1",
+      name: "Cart",
+      type: "SECTION",
+      absoluteBoundingBox: { x: 4900, y: 0, width: 800, height: 3000 },
+      children: [frame(S1.figmaNodeId, "CART", 5000, 1000, 430, 932), frame("4:1", "Note", 5000, 100, 300, 60, [text("4:2", "Section note", 5010, 110)], "INSTANCE")],
+    },
+  ];
+  const out = canvasContext(page, [P1, P2, P3, K1, S1], cats);
+  const cat = (key: string) => (out.get(key) ?? []).filter((i) => i.source === "category_note").map((i) => i.text);
+
+  it("gives a note between the heading and the first row to every included screen of the category", () => {
+    expect(cat("301-1")).toEqual(["Editable via Support", "Overlaps nothing, inside 300 px"]);
+    expect(cat("301-2")).toEqual(["Editable via Support", "Overlaps nothing, inside 300 px"]);
+    expect(out.has("301-3")).toBe(false);
+    expect(out.get("301-1")!.find((i) => i.source === "category_note")).toMatchObject({ nodeId: "3:3", nodeName: "Note" });
+  });
+
+  it("picks the column with the largest horizontal overlap", () => {
+    expect(cat("301-4")).toEqual(["Editable via the CMS"]);
+    expect(cat("301-1")).not.toContain("Editable via the CMS");
+  });
+
+  it("keeps the normal rule for notes on a screen, below the first row or above the heading", () => {
+    const notes = (key: string) => (out.get(key) ?? []).filter((i) => i.source === "note").map((i) => i.text);
+    expect(notes("301-1")).toEqual(["Below the first row"]);
+    expect(notes("301-2")).toEqual(["On P2"]);
+    expect([...out.values()].flat().some((i) => i.text === "Above the heading")).toBe(false);
+  });
+
+  it("uses the section's top when a section category has no heading", () => {
+    expect(cat("301-5")).toEqual(["Section note"]);
+    expect(categoryColumns(page, [S1], cats)).toEqual([expect.objectContaining({ categoryKey: "c2", top: 0, firstRowY: 1000 })]);
+  });
+});
+
 describe("sample package design notes", () => {
   it("carries a label, a note, an annotation and a component description that validate", async () => {
     const pkg = await buildSample();
     const read = (key: string) => annotationsSchema.parse(JSON.parse(String(pkg.files.get(`annotations/${key}.json`)))).designContext;
     expect(read("101-3")?.items).toEqual([expect.objectContaining({ source: "note", text: expect.stringContaining("Sale price") })]);
     expect(read("101-2")?.items).toEqual([expect.objectContaining({ source: "annotation", nodeName: "Get started" })]);
-    expect(read("101-5")?.items.map((i) => i.source)).toEqual(["label", "component"]);
+    expect(read("101-5")?.items.map((i) => i.source)).toEqual(["label", "category_note", "component"]);
+    expect(read("101-6")?.items.map((i) => i.source)).toEqual(["category_note", "component"]);
+    // The same GWP description on both CARTs: the app shows it once as a shared component note.
+    expect(read("101-5")?.items.at(-1)?.text).toBe(read("101-6")?.items.at(-1)?.text);
     expect(read("101-1")).toEqual({ section: null, heading: "onboarding", items: [] });
   });
 });
