@@ -26,7 +26,7 @@ export function ElementBreadcrumb({
   const chain = nodes && node && onPick ? lineage(nodes, node.index) : null;
   const tag = elementSourceTag(element);
   return (
-    <p data-testid={testId} data-node={element.nodeId ?? undefined} className="flex min-w-0 flex-wrap items-center gap-x-0.5 text-xs leading-5">
+    <div data-testid={testId} data-node={element.nodeId ?? undefined} className="flex min-w-0 flex-wrap items-center gap-x-0.5 text-xs leading-5">
       <NodeKindIcon kind={element.kind} type={element.type} className="text-muted-foreground mr-0.5" />
       {chain && nodes && node && onPick ? (
         <nav aria-label="Element levels" className="contents">
@@ -54,7 +54,7 @@ export function ElementBreadcrumb({
       )}
       {element.kind && element.box ? (
         <span className="text-muted-foreground tabular-nums">
-          ({element.kind} · {formatPx(element.box.w)}×{formatPx(element.box.h)})
+          {` (${element.kind} · ${formatPx(element.box.w)}×${formatPx(element.box.h)})`}
         </span>
       ) : null}
       {tag ? (
@@ -68,6 +68,6 @@ export function ElementBreadcrumb({
           {tag}
         </span>
       ) : null}
-    </p>
+    </div>
   );
 }

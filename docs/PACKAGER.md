@@ -248,3 +248,10 @@ on the spec requests; the retries handle them). `VARIANT_THRESHOLD = 0.90`. Simi
 - Dev Mode annotations: **13** (7 screens: PDP / cart / home slots; several carry Jira links, e.g. PROD-822…828).
 - Labels and other notes: **0** (nothing sits within 400 px above a screen; the category headings are excluded).
 - Comments: skipped. The token lacks `file_comments:read`, so the build warned "Comments skipped …".
+
+**Measured in B16 (2026-12-10, `--no-publish`):** 98 screens, **9.1 MB** (was 8.9 MB), ~2 min 50 s. Element tree on
+**all 98 screens**: **8,762 nodes** (container 3,434 · shape 1,973 · text 1,684 · icon 990 · image 681), median 84 nodes
+per screen. Tree JSON is **1.6 MB in total**; the largest screen (`101-17336`) is **68 KB / 376 nodes**, far below the 2 MB
+warning, so no warnings. Nested ids check: the PDP accordion chevron `I101:596;101:3980` (PDP - DEFAULT › … › App
+Accordion Buttons › PrimeNG Icons v5.0.0) resolves through `GET /v1/files/<key>/nodes`; its app link is
+`…/?node-id=I101-596%3B101-3980` (opening it in Figma is checked by a person at hand-off).
