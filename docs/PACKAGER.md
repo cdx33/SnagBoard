@@ -138,6 +138,21 @@ outside the frame. Ignore by default: subtrees named `/^(status bar|home indicat
   (`Type=Reached`), else `variant` is null. The app matches these names against the feature catalogue
   (SPEC §8.3) — the packager never knows about features.
 
+- **Tree** (B16, optional key `tree`, package `version` stays 1) → `tree.nodes[]`: one pre-order walk of the same
+  subtree with the same visibility and ignored-subtree rules, but **no depth or type limit** (vectors, boolean ops,
+  instances' children). Clipping: the frame, and every ancestor with `clipsContent`, clip the visible box (`vb`, written
+  only when it differs from `b`); a node whose visible box is empty is dropped with its subtree. Kind and spec rules in
+  PACKAGE-FORMAT §1. Auto layout from `layoutMode`, `paddingTop/Right/Bottom/Left`, `itemSpacing`,
+  `primaryAxisAlignItems`, `counterAxisAlignItems`; radius from `rectangleCornerRadii`, else `cornerRadius`; shadows
+  from visible `DROP_SHADOW` / `INNER_SHADOW` effects; image fills from `fills[type=IMAGE].scaleMode`; variant props
+  from `componentProperties` (VARIANT entries); text align from `style.textAlignHorizontal`. Above 2 MB of JSON for a
+  screen the build warns `Screen <name>: element tree is 2.4 MB`. Figma variables are not read (Enterprise API) — names
+  come from styles and `--token-names`, as for `colors`.
+- **Node links** (app side): `https://www.figma.com/design/<fileKey>/?node-id=<id>` with every `:` → `-` and the id
+  URL-encoded, so an instance child `I101:541;12:3` becomes `node-id=I101-541%3B12-3` (the form Figma's own
+  "Copy link to selection" produces). The thread also offers the frame link as a fallback. Nested link check on the real
+  file: see PROGRESS.md (B16).
+
 ## Design context (B15)
 
 Per included screen, written into `annotations/<key>.json` as `designContext` (PACKAGE-FORMAT §1). The packager only

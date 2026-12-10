@@ -7,6 +7,9 @@
  * does), a Dev Mode annotation on WELCOME's button and a description on the GWP component set (used on both CARTs, so
  * the app shows it once as a shared component note). A category note sits under the "cart & wishlist" heading, above
  * its first row.
+ * Element tree (B16): the long PDP's Details block holds a "Size card" (auto layout, shadow) with a text, an "Add button"
+ * instance (Button, Type=Secondary; auto layout) that contains an `ic_heart` icon instance (a vector inside) and a
+ * label, and a "Swatch image" with an image fill.
  * Deterministic: same code → same bytes.
  */
 import sharp from "sharp";
@@ -42,6 +45,22 @@ interface Block {
   component?: SampleComponent;
   /** Dev Mode annotation label on the block. */
   annotation?: string;
+  /** More children (frame px, relative to the screen's top-left) — B16 element tree. */
+  extra?: Nested[];
+}
+
+/** A nested node of the sample tree, in frame px (B16). */
+interface Nested {
+  id: string;
+  name: string;
+  type: string;
+  box: [number, number, number, number];
+  color?: string;
+  radius?: number;
+  text?: string;
+  componentId?: string;
+  props?: FigmaNode;
+  children?: Nested[];
 }
 
 const GALLERY: SampleComponent = { id: "20:1", name: "image-VGallery" };
@@ -49,7 +68,75 @@ const STICKY_CTA: SampleComponent = { id: "20:2", name: "Sticky CTA" };
 const GWP_CELL: SampleComponent = { id: "20:3", name: "Type=Reached", set: "SuperListCell-GWP", description: "Shows the free gift progress in the cart." };
 const REVIEWS: SampleComponent = { id: "20:4", name: "PDP REVIEWS" };
 const START_BUTTON: SampleComponent = { id: "20:5", name: "Start Button" };
-const COMPONENTS = [GALLERY, STICKY_CTA, GWP_CELL, REVIEWS, START_BUTTON];
+const BUTTON: SampleComponent = { id: "20:6", name: "Type=Secondary", set: "Button" };
+const HEART: SampleComponent = { id: "20:7", name: "Icon/Heart" };
+const COMPONENTS = [GALLERY, STICKY_CTA, GWP_CELL, REVIEWS, START_BUTTON, BUTTON, HEART];
+
+const label = (id: string, text: string, box: Nested["box"]): Nested => ({ id, name: text, type: "TEXT", box, text, color: "#542338" });
+
+/** The long PDP's Details content (B16 element tree; drawn into its image too). */
+const SIZE_CARD: Nested[] = [
+  {
+    id: "I101:4;30:1",
+    name: "Size card",
+    type: "FRAME",
+    box: [40, 800, 350, 120],
+    color: "#FFFFFF",
+    radius: 12,
+    props: {
+      id: "",
+      name: "",
+      type: "",
+      layoutMode: "VERTICAL",
+      paddingTop: 16,
+      paddingRight: 16,
+      paddingBottom: 16,
+      paddingLeft: 16,
+      itemSpacing: 8,
+      primaryAxisAlignItems: "MIN",
+      counterAxisAlignItems: "MIN",
+      effects: [{ type: "DROP_SHADOW", color: { r: 0, g: 0, b: 0, a: 0.08 }, offset: { x: 0, y: 2 }, radius: 8 }],
+    },
+    children: [
+      label("I101:4;30:2", "Size guide", [56, 816, 200, 16]),
+      {
+        id: "I101:4;30:3",
+        name: "Add button",
+        type: "INSTANCE",
+        componentId: BUTTON.id,
+        box: [56, 848, 200, 48],
+        color: "#542338",
+        radius: 8,
+        props: {
+          id: "",
+          name: "",
+          type: "",
+          componentProperties: { Type: { type: "VARIANT", value: "Secondary" } },
+          layoutMode: "HORIZONTAL",
+          paddingTop: 12,
+          paddingRight: 16,
+          paddingBottom: 12,
+          paddingLeft: 16,
+          itemSpacing: 8,
+          primaryAxisAlignItems: "CENTER",
+          counterAxisAlignItems: "CENTER",
+        },
+        children: [
+          {
+            id: "I101:4;30:3;7:1",
+            name: "ic_heart",
+            type: "INSTANCE",
+            componentId: HEART.id,
+            box: [72, 860, 24, 24],
+            children: [{ id: "I101:4;30:3;7:2", name: "Vector", type: "VECTOR", box: [76, 864, 16, 16], color: "#FFFFFF" }],
+          },
+          { ...label("I101:4;30:3;7:3", "Save", [104, 864, 100, 16]), color: "#FFFFFF" },
+        ],
+      },
+    ],
+  },
+  { id: "I101:4;30:4", name: "Swatch image", type: "RECTANGLE", box: [40, 940, 160, 160], radius: 8, props: { id: "", name: "", type: "", fills: [{ type: "IMAGE", scaleMode: "FILL", imageRef: "sample" }] } },
+];
 
 /** The `components` / `componentSets` maps Figma returns next to the nodes. */
 const COMPONENT_INDEX: ComponentIndex = {
@@ -94,7 +181,7 @@ const SCREENS: SampleScreen[] = [
     y: 0,
     height: 2000,
     background: "#F8F4F2",
-    blocks: [...pdpBlocks, { y: 760, h: 600, color: "#E9DCD5", label: "Details" }, { y: 1400, h: 500, color: "#D8C3B8", label: "Reviews", component: REVIEWS }],
+    blocks: [...pdpBlocks, { y: 760, h: 600, color: "#E9DCD5", label: "Details", extra: SIZE_CARD }, { y: 1400, h: 500, color: "#D8C3B8", label: "Reviews", component: REVIEWS }],
   },
   { id: "101:5", name: "CART", label: null, category: "c3", x: 4000, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item", component: GWP_CELL }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
   { id: "101:6", name: "CART", label: null, category: "c3", x: 4500, y: 0, height: H, background: "#FFFFFF", blocks: [header("#542338"), { y: 140, h: 160, color: "#E9DCD5", label: "Line item", component: GWP_CELL }, { y: 760, h: 56, color: "#1F1F1F", label: "Checkout" }] },
@@ -113,12 +200,48 @@ const hexToFigma = (hex: string) => ({
   a: 1,
 });
 
+function nestedRects(list: Nested[], scale: number): string {
+  return list
+    .map((n) => {
+      const [x, y, w, h] = n.box.map((v) => v * scale);
+      const fill = n.type === "RECTANGLE" ? "#B98A74" : n.color;
+      const rect = fill && n.type !== "TEXT" ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(n.radius ?? 0) * scale}" fill="${fill}"/>` : "";
+      const text = n.type === "TEXT" && n.color ? `<rect x="${x}" y="${y + 3 * scale}" width="${w * 0.6}" height="${h - 6 * scale}" fill="${n.color}"/>` : "";
+      return rect + text + nestedRects(n.children ?? [], scale);
+    })
+    .join("");
+}
+
 async function render(s: SampleScreen, scale: 1 | 2): Promise<Buffer> {
   const rects = s.blocks
-    .map((b) => `<rect x="${24 * scale}" y="${b.y * scale}" width="${(W - 48) * scale}" height="${b.h * scale}" rx="${8 * scale}" fill="${b.color}"/>`)
+    .map((b) => `<rect x="${24 * scale}" y="${b.y * scale}" width="${(W - 48) * scale}" height="${b.h * scale}" rx="${8 * scale}" fill="${b.color}"/>${nestedRects(b.extra ?? [], scale)}`)
     .join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * scale}" height="${s.height * scale}"><rect width="100%" height="100%" fill="${s.background}"/>${rects}</svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+function nestedNode(s: SampleScreen, n: Nested): FigmaNode {
+  const { id: _id, name: _name, type: _type, ...props } = n.props ?? { id: "", name: "", type: "" };
+  void _id;
+  void _name;
+  void _type;
+  return {
+    ...props,
+    id: n.id,
+    name: n.name,
+    type: n.type,
+    absoluteBoundingBox: { x: s.x + n.box[0], y: s.y + n.box[1], width: n.box[2], height: n.box[3] },
+    ...(n.componentId ? { componentId: n.componentId } : {}),
+    ...(n.radius !== undefined ? { cornerRadius: n.radius } : {}),
+    ...(n.color && !props.fills ? { fills: [{ type: "SOLID", color: hexToFigma(n.color) }] } : {}),
+    ...(n.type === "TEXT"
+      ? {
+          characters: n.text ?? n.name,
+          style: { fontFamily: "Gotham", fontPostScriptName: "Gotham-Book", fontWeight: 400, fontSize: 14, lineHeightPx: 16, letterSpacing: 0, textAlignHorizontal: "LEFT" },
+        }
+      : {}),
+    ...(n.children ? { children: n.children.map((c) => nestedNode(s, c)) } : {}),
+  };
 }
 
 /** A small Figma-like tree so the sample's annotations come from the real annotation code. */
@@ -148,6 +271,7 @@ function tree(s: SampleScreen): FigmaNode {
           fills: [{ type: "SOLID", color: hexToFigma("#FFFFFF") }],
           styles: { text: "S:font-bold" },
         },
+        ...(b.extra ?? []).map((n) => nestedNode(s, n)),
       ],
     })),
   };

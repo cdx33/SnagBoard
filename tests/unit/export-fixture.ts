@@ -79,6 +79,7 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  element: null,
   visualFacts: null,
   measured: null,
   feature: null,

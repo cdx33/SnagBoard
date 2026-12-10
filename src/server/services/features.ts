@@ -79,6 +79,7 @@ export async function detectFeatures(project: Project): Promise<DetectSummary> {
     at: new Date().toISOString(),
     screens: result.summary.totalScreens,
     screensWithComponents: result.summary.screensWithComponents,
+    screensWithTree: result.summary.screensWithTree,
     unmapped: unmappedCount(result.unmapped),
   };
   const statements = [

@@ -3,6 +3,7 @@ import { customAlphabet } from "nanoid";
 import pLimit from "p-limit";
 import type { Annotations } from "@shared/package-schema";
 import { buildAnnotations } from "./annotations";
+import { TREE_WARN_BYTES, treeBytes } from "./tree";
 import { canvasContext, findNotes, matchComments, mergeContext, placeOf, screenContext, type ScreenContextResult } from "./context";
 import { assemblePackage, type AssembledPackage, type Render } from "./assemble";
 import { FigmaClient, FigmaError } from "./figma-client";
@@ -83,7 +84,7 @@ export async function runBuild(opts: BuildOptions): Promise<BuildResult> {
     categories: scan.categories,
     screens: scan.screens,
     excluded: scan.excluded,
-    warnings: [...scan.warnings, ...contextWarnings, ...warnings],
+    warnings: [...scan.warnings, ...contextWarnings, ...treeWarnings(screens, annotations), ...warnings],
     renders,
     annotations,
     tokens,
@@ -96,6 +97,18 @@ export async function runBuild(opts: BuildOptions): Promise<BuildResult> {
   const zip = await writePackageZip(pkg.manifest, pkg.files);
   await assertValidPackageZip(zip);
   return { ...pkg, zip };
+}
+
+/** PACKAGE-FORMAT §1 `tree`: warn when a screen's element tree is larger than 2 MB of JSON (B16). */
+export function treeWarnings(screens: readonly { key: string; displayName: string }[], annotations: Map<string, Annotations>): string[] {
+  const out: string[] = [];
+  for (const s of screens) {
+    const tree = annotations.get(s.key)?.tree;
+    if (!tree) continue;
+    const bytes = treeBytes(tree);
+    if (bytes > TREE_WARN_BYTES) out.push(`Screen ${s.displayName}: element tree is ${(bytes / 1024 / 1024).toFixed(1)} MB`);
+  }
+  return out;
 }
 
 async function fetchAnnotations(

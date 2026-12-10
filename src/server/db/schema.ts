@@ -27,6 +27,7 @@ import {
 import type { ImportPlan } from "@/lib/import/schemas";
 import type { PlatformState } from "@/lib/issues/platforms";
 import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
+import type { IssueElement } from "@shared/element";
 import { FEATURE_KINDS, FEATURE_SOURCES, type FeaturePlatformStates } from "@shared/features";
 import type { VisualFacts } from "@shared/visual-facts";
 import type { BaselineInfo, SetupSteps } from "@shared/claude-setup";
@@ -63,6 +64,8 @@ export type FeatureDetection = {
   at: string;
   screens: number;
   screensWithComponents: number;
+  /** B16: screens whose annotations carry the element tree; absent = detected before B16 (treated as 0). */
+  screensWithTree?: number;
   /** B13: unmapped component count at the last detection or unmapped-list read; absent = unknown. */
   unmapped?: number;
 };
@@ -258,6 +261,8 @@ export const issues = pgTable(
     type: issueTypeEnum(),
     /** The annotated element the issue was created over (SPEC §4), frame px. */
     expectedSpecs: jsonb().$type<ExpectedSpecs>(),
+    /** B16: the design node the issue is about (SPEC §4 `element`), with its spec from Figma; null = name only. */
+    element: jsonb().$type<IssueElement>(),
     lastSentAt: timestamp({ withTimezone: true }),
     lastSentTo: text(),
     /** B11: the feature this issue is about (SPEC §6.2). */

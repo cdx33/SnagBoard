@@ -1,5 +1,6 @@
 import type { VisualFacts } from "@shared/visual-facts";
 import type { IssueShape, IssueSource, IssueStatus, IssueTarget, IssueType, Platform, Severity } from "@shared/constants";
+import type { IssueElement } from "@shared/element";
 import type { ExpectedSpecs } from "@shared/expected-specs";
 import type { IssuePlatformDto } from "./platforms";
 
@@ -33,6 +34,8 @@ export interface IssueDto {
   type: IssueType | null;
   /** The annotated element the issue was created over (SPEC §6.2 "Expected"); null when none. */
   expectedSpecs: ExpectedSpecs | null;
+  /** B16: the design node the issue is about, with its spec from Figma (SPEC §4); null = name only. */
+  element: IssueElement | null;
   /** B14: measured on the build shot (SPEC §9.4); null = design-side or not measured yet. */
   visualFacts: VisualFacts | null;
   /** Catalogue feature the issue belongs to (SPEC §6.2); null when none. */

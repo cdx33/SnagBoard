@@ -113,6 +113,26 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
     { "nodeId": "I101:540;12:3", "name": "GWP cell", "componentName": "SuperListCell-GWP",
       "variant": "Type=Reached", "box": { "x": 16, "y": 820, "w": 398, "h": 96 } }
   ],
+  "tree": {                                                 // optional (packages made before B16 have none)
+    "v": 1,
+    "nodes": [                                              // pre-order: a parent always comes before its children
+      { "id": "101:540", "p": -1, "n": "Header", "t": "FRAME", "k": "container",
+        "b": [0, 54, 430, 56],                              // x, y, w, h in frame px (absoluteBoundingBox − frame origin)
+        "s": { "f": ["#FFFFFF"], "fn": "Surface/White", "r": [0, 0, 12, 12], "st": "#E5E5E5", "sw": 1,
+               "al": { "d": "H", "p": [8, 16, 8, 16], "g": 12, "pa": "SPACE_BETWEEN", "ca": "CENTER" },
+               "fx": [ { "t": "drop", "c": "#00000014", "x": 0, "y": 2, "bl": 8 } ] } },
+      { "id": "101:560", "p": 0, "n": "Title", "t": "TEXT", "k": "text", "b": [16, 70, 200, 24],
+        "s": { "ff": "Gotham", "fs": "Medium", "fw": 500, "sz": 14, "lh": 14, "ls": 1, "tc": "UPPER", "ta": "LEFT",
+               "col": "#542338", "op": 1, "sn": "Font Group/Fonts/Bold", "ch": "SECOND SKIN NATURAL GLOW" } },
+      { "id": "I101:541;12:3", "p": 0, "n": "Close icon", "t": "INSTANCE", "k": "icon", "b": [390, 70, 24, 24],
+        "c": "Icon/Close", "vp": { "Size": "24" }, "s": { "f": ["#542338"], "st": null, "sw": 0 } },
+      { "id": "I101:541;12:4", "p": 2, "n": "Vector", "t": "VECTOR", "k": "shape", "b": [395, 75, 14, 14],
+        "s": { "f": ["#542338"] } },
+      { "id": "101:570", "p": -1, "n": "image-VGallery", "t": "RECTANGLE", "k": "image", "b": [0, 110, 430, 500],
+        "vb": [0, 110, 430, 400],                           // only when the visible box differs (clipped)
+        "s": { "r": 0, "sm": "FILL" } }
+    ]
+  },
   "designContext": {                                        // optional (packages made before B15 have none)
     "section": null,                                        // the Figma section the screen sits in, if any
     "heading": "pdp (product display page)",                // the category heading text above it, if any
@@ -154,6 +174,32 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
   keeps every screen's notes complete; the app shows a component description that is identical on 2+ screens once, as a
   **shared component note** (SPEC §1). The app copies it to
   `screens.designContext` at import and on Refresh design data.
+- `tree` (optional, additive — the package stays version 1 and older apps ignore the key; B16) = **every visible node**
+  inside the screen frame, any depth and any type (vectors, boolean ops, instances' children…), for precise element
+  targeting (SPEC §6.2). Left out, with their subtrees: hidden nodes (`visible: false`), nodes whose visible box is empty
+  (outside the frame or a `clipsContent` parent) and the status bar / home indicator / keyboard subtrees (as for `layers`).
+  Compact keys: `id` Figma node id · `p` parent index in `nodes` (−1 = the screen frame) · `n` layer name · `t` Figma type ·
+  `k` kind · `b` box `[x, y, w, h]` frame px · `vb` visible box when clipping makes it smaller · `c` component name
+  (instances: the component **set** name for a variant, else the component's name) · `vp` variant properties
+  (`{"Size": "24"}`) · `s` spec. `path` is not stored: the app derives it from the parent chain (names joined with
+  ` › `, the frame left out).
+  - **Kinds** (`k`): `text` = TEXT · `image` = a node with a visible IMAGE fill and no visible children · `icon` = a
+    VECTOR, BOOLEAN_OPERATION, STAR or REGULAR_POLYGON of at most 96×96 that is not inside an icon, or an
+    INSTANCE / FRAME / GROUP / COMPONENT that is at most 64×64 and whose name or component name looks like an icon
+    (`/(^|[^a-z])(icons?|ic|glyph|chevron|arrow|close|logo)([^a-z]|$)/i`), or at most 96×96 with only vector
+    descendants · `container` = other FRAME / GROUP / INSTANCE / COMPONENT / COMPONENT_SET / SECTION · `shape` =
+    anything else (incl. vectors inside an icon).
+  - **Spec** (`s`, keys present when known): text — `ff` family, `fs` style, `fw` weight, `sz` size, `lh` line height px
+    (null = auto), `ls` letter spacing px, `tc` text case, `ta` horizontal align, `col` colour, `op` opacity, `sn` text
+    style name, `ch` characters (≤ 120), `mx` true when mixed (then the most used style, as `texts`) · icon — `f` solid
+    fill colours (the icon's own and its vectors', unique, most used first), `st` stroke colour, `sw` stroke weight ·
+    container — `f` solid fills (first = background), `r` corner radius (one number, or `[tl, tr, br, bl]` when they
+    differ), `st`, `sw`, `al` auto layout (`d` H | V, `p` padding `[t, r, b, l]`, `g` item spacing, `pa` / `ca` primary /
+    counter axis alignment), `fx` shadows (`t` drop | inner, `c` colour `#RRGGBBAA`, `x`, `y`, `bl` blur, `sp` spread) ·
+    image — `r`, `sm` scale mode (FILL | FIT | CROP | TILE) · shape — `f`, `st`, `sw`, `r`. Any kind may have `fn` (fill
+    style name) and `o` (layer opacity, when < 1). Colours are uppercase hex, `#RRGGBBAA` when the paint has alpha < 1.
+    Colour names come from styles and `--token-names`, as for `colors` (Figma variables are not read).
+  - The packager warns when a screen's tree is larger than 2 MB of JSON.
 - Colours include solid fills and strokes of visible nodes (hex uppercase `#RRGGBB`; opacity separate). Gradients/images are not listed.
 
 ### Image rules

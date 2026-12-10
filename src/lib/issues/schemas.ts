@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, LIMITS, PLATFORMS, SEVERITIES, type IssueShape } from "@shared/constants";
 import { screenKeySchema } from "@shared/package-schema";
 import { expectedSpecsSchema } from "@shared/expected-specs";
+import { issueElementSchema } from "@shared/element";
 import { jiraKeySchema } from "@/lib/jira";
 
 /** Request contracts for `/api/p/[slug]/issues…` (B05). Used by the API routes and the step view. */
@@ -79,6 +80,8 @@ export const createIssueBodySchema = z
     type: issueTypeSchema.nullable().optional(),
     /** The annotated element the issue was created over (SPEC §6.2 "Expected"). */
     expectedSpecs: expectedSpecsSchema.nullable().optional(),
+    /** B16: the design node the issue is about (SPEC §4 `element`); when it has a node, `expectedSpecs` is derived from it. */
+    element: issueElementSchema.nullable().optional(),
     /** The catalogue feature the issue belongs to (SPEC §6.2 "Feature"). */
     featureId: featureIdSchema.nullable().optional(),
   })
@@ -97,6 +100,8 @@ export const patchIssueBodySchema = z
     /** Required, except when the body only sets `jiraKey` (SPEC §9). */
     version: versionSchema.optional(),
     elementName: elementNameSchema.optional(),
+    /** B16 retarget: the new element (`null` clears it); `expectedSpecs` follows it. */
+    element: issueElementSchema.nullable().optional(),
     body: issueBodySchema.optional(),
     severity: z.enum(SEVERITIES).optional(),
     geometry: geometrySchema.optional(),
@@ -128,6 +133,7 @@ export const patchIssueBodySchema = z
   .refine(
     (v) =>
       v.elementName !== undefined ||
+      v.element !== undefined ||
       v.body !== undefined ||
       v.severity !== undefined ||
       v.geometry !== undefined ||
@@ -148,6 +154,7 @@ export const patchIssueBodySchema = z
       v.version !== undefined ||
       (v.jiraKey !== undefined &&
         v.elementName === undefined &&
+        v.element === undefined &&
         v.body === undefined &&
         v.severity === undefined &&
         v.geometry === undefined &&
