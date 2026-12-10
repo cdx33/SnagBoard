@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cleanup, createIssue, importSample, passcode, rememberName, SAMPLE_KEYS } from "./helpers";
+import { cleanup, createIssue, importSample, passcode, rememberName, SAMPLE_KEYS, unlock } from "./helpers";
 
 /** B15.2: Duplicate project from the project card and from the dashboard's ⋯ menu. */
 test.skip(!passcode, "TEAM_PASSCODE is not set");
@@ -41,6 +41,7 @@ test("duplicate from the card: progress, marker, same issues; the original stays
 });
 
 test("the dashboard ⋯ menu offers Duplicate project…", async ({ page }) => {
+  await unlock(page);
   await page.goto(`/p/${slug}/dashboard`);
   await page.getByRole("button", { name: "Project actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Duplicate project…" })).toBeVisible();
