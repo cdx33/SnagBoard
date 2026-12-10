@@ -95,7 +95,8 @@ export async function requireWritableProject(slug: string): Promise<Project> {
 export async function listStepScreens(projectId: string): Promise<StepScreen[]> {
   const db = getDb();
   // The design notes stay out (they can be large); only their count travels (map badge, Notes tab).
-  const { designContext: _skip, ...cols } = getTableColumns(screens);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { designContext, ...cols } = getTableColumns(screens);
   const [rows, shots] = await Promise.all([
     db
       .select({ ...cols, notes: sql<number>`coalesce(jsonb_array_length(${screens.designContext}->'items'), 0)::int` })

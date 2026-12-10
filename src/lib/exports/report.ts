@@ -1,4 +1,5 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
+import { designNotesBlock } from "@shared/design-context";
 import { firstLine } from "@/lib/issues/rules";
 import {
   featureText,
@@ -18,9 +19,9 @@ import {
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@6" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@7" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@6";
+export const REPORT_FORMAT = "snag-report@7";
 
 function quote(text: string): string {
   return text
@@ -35,7 +36,8 @@ function repliesLine(i: ExportIssue): string {
   return `${i.replies.length} (latest: "${firstLine(latest.body, 80)}" — ${latest.authorName})`;
 }
 
-function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined): string[] {
+/** `notesAt` = the first issue of this screen in the report that carries its design notes (null = this one). */
+function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined, notesAt: number | null): string[] {
   const id = snagId(i.number);
   const p = linkPlatform(d, i);
   const lines = [
@@ -52,6 +54,9 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
   ];
   if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
   if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
+  if (screen?.designContext?.items.length) {
+    lines.push(...(notesAt === null ? designNotesBlock(screen.designContext, { compact: true }) : [`- **Design notes:** see ${snagId(notesAt)}`]));
+  }
   lines.push("- **Description:**", quote(i.body));
   const links = [`[Open in Snagboard](${issueUrl(d, i.screenKey, i.number, p)})`];
   if (screen) links.push(`[Figma frame](${screen.figmaLink})`);
@@ -79,9 +84,14 @@ export function renderReport(d: ExportDataset): string {
   ];
   const groups = groupByCategory(d);
   if (groups.length === 0) out.push("No issues match this filter.", "");
+  const notesShown = new Map<string, number>();
   for (const g of groups) {
     out.push(`## ${g.category.name}`, "");
-    for (const i of g.issues) out.push(...issueBlock(d, i, screenByKey.get(i.screenKey)), "");
+    for (const i of g.issues) {
+      const first = notesShown.get(i.screenKey) ?? null;
+      if (first === null) notesShown.set(i.screenKey, i.number);
+      out.push(...issueBlock(d, i, screenByKey.get(i.screenKey), first), "");
+    }
   }
   return `${out.join("\n").replace(/\n+$/, "")}\n`;
 }

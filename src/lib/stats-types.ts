@@ -138,6 +138,8 @@ export interface MapScreen {
   more: number;
   /** Element names of this screen's issues (search only). */
   els: string[];
+  /** Number of design notes (map notes mark, SPEC §7). */
+  notes: number;
 }
 
 export interface MapCategory {

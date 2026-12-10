@@ -24,7 +24,7 @@ import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
 import { listProjectFeatures } from "../services/features";
 import { listIssues } from "../services/issues";
-import { listStepScreens, orderedPlatforms } from "../services/steps";
+import { listStepScreens, loadDesignContexts, orderedPlatforms } from "../services/steps";
 import { loadStatsRows, statsFromRows } from "../stats";
 import { toListQuery } from "./query";
 
@@ -46,9 +46,10 @@ export async function loadExportData(
     preloaded?: { rows: Awaited<ReturnType<typeof loadStatsRows>>; features: ProjectFeaturesData };
   },
 ): Promise<ExportDataset> {
-  const [rows, stepScreens, listed, featureData] = await Promise.all([
+  const [rows, stepScreens, contexts, listed, featureData] = await Promise.all([
     opts.preloaded?.rows ?? loadStatsRows(project),
     listStepScreens(project.id),
+    loadDesignContexts(project.id),
     filter.status.length === 0 || opts.only?.size === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
     opts.preloaded?.features ?? listProjectFeatures(project),
   ]);
@@ -75,6 +76,7 @@ export async function loadExportData(
     variantKind: s.variantKind,
     reviewed: { ios: s.reviewed.ios !== null, android: s.reviewed.android !== null },
     buildShots: s.buildShots,
+    designContext: contexts.get(s.key) ?? null,
   }));
   const screenByKey = new Map(screens.map((s) => [s.key, s]));
   const sorted = sortExportIssues(issueList, screens, rows.categories);
@@ -190,7 +192,7 @@ export async function loadFeaturesExport(
   project: Project,
   appUrl: string,
 ): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features">> {
-  const [stepScreens, featureData] = await Promise.all([listStepScreens(project.id), listProjectFeatures(project)]);
+  const [stepScreens, contexts, featureData] = await Promise.all([listStepScreens(project.id), loadDesignContexts(project.id), listProjectFeatures(project)]);
   const platforms = orderedPlatforms(project.platforms);
   return {
     exportedAt: new Date(),
@@ -225,6 +227,7 @@ export async function loadFeaturesExport(
       variantKind: s.variantKind,
       reviewed: { ios: s.reviewed.ios !== null, android: s.reviewed.android !== null },
       buildShots: s.buildShots,
+      designContext: contexts.get(s.key) ?? null,
     })),
     features: exportFeatures(featureData, platforms),
   };

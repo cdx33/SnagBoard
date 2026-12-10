@@ -261,7 +261,7 @@ export function FeaturesView({
               </h2>
               <ul className="flex flex-col gap-2">
                 {list.map((f) => (
-                  <FeatureRow key={f.id} slug={slug} feature={f} data={data} platforms={shownPlatforms} screens={screenMap} api={api} readOnly={readOnly} />
+                  <FeatureRow key={f.id} slug={slug} feature={f} data={data} platforms={shownPlatforms} screens={screenMap} api={api} readOnly={readOnly} isTeam={isTeam} />
                 ))}
               </ul>
             </section>

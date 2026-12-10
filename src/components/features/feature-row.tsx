@@ -1,10 +1,14 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { ProgressChips } from "@/components/issues/progress-chips";
 import { useState } from "react";
+import { toast } from "sonner";
+import type { MatchableSource } from "@shared/design-context";
+import { requestJson } from "@/lib/api-client";
+import { suggestStates } from "@/lib/features/suggest-states";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { statesChecked, statusOn } from "@shared/features";
 import { Button } from "@/components/ui/button";
@@ -25,6 +29,7 @@ import { StatusPills, ZeroOpenHint } from "./status-pills";
 import type { ProjectFeaturesApi } from "./use-project-features";
 
 const THUMBS = 4;
+const VIA: Record<MatchableSource, string> = { label: "label", note: "note", annotation: "annotation", component: "component description" };
 
 /** One feature on the Features page (SPEC §8.1): where, status per platform, states, open issues; expand for the rest. */
 export function FeatureRow({
@@ -35,6 +40,7 @@ export function FeatureRow({
   screens,
   api,
   readOnly,
+  isTeam,
 }: {
   slug: string;
   feature: ProjectFeatureDto;
@@ -43,6 +49,7 @@ export function FeatureRow({
   screens: ReadonlyMap<string, FeatureScreenInfo>;
   api: ProjectFeaturesApi;
   readOnly: boolean;
+  isTeam: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const multi = platforms.length > 1;
@@ -50,6 +57,11 @@ export function FeatureRow({
   const openAll = openIssuesOf(data.issues, feature.id, null);
   const linked = data.issues.filter((i) => i.featureId === feature.id);
   const manual = data.occurrences.filter((o) => o.featureId === feature.id && o.source === "manual");
+  const viaNote = data.occurrences.filter((o) => o.featureId === feature.id && o.via);
+  const suggested = suggestStates(
+    feature.statesToCheck,
+    keys.flatMap((k) => screens.get(k) ?? []),
+  );
 
   return (
     <li id={`feature-${feature.key}`} className="scroll-mt-20 rounded-lg border bg-white" data-testid="feature-row" data-feature={feature.key}>
@@ -144,6 +156,26 @@ export function FeatureRow({
                 />
               ))
             )}
+            {suggested.length ? (
+              <FromTheDesign feature={feature} states={suggested} canAdd={isTeam && !readOnly} onAdded={() => void api.refresh()} />
+            ) : null}
+            {viaNote.length ? (
+              <div className="flex flex-col gap-1" data-testid="matched-via-note">
+                <h4 className="text-xs font-medium text-neutral-600">Found in design notes</h4>
+                <ul className="flex flex-col gap-0.5 text-xs text-neutral-700">
+                  {viaNote.map((o) => (
+                    <li key={o.id}>
+                      <Link href={featureStepHref(slug, o.screenKey, feature.key)} className="font-medium hover:underline">
+                        {screens.get(o.screenKey)?.displayName ?? o.screenKey}
+                      </Link>{" "}
+                      <span className="text-neutral-500">
+                        matched via {VIA[o.via!]}: ‘{o.matchedName}’
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="flex flex-col gap-1">
               <h4 className="text-xs font-medium text-neutral-600">Linked issues</h4>
               {linked.length === 0 ? (
@@ -186,6 +218,49 @@ export function FeatureRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** "From the design" state chips (SPEC §8.1): the team adds one to the catalogue's States to check. */
+function FromTheDesign({ feature, states, canAdd, onAdded }: { feature: ProjectFeatureDto; states: string[]; canAdd: boolean; onAdded: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const add = async (state: string) => {
+    setBusy(state);
+    try {
+      await requestJson("PATCH", `/api/catalogue/${feature.id}`, { addState: state });
+      toast.success(`Added “${state}” to States to check`);
+      onAdded();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't add the state. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1" data-testid="from-the-design">
+      <h4 className="text-xs font-medium text-neutral-600">From the design</h4>
+      <ul className="flex flex-wrap gap-1">
+        {states.map((s) => (
+          <li key={s}>
+            {canAdd ? (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void add(s)}
+                aria-label={`Add ${s} to the states to check of ${feature.name}`}
+                className="flex items-center gap-0.5 rounded-full border border-dashed bg-white px-2 py-0.5 text-xs hover:border-indigo-400 hover:text-indigo-700 disabled:opacity-60"
+              >
+                <PlusIcon className="size-3" />
+                {s}
+              </button>
+            ) : (
+              <span className="rounded-full border border-dashed bg-white px-2 py-0.5 text-xs text-neutral-600">{s}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-neutral-500">{canAdd ? "State labels found near its screens. Add one to check it on every project." : "State labels found near its screens."}</p>
+    </div>
   );
 }
 

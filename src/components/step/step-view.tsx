@@ -10,6 +10,7 @@ import { preloadScreenIssues } from "@/components/issues/use-screen-issues";
 import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
 import { Segmented } from "@/components/app/segmented";
 import { preloadAnnotations, useAnnotations } from "@/hooks/use-annotations";
+import { DesignNotes } from "./design-notes";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useProjectPrefs } from "@/hooks/use-project-prefs";
 import { isTypingTarget, useShortcuts } from "@/hooks/use-shortcuts";
@@ -810,6 +811,12 @@ export function StepView({
           narrow={narrow}
           notice={recheckMode ? null : <NextStepBanner slug={slug} next={journey.data?.next} round={project.currentRound} />}
           specs={specsList("large")}
+          notes={
+            screen ? (
+              <DesignNotes context={annotations.data?.designContext} stateLabel={screen.stateLabel} fileKey={project.figmaFileKey} loading={annotations.isLoading} />
+            ) : null
+          }
+          noteCount={annotations.data?.designContext?.items.length ?? screen?.notes ?? 0}
           issues={issues.list}
           issueCount={issues.openCount}
           inspector={

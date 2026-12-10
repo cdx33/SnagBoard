@@ -1,4 +1,5 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
+import { designNotesBlock } from "@shared/design-context";
 import { FEATURE_KIND_LABEL } from "@shared/features";
 import { firstLine } from "@/lib/issues/rules";
 import { filterText, groupByCategory, issueUrl, linkPlatform, platformsText, snagId, STATUS_WORD, utcStamp, whereText } from "@/lib/exports/format";
@@ -115,6 +116,8 @@ export function renderIssues(
       if (i.screenKey !== screen) {
         screen = i.screenKey;
         out.push(screenHeading(screenByKey.get(screen), screen), "");
+        const notes = designNotesBlock(screenByKey.get(screen)?.designContext, { compact, place: true });
+        if (notes.length) out.push(...notes, "");
       }
       out.push(...(compact ? compactBlock(c, i, cards.get(i.number)) : fullBlock(c, i, cards.get(i.number))), "");
     }

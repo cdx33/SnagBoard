@@ -81,6 +81,8 @@ export interface FeatureScreenInfo {
   stateLabel: string | null;
   /** Short label notes from the design (state hints, SPEC §8.1). */
   labels: string[];
+  /** Current build shot per platform (Lightbox design vs build). */
+  buildShots: Partial<Record<Platform, { url: string; width: number; height: number } | null>>;
 }
 
 /** Linked issues open on `platform` (any platform when null). */

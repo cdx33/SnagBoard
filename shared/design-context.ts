@@ -141,3 +141,20 @@ export function parseDesignContext(value: unknown): DesignContext | null {
   const r = designContextSchema.safeParse(value);
   return r.success ? r.data : null;
 }
+
+/** Figma link to any node (instance ids like "I1:2;3:4" included). */
+export function figmaNodeUrl(fileKey: string, nodeId: string): string {
+  return `https://www.figma.com/design/${fileKey}/?node-id=${encodeURIComponent(nodeId.replace(/:/g, "-"))}`;
+}
+
+/**
+ * The `- **Design notes:**` Markdown block with indented bullets (issues.md, snag-report@7, snag-tasks@5).
+ * `compact` = at most 5 notes × 200 chars. Empty when the screen has no notes.
+ */
+export function designNotesBlock(ctx: DesignContext | null | undefined, opts: { compact?: boolean; place?: boolean } = {}): string[] {
+  const lines = contextLines(
+    ctx,
+    opts.compact ? { max: CONTEXT_LIMITS.compactItems, chars: CONTEXT_LIMITS.compactChars, place: opts.place } : { place: opts.place },
+  );
+  return lines.length ? ["- **Design notes:**", ...lines.map((l) => `  ${l}`)] : [];
+}

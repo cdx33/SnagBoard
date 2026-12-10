@@ -344,7 +344,7 @@ export async function attachToScreen(project: Project, featureId: string, screen
         .returning()
     )[0]!;
   await syncHasIssues(project.id, [featureId], by);
-  return { id: row.id, featureId: row.featureId, screenKey, box: row.box ?? null, source: row.source };
+  return { id: row.id, featureId: row.featureId, screenKey, box: row.box ?? null, source: row.source, matchedName: row.matchedName, via: row.matchedVia ?? null };
 }
 
 /** Removes a manual occurrence (auto ones come back on Re-detect, so they can't be removed). */

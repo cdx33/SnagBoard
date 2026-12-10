@@ -13,7 +13,9 @@ import { getDisplayName } from "@/server/auth/name";
 import { getTeam } from "@/server/auth/team";
 import { listProjectFeatures } from "@/server/services/features";
 import { getProjectBySlug } from "@/server/services/projects";
-import { listStepScreens, orderedPlatforms } from "@/server/services/steps";
+import { listStepScreens, loadDesignContexts, orderedPlatforms } from "@/server/services/steps";
+import { shortLabels } from "@/lib/features/suggest-states";
+import type { FeatureScreenInfo } from "@/lib/features/types";
 
 export const metadata: Metadata = { title: "Features" };
 
@@ -25,11 +27,30 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} slug={project.slug} copying={project.copiedFrom?.progress !== undefined} />;
-  const [data, screens, team, name] = await Promise.all([listProjectFeatures(project), listStepScreens(project.id), getTeam(), getDisplayName()]);
+  const [data, screens, contexts, team, name] = await Promise.all([
+    listProjectFeatures(project),
+    listStepScreens(project.id),
+    loadDesignContexts(project.id),
+    getTeam(),
+    getDisplayName(),
+  ]);
   if (screens.length === 0) return <ProjectEmpty name={project.name} />;
   const archived = project.status === "archived";
   const journey = await getJourney(project, { isTeam: team && !archived });
   const platforms = orderedPlatforms(project.platforms);
+  const screenInfo: FeatureScreenInfo[] = screens.map((s) => ({
+    key: s.key,
+    displayName: s.displayName,
+    thumbUrl: s.thumbUrl,
+    frameW: s.frameW,
+    frameH: s.frameH,
+    imageUrl: s.imageUrl,
+    imageW: s.imageW,
+    imageH: s.imageH,
+    stateLabel: s.stateLabel,
+    labels: shortLabels(contexts.get(s.key)),
+    buildShots: Object.fromEntries(platforms.map((p) => [p, s.buildShots[p] ? { url: s.buildShots[p].url, width: s.buildShots[p].width, height: s.buildShots[p].height } : null])),
+  }));
   return (
     <JourneyActionsProvider
       slug={slug}
@@ -55,7 +76,7 @@ export default async function FeaturesPage({ params, searchParams }: PageProps<"
         round={project.currentRound}
         platforms={platforms}
         figmaFileKey={project.figmaFileKey}
-        screens={screens.map((s) => ({ key: s.key, displayName: s.displayName, thumbUrl: s.thumbUrl, frameW: s.frameW, frameH: s.frameH }))}
+        screens={screenInfo}
         initial={data}
         isTeam={team && !archived}
         readOnly={archived}

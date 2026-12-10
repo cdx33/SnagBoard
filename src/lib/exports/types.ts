@@ -1,3 +1,4 @@
+import type { DesignContext } from "@shared/design-context";
 import type { OverlayTransform } from "@shared/expected-specs";
 import type { IssueSource, IssueStatus, IssueType, Platform, Severity, VariantKind } from "@shared/constants";
 import type { IssueDto, ReplyDto } from "@/lib/issues/types";
@@ -52,6 +53,8 @@ export interface ExportScreen {
   reviewed: Record<Platform, boolean>;
   /** Current build shot per platform. */
   buildShots: Record<Platform, ExportShot | null>;
+  /** Design notes from Figma (SPEC §9; absent or null = none). */
+  designContext?: DesignContext | null;
 }
 
 export type ExportReply = Pick<ReplyDto, "authorName" | "body" | "createdAt">;

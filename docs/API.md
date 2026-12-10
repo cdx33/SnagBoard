@@ -77,7 +77,7 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@6`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@7`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
 text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
 "Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
@@ -95,7 +95,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@6 -->
+<!-- snag-report@7 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -207,7 +207,7 @@ curl "<app>/c/<key>/issue/12.json"
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@6`, `snag-tasks@4` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@7`, `snag-tasks@5` for
 `fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
 `claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
 `dev-handoff`) leave duplicates out.
