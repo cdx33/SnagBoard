@@ -55,6 +55,8 @@ export interface StepScreen {
   thumbH: number;
   annotationsUrl: string | null;
   variantKind: VariantKind | null;
+  /** Number of design notes (SPEC §6.1 Notes tab, §7 map mark). */
+  notes: number;
   /** Reviewed per platform (SPEC §6.1). */
   reviewed: Record<Platform, StepReview | null>;
   /** Current (latest non-deleted) build shot per platform. */

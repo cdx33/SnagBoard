@@ -1,5 +1,16 @@
 import { CHANGES_FORMAT } from "@shared/changes-schema";
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
+import {
+  figmaNodeUrl,
+  groupBySource,
+  itemLabel,
+  placeLine,
+  sharedComponentNotes,
+  SOURCE_TITLES,
+  splitShared,
+  type DesignContext,
+  type SharedNote,
+} from "@shared/design-context";
 import { FEATURE_KIND_LABEL, type CatalogueFeature } from "@shared/features";
 import { SUGGESTIONS_FORMAT } from "@shared/suggestions-schema";
 import { activityLine } from "@/lib/claude/activity";
@@ -46,6 +57,7 @@ export function hubPages(b: HubBase): { page: string; use: string; url: string }
     { page: "Issues", use: "One line per issue; filter with platform, severity, status, type, feature, category, round, screen, assignee, hasJira, since", url: hubUrl(b, "issues") },
     { page: "Issue", use: "Everything about one issue: description, specs, measured colours/sizes, replies, timeline, card URL", url: hubUrl(b, "issue/<n>") },
     { page: "Screen", use: "One screen: review status and build shots per platform, every issue on it", url: hubUrl(b, "screen/<screen key>") },
+    { page: "Shared notes", use: "Component descriptions shared by several screens, once (screen pages link here)", url: hubUrl(b, "notes") },
     { page: "Activity", use: "What happened, newest first; since=<yyyy-mm-dd> or since=round-N (default: last 7 days)", url: hubUrl(b, "activity") },
     { page: "Features", use: "Feature checklist: status per feature and platform, states checked, open issues", url: hubUrl(b, "features") },
     { page: "Rounds", use: "Per round: started, opened, resolved, persisting; re-check progress this round", url: hubUrl(b, "rounds") },
@@ -240,6 +252,41 @@ export function renderIssuesPage(x: IssuesPageInput): HubPage {
 
 // ---------- issue ----------
 
+/**
+ * `## Design notes` (screen page) / `## Screen design notes` (issue page): the screen's own notes grouped, each with its
+ * Figma node link, then links to the shared component notes it uses (listed once on `notes.md`).
+ */
+function designNotesSection(b: HubBase, title: string, ctx: DesignContext | null | undefined, fileKey: string, shared: readonly SharedNote[]): string[] {
+  const lines = ["", `## ${title}`, ""];
+  const { own, refs } = splitShared(ctx, shared);
+  const groups = groupBySource(own);
+  if (groups.length === 0 && refs.length === 0) return [...lines, "No design notes for this screen."];
+  const place = placeLine(own);
+  if (place) lines.push(`- ${place}`, "");
+  for (const g of groups) {
+    lines.push(`### ${SOURCE_TITLES[g.source]}`, "");
+    for (const item of g.items) {
+      const text = item.text.replace(/\s*\n+\s*/g, " / ");
+      lines.push(`- ${itemLabel(item)}: ${text}${item.nodeId ? ` · [Figma](${figmaNodeUrl(fileKey, item.nodeId)})` : ""}`);
+    }
+    lines.push("");
+  }
+  if (refs.length) {
+    lines.push("### Shared component notes", "");
+    for (const n of refs) lines.push(`- ${sharedNoteHead(n)} · ${hubUrl(b, "notes")}`);
+    lines.push("");
+  }
+  return lines.slice(0, -1);
+}
+
+/** `S1 · Product Grid Cell / SuperGrid · 43 screens` */
+function sharedNoteHead(n: SharedNote): string {
+  return [n.id, n.componentName, `${n.screenKeys.length} screens`].filter(Boolean).join(" · ");
+}
+
+/** JSON of a screen's shared notes (screen / issue pages). */
+const sharedJson = (refs: readonly SharedNote[]) => refs.map((n) => ({ id: n.id, componentName: n.componentName, text: n.text, nodeId: n.nodeId, screens: n.screenKeys.length }));
+
 export function renderIssuePage(b: HubBase, c: ClaudeDataset, timeline: readonly TimelineStep[]): HubPage {
   const i = c.data.issues[0]!;
   const d = c.data;
@@ -255,8 +302,19 @@ export function renderIssuePage(b: HubBase, c: ClaudeDataset, timeline: readonly
   lines.push("", "## Links", "", `- Snagboard: ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`);
   if (screen) lines.push(`- Figma frame: ${screen.figmaLink}`, `- Screen page: ${hubUrl(b, `screen/${screen.key}`)}`);
   for (const p of i.platforms) lines.push(`- Card (${PLATFORM_LABEL[p.platform]}): ${cardUrl(d, i.number, p.platform)}`);
+  const shared = sharedComponentNotes(d.screens);
+  const { own, refs } = splitShared(screen?.designContext, shared);
+  lines.push(...designNotesSection(b, "Screen design notes", screen?.designContext, d.project.figmaFileKey, shared));
   const json = buildClaudeJson(c, cards, []).issues[0]!;
-  return page(b, "issue", lines, { ...json, replies: i.replies, timeline, visualFacts: i.visualFacts, screenUrl: screen ? hubUrl(b, `screen/${screen.key}`) : null });
+  return page(b, "issue", lines, {
+    ...json,
+    replies: i.replies,
+    timeline,
+    visualFacts: i.visualFacts,
+    screenUrl: screen ? hubUrl(b, `screen/${screen.key}`) : null,
+    screenDesignContext: own,
+    screenSharedNotes: sharedJson(refs),
+  });
 }
 
 // ---------- screen ----------
@@ -267,6 +325,8 @@ export function renderScreenPage(b: HubBase, c: Pick<ClaudeDataset, "data">, key
   if (!s) return null;
   const category = d.categories.find((k) => k.key === s.categoryKey)?.name ?? null;
   const mine = d.issues.filter((i) => i.screenKey === key);
+  const shared = sharedComponentNotes(d.screens);
+  const { own, refs } = splitShared(s.designContext, shared);
   const counted = mine.filter((i) => i.duplicateOf === null);
   const platforms = d.project.platforms;
   const perPlatform = platforms.map((p: Platform) => {
@@ -301,6 +361,7 @@ export function renderScreenPage(b: HubBase, c: Pick<ClaudeDataset, "data">, key
     `## Issues (${mine.length}, any status)`,
     "",
     ...(mine.length === 0 ? ["No issues on this screen."] : mine.map((i) => issueLine(b, i, s))),
+    ...designNotesSection(b, "Design notes", s.designContext, d.project.figmaFileKey, shared),
   ];
   return page(b, "screen", lines, {
     key: s.key,
@@ -319,6 +380,29 @@ export function renderScreenPage(b: HubBase, c: Pick<ClaudeDataset, "data">, key
       duplicateOf: i.duplicateOf,
       url: hubUrl(b, `issue/${i.number}`),
     })),
+    designContext: own,
+    sharedNotes: sharedJson(refs),
+  });
+}
+
+// ---------- shared notes ----------
+
+/** `notes.md`: the project's shared component notes, once (SPEC §9.3). */
+export function renderNotesPage(b: HubBase, d: Pick<ExportDataset, "project" | "appUrl" | "screens">): HubPage {
+  const shared = sharedComponentNotes(d.screens);
+  const name = new Map(d.screens.map((s) => [s.key, s.displayName]));
+  const lines = [
+    ...hubHeader(b, "notes", "Shared notes"),
+    "Component descriptions that are identical on 2 or more screens. Screen and issue pages link here instead of repeating them.",
+  ];
+  if (shared.length === 0) lines.push("", "No shared component notes.");
+  for (const n of shared) {
+    lines.push("", `## ${sharedNoteHead(n)}`, "", n.text.replace(/\s*\n+\s*/g, " / "));
+    if (n.nodeId) lines.push("", `- Figma: ${figmaNodeUrl(d.project.figmaFileKey, n.nodeId)}`);
+    lines.push(`- Screens: ${n.screenKeys.map((k) => `${name.get(k) ?? k} (${hubUrl(b, `screen/${k}`)})`).join(" · ")}`);
+  }
+  return page(b, "notes", lines, {
+    sharedComponentNotes: shared.map((n) => ({ id: n.id, componentName: n.componentName, text: n.text, nodeId: n.nodeId, screens: n.screenKeys })),
   });
 }
 

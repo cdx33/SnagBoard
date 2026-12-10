@@ -5,6 +5,9 @@ import { cn } from "cn";
 import type { GlobalChoice } from "@/lib/import/plan";
 import { plural } from "@/lib/format";
 import { PairGrid } from "./pair-grid";
+import { useLightboxSet } from "@/components/images/lightbox";
+import type { LightboxItem } from "@/components/images/types";
+import { copiesItem, useWizardImages } from "./wizard-images";
 import { FateTile } from "./pair-parts";
 
 const OPTIONS: { value: GlobalChoice; label: string; hint: string }[] = [
@@ -32,6 +35,12 @@ export function StepPhoneFull({
 }) {
   const pairs = manifest.variantGroups.length;
   const byKey = new Map(manifest.screens.map((s) => [s.key, s]));
+  const images = useWizardImages();
+  const lightbox = useLightboxSet();
+  const openCopies = (key: string) => {
+    const items = manifest.duplicateGroups.map((g) => copiesItem(images, manifest, g)).filter((i): i is LightboxItem => i !== null);
+    lightbox.show(items, Math.max(0, items.findIndex((i) => i.id === key)));
+  };
   return (
     <div className="flex flex-col gap-4">
       <p>
@@ -50,7 +59,7 @@ export function StepPhoneFull({
               return (
                 <li key={g.key} className="flex gap-2">
                   {ordered.map((s, i) => (
-                    <FateTile key={s.key} screen={s} src={thumbs[s.key]} fate={i === 0 ? "kept" : "left-out"} width={56} />
+                    <FateTile key={s.key} screen={s} src={thumbs[s.key]} fate={i === 0 ? "kept" : "left-out"} width={56} onOpen={() => openCopies(g.key)} />
                   ))}
                 </li>
               );
@@ -81,6 +90,7 @@ export function StepPhoneFull({
         ))}
       </div>
       <p className="text-muted-foreground text-sm">You can change this for each pair in the next step.</p>
+      {lightbox.element}
     </div>
   );
 }

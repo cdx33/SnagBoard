@@ -9,7 +9,8 @@ import { SEVERITY_CHIP } from "@/components/issues/issue-styles";
 import { dashboardHref } from "@/lib/dashboard/filters";
 import type { ProjectFeaturesData } from "@/lib/features/types";
 import type { FeatureStats, ProjectStats } from "@/lib/stats-types";
-import { stepPath } from "@/lib/step/types";
+import type { IssueRowInfo } from "./issue-table";
+import { TopScreensList } from "./top-screens-list";
 
 const card = "flex flex-col gap-3 rounded-xl border bg-white p-5";
 
@@ -102,7 +103,7 @@ export function CategoryCard({ slug, rows }: { slug: string; rows: ProjectStats[
 }
 
 /** Top 8 screens by open issues; click to jump. */
-export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStats["topScreens"] }) {
+export function TopScreensCard({ slug, rows, images }: { slug: string; rows: ProjectStats["topScreens"]; images: Record<string, IssueRowInfo["images"]> }) {
   return (
     <section aria-label="Screens with most open issues" className={card}>
       <h2 className="font-medium">Screens with most open issues</h2>
@@ -117,19 +118,7 @@ export function TopScreensCard({ slug, rows }: { slug: string; rows: ProjectStat
           }
         />
       ) : (
-        <ol className="flex flex-col">
-          {rows.map((s) => (
-            <li key={s.key} className="border-t first:border-t-0">
-              <Link href={stepPath(slug, s.key)} className="flex items-center gap-2 py-1.5 text-sm hover:underline">
-                <span className="min-w-0 flex-1 truncate" title={s.stateLabel ? `${s.displayName} · ${s.stateLabel}` : s.displayName}>
-                  {s.displayName}
-                  {s.stateLabel ? <span className="text-muted-foreground"> · {s.stateLabel}</span> : null}
-                </span>
-                <span className="font-semibold tabular-nums">{s.open}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
+        <TopScreensList slug={slug} rows={rows} images={images} />
       )}
     </section>
   );

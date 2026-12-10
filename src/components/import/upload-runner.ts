@@ -5,6 +5,7 @@ import { splitIntoBatches } from "@/lib/import/batches";
 import { withRetry } from "@/lib/retry";
 import { uploadToStorage } from "@/lib/storage-upload";
 import { projectFilePath, type ImportPlan, type RegisterScreen } from "@/lib/import/schemas";
+import { designContextFromAnnotations } from "@/lib/import/design-context";
 
 /**
  * Browser upload loop (SPEC §10 step 6): per screen upload image, thumb and annotations straight to
@@ -53,10 +54,11 @@ async function uploadFile(projectId: string, packagePath: string, opts: RunImpor
 }
 
 async function uploadScreen(s: ManifestScreen, opts: RunImportOptions): Promise<RegisterScreen> {
-  const [imageUrl, thumbUrl, annotationsUrl] = await Promise.all([
+  const [imageUrl, thumbUrl, annotationsUrl, designContext] = await Promise.all([
     uploadFile(opts.projectId, s.image.path, opts),
     uploadFile(opts.projectId, s.thumb.path, opts),
     uploadFile(opts.projectId, s.annotationsPath, opts),
+    opts.read(s.annotationsPath).then(designContextFromAnnotations),
   ]);
   return {
     key: s.key,
@@ -74,6 +76,7 @@ async function uploadScreen(s: ManifestScreen, opts: RunImportOptions): Promise<
     thumbW: s.thumb.width,
     thumbH: s.thumb.height,
     annotationsUrl,
+    designContext,
   };
 }
 

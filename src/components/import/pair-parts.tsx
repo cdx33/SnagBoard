@@ -34,16 +34,31 @@ export function FateTile({
   fate,
   kind,
   width = 80,
+  onOpen,
 }: {
   screen: ManifestScreen;
   src: string | undefined;
   fate: Fate;
   kind?: string;
   width?: number;
+  /** Enlarge (Lightbox). */
+  onOpen?: () => void;
 }) {
+  const thumb = <ScreenThumb src={src} alt={screen.displayName} width={width} className={cn(fate === "left-out" && "opacity-40 grayscale")} />;
   return (
     <figure className="flex min-w-0 flex-col gap-1" data-fate={fate} style={{ width }}>
-      <ScreenThumb src={src} alt={screen.displayName} width={width} className={cn(fate === "left-out" && "opacity-40 grayscale")} />
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Enlarge ${kind ? `${kind.toLowerCase()} ` : ""}${screen.displayName}`}
+          className="rounded-md outline-none hover:ring-2 hover:ring-indigo-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          {thumb}
+        </button>
+      ) : (
+        thumb
+      )}
       <figcaption className="flex min-w-0 flex-col gap-0.5 text-xs">
         <span className={cn("truncate", fate === "left-out" && "text-muted-foreground")} title={screen.displayName}>
           {kind ? <span className="text-muted-foreground">{kind} · </span> : null}
@@ -61,20 +76,22 @@ export function PairSides({
   group,
   choice,
   width,
+  onOpen,
 }: {
   manifest: Manifest;
   thumbs: Record<string, string>;
   group: VariantGroup;
   choice: PairChoice;
   width?: number;
+  onOpen?: () => void;
 }) {
   const phone = manifest.screens.find((s) => s.key === group.phoneKey)!;
   const full = manifest.screens.find((s) => s.key === group.fullKey)!;
   const fates = pairFates(choice);
   return (
     <div className="flex gap-3">
-      <FateTile screen={phone} src={thumbs[phone.key]} fate={fates.phone} kind="Phone" width={width} />
-      <FateTile screen={full} src={thumbs[full.key]} fate={fates.full} kind="Full" width={width} />
+      <FateTile screen={phone} src={thumbs[phone.key]} fate={fates.phone} kind="Phone" width={width} onOpen={onOpen} />
+      <FateTile screen={full} src={thumbs[full.key]} fate={fates.full} kind="Full" width={width} onOpen={onOpen} />
     </div>
   );
 }

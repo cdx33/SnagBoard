@@ -3,7 +3,10 @@
 import type { Manifest } from "@shared/package-schema";
 import { Segmented, type SegmentedOption } from "@/components/app/segmented";
 import type { DuplicateChoice, ImportChoices, PairChoice } from "@/lib/import/plan";
+import { useLightboxSet } from "@/components/images/lightbox";
+import type { LightboxItem } from "@/components/images/types";
 import { categoryName, FateTile, PairSides } from "./pair-parts";
+import { copiesItem, pairItem, useWizardImages } from "./wizard-images";
 
 const PAIR_OPTIONS: SegmentedOption<PairChoice>[] = [
   { value: "full", label: "Full" },
@@ -29,6 +32,16 @@ export function StepPairs({
   onChange: (c: ImportChoices) => void;
 }) {
   const byKey = new Map(manifest.screens.map((s) => [s.key, s]));
+  const images = useWizardImages();
+  const lightbox = useLightboxSet();
+  const openPair = (key: string) => {
+    const items = manifest.variantGroups.map((g) => pairItem(images, manifest, g)).filter((i): i is LightboxItem => i !== null);
+    lightbox.show(items, Math.max(0, items.findIndex((i) => i.id === key)));
+  };
+  const openCopies = (key: string) => {
+    const items = manifest.duplicateGroups.map((g) => copiesItem(images, manifest, g)).filter((i): i is LightboxItem => i !== null);
+    lightbox.show(items, Math.max(0, items.findIndex((i) => i.id === key)));
+  };
 
   return (
     <div className="flex flex-col gap-8">
@@ -43,7 +56,7 @@ export function StepPairs({
               return (
                 <li key={g.key} className="flex flex-col gap-3 rounded-xl border bg-white p-4" aria-label={`Pair ${full.displayName}`}>
                   <div className="flex items-start gap-4">
-                    <PairSides manifest={manifest} thumbs={thumbs} group={g} choice={choices.pairs[g.key] ?? "full"} width={96} />
+                    <PairSides manifest={manifest} thumbs={thumbs} group={g} choice={choices.pairs[g.key] ?? "full"} width={96} onOpen={() => openPair(g.key)} />
                     <p className="text-muted-foreground ml-auto text-xs">
                       {categoryName(manifest, full)} · {Math.round(g.similarity * 100)}% similar
                     </p>
@@ -81,6 +94,7 @@ export function StepPairs({
                         src={thumbs[sc.key]}
                         fate={i === 0 || (choices.duplicates[g.key] ?? "keepFirst") === "keepAll" ? "kept" : "left-out"}
                         width={96}
+                        onOpen={() => openCopies(g.key)}
                       />
                     ))}
                 </div>
@@ -95,6 +109,7 @@ export function StepPairs({
           </ul>
         </section>
       ) : null}
+      {lightbox.element}
     </div>
   );
 }

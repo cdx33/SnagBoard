@@ -13,6 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { getJson, postJson } from "@/lib/api-client";
 import type { RefreshDesignBody } from "@/lib/features/schemas";
 import { refreshFilePath } from "@/lib/import/schemas";
+import { designContextFromAnnotations } from "@/lib/import/design-context";
 import { withRetry } from "@/lib/retry";
 import { uploadToStorage } from "@/lib/storage-upload";
 
@@ -115,8 +116,11 @@ export function RefreshDesignDialog({
       const queue = [...loaded.matching];
       const worker = async () => {
         for (let s = queue.shift(); s; s = queue.shift()) {
-          const annotationsUrl = await up(s.annotationsPath);
-          const entry: RefreshDesignBody["screens"][number] = { key: s.key, annotationsUrl };
+          const [annotationsUrl, designContext] = await Promise.all([
+            up(s.annotationsPath),
+            loaded.reader.read(s.annotationsPath).then(designContextFromAnnotations),
+          ]);
+          const entry: RefreshDesignBody["screens"][number] = { key: s.key, annotationsUrl, designContext };
           if (images) {
             const [imageUrl, thumbUrl] = await Promise.all([up(s.image.path), up(s.thumb.path)]);
             entry.image = { url: imageUrl, width: s.image.width, height: s.image.height, scale: s.image.scale, frameW: s.frame.width, frameH: s.frame.height };

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { compareFeatures } from "@shared/features";
 import { detectProject, type DetectScreenInput } from "@shared/feature-match";
 import { annotationsSchema, type Annotations } from "@shared/package-schema";
+import { useWizardImages } from "./wizard-images";
 import { UnmappedList } from "@/components/features/unmapped-list";
 import { fetchCatalogue, type CatalogueData } from "@/lib/features/catalogue-client";
 import { plural } from "@/lib/format";
@@ -26,6 +27,7 @@ async function readAnnotations(pkg: LoadedPackage, path: string): Promise<Annota
  * after the import.
  */
 export function StepFeatures({ pkg, screenKeys }: { pkg: LoadedPackage; screenKeys: readonly string[] }) {
+  const images = useWizardImages();
   const [annotations, setAnnotations] = useState<Map<string, Annotations | null> | null>(null);
   const [catalogue, setCatalogue] = useState<CatalogueData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function StepFeatures({ pkg, screenKeys }: { pkg: LoadedPackage; screenKe
 
   const s = result.summary;
   const frames = new Map(pkg.manifest.screens.map((m) => [m.key, m.frame]));
+  const names = new Map(pkg.manifest.screens.map((m) => [m.key, m.displayName]));
   return (
     <div className="flex flex-col gap-4" data-testid="import-features">
       <p className="text-sm" data-testid="features-detected">
@@ -108,7 +111,7 @@ export function StepFeatures({ pkg, screenKeys }: { pkg: LoadedPackage; screenKe
           thumb={(k) => {
             const url = pkg.thumbs[k];
             const frame = frames.get(k);
-            return url && frame ? { url, frameW: frame.width, frameH: frame.height } : null;
+            return url && frame ? { url, frameW: frame.width, frameH: frame.height, name: names.get(k) ?? k, full: images.image(k, "Design") } : null;
           }}
           onChanged={loadCatalogue}
         />

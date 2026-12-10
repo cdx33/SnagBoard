@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { PLATFORMS, type Platform } from "@shared/constants";
 import { detectProject, type DetectionResult, type UnmappedName } from "@shared/feature-match";
 import { AUTO_HAS_ISSUES_FROM, type FeatureStatus } from "@shared/features";
+import { parseDesignContext, type DesignContext } from "@shared/design-context";
 import { issueProgress, platformKeys, type PlatformState } from "@/lib/issues/platforms";
 import { progressChips } from "@/lib/issues/progress-chips";
 import type {
@@ -35,12 +36,23 @@ import { requireScreen } from "./steps";
 
 async function detectionInput(projectId: string) {
   const rows = await getDb()
-    .select({ id: screens.id, key: screens.key, figmaName: screens.figmaName, annotationsUrl: screens.annotationsUrl })
+    .select({
+      id: screens.id,
+      key: screens.key,
+      figmaName: screens.figmaName,
+      annotationsUrl: screens.annotationsUrl,
+      designContext: screens.designContext,
+    })
     .from(screens)
     .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
     .orderBy(asc(screens.position));
   const annotations = await fetchManyAnnotations(rows.map((r) => r.annotationsUrl));
-  return { rows, input: rows.map((r, i) => ({ key: r.key, figmaName: r.figmaName, annotations: annotations[i] ?? null })) };
+  return { rows, input: rows.map((r, i) => ({
+      key: r.key,
+      figmaName: r.figmaName,
+      annotations: annotations[i] ?? null,
+      context: parseDesignContext(r.designContext),
+    })) };
 }
 
 async function runDetection(projectId: string): Promise<{ result: DetectionResult; screenIds: Map<string, string> }> {
@@ -60,7 +72,7 @@ export async function detectFeatures(project: Project): Promise<DetectSummary> {
   const { result, screenIds } = await runDetection(project.id);
   const occ = result.occurrences.flatMap((o) => {
     const screenId = screenIds.get(o.screenKey);
-    return screenId ? [{ projectId: project.id, featureId: o.featureId, screenId, box: o.box, source: "auto" as const, matchedName: o.matchedName.slice(0, 200) }] : [];
+    return screenId ? [{ projectId: project.id, featureId: o.featureId, screenId, box: o.box, source: "auto" as const, matchedName: o.matchedName.slice(0, 200), matchedVia: o.via ?? null }] : [];
   });
   const featureIds = [...new Set(occ.map((o) => o.featureId))];
   const detection: FeatureDetection = {
@@ -129,6 +141,8 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
         screenKey: screens.key,
         box: featureOccurrences.box,
         source: featureOccurrences.source,
+        matchedName: featureOccurrences.matchedName,
+        via: featureOccurrences.matchedVia,
       })
       .from(featureOccurrences)
       .innerJoin(screens, eq(screens.id, featureOccurrences.screenId))
@@ -330,7 +344,7 @@ export async function attachToScreen(project: Project, featureId: string, screen
         .returning()
     )[0]!;
   await syncHasIssues(project.id, [featureId], by);
-  return { id: row.id, featureId: row.featureId, screenKey, box: row.box ?? null, source: row.source };
+  return { id: row.id, featureId: row.featureId, screenKey, box: row.box ?? null, source: row.source, matchedName: row.matchedName, via: row.matchedVia ?? null };
 }
 
 /** Removes a manual occurrence (auto ones come back on Re-detect, so they can't be removed). */
@@ -411,6 +425,7 @@ export async function prepareIssueFeature(projectId: string, featureId: string |
 export type RefreshScreen = {
   key: string;
   annotationsUrl: string;
+  designContext?: DesignContext | null;
   image?: { url: string; width: number; height: number; scale: number; frameW: number; frameH: number };
   thumb?: { url: string; width: number; height: number };
 };
@@ -434,6 +449,7 @@ export async function refreshDesignData(project: Project, list: readonly Refresh
         .update(screens)
         .set({
           annotationsUrl: s.annotationsUrl,
+          designContext: s.designContext ?? null,
           ...(s.image
             ? { imageUrl: s.image.url, imageW: s.image.width, imageH: s.image.height, imageScale: s.image.scale, frameW: s.image.frameW, frameH: s.image.frameH }
             : {}),

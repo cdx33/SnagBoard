@@ -77,7 +77,7 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@6`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@7`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
 text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
 "Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
@@ -95,7 +95,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@6 -->
+<!-- snag-report@7 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -207,7 +207,7 @@ curl "<app>/c/<key>/issue/12.json"
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@6`, `snag-tasks@4` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@7`, `snag-tasks@5` for
 `fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
 `claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
 `dev-handoff`) leave duplicates out.
@@ -377,9 +377,9 @@ come back in `missing` and are skipped.
 | `DELETE /api/p/<slug>/features/occurrences/<id>` | Browser | Remove a manual occurrence (`404` for detected ones). |
 | `POST /api/p/<slug>/features/detect` | Team | Re-detect: replaces detected occurrences, keeps statuses, ticks, notes and manual ones. Returns the summary. |
 | `GET /api/p/<slug>/features/unmapped` | Team | Component names on this project's screens that match no feature and aren't ignored (reads every annotations file). |
-| `POST /api/p/<slug>/design-data` | Team | Refresh design data: `{ screens: [{ key, annotationsUrl, imageUrl?, …, thumbUrl? }] }` with URLs uploaded under this project's storage prefix (`projects/<id>/<kind>/<key>.r<ms>.<ext>`, uploaded through `POST /api/uploads` like import files). Updates matching screens only, then re-detects. Issues, build shots and reviews are untouched. |
+| `POST /api/p/<slug>/design-data` | Team | Refresh design data: `{ screens: [{ key, annotationsUrl, imageUrl?, …, thumbUrl?, designContext? }] }` (`designContext`: the package's design notes for the screen, or null) with URLs uploaded under this project's storage prefix (`projects/<id>/<kind>/<key>.r<ms>.<ext>`, uploaded through `POST /api/uploads` like import files). Updates matching screens only, then re-detects. Issues, build shots and reviews are untouched. |
 | `GET` · `POST /api/catalogue` | Team | The feature catalogue (seeded on first use) and ignored names · create a feature `{ name, kind?, vendor?, matchRules?, statesToCheck?, notes? }`. |
-| `PATCH /api/catalogue/<id>` | Team | Edit `{ version, …fields }` (`409` with `latest`), deactivate with `active: false`, or `{ addRule }` (Map to existing: adds an exact name). |
+| `PATCH /api/catalogue/<id>` | Team | Edit `{ version, …fields }` (`409` with `latest`), deactivate with `active: false`, or `{ addRule }` (Map to existing: adds an exact name), or `{ addState }` (From the design: appends a state to States to check; no-op if present, any case). |
 | `POST /api/catalogue/import` | Team | Excel/CSV import (parsed in the browser): `{ rows, skipped, dryRun }` → the merge plan (`create`, `update`, `unchanged`, `skipped`); without `dryRun` it is applied. Never deletes or deactivates. |
 | `GET /api/catalogue/export.json` | Team | The catalogue as `snag-catalogue@1` (download). |
 | `GET` · `POST` · `DELETE /api/catalogue/ignored` | Team | Component names detection ignores everywhere: `{ name }`. |
@@ -399,6 +399,7 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 |---|---|---|
 | `GET /api/health` | Link (team gets DB and storage checks) | Health: `{ "ok" }`; for the team `{ "ok", "db", "storage" }` (`503` if one fails). |
 | `POST /api/auth/unlock` · `POST /api/auth/lock` | Browser | Team passcode → cookie / remove the cookie. |
+| `GET /api/p/<slug>/design-notes` | Link | The project's shared component notes (component descriptions identical on 2+ screens): `{ shared: [{ id, componentName, text, nodeId, screenKeys }] }` (step Notes tab). |
 | `GET /api/p/<slug>/screens` | Link | Light screen list with current build shots (the step view polls it). |
 | `GET /api/p/<slug>/map` | Link | Compact data for the Map modal (`?platform=`). |
 | `GET /api/p/<slug>/recheck` | Link | Re-check progress and the screens still waiting (`?platform=`). |
@@ -416,6 +417,6 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `POST /api/p/<slug>/rounds` | Team | Start a new round `{ "fromRound": 1 }` (`409` if the round already moved on). |
 | `POST /api/uploads` | Browser (team for imports) | Presigned upload URL: `{ "pathname", "contentType", "size", "clientPayload" }` → `{ "url", "headers", "publicUrl" }`. `PUT` the file to `url` with exactly those `headers`; the signature binds path, type and size (10 min). Import files are overwritable, build shots are not. |
 | `GET` · `PUT /api/storage/<key>` | Public · signed URL | **Local driver only** (dev and tests; `404` with R2): serves stored files and accepts presigned PUTs, like the R2 bucket. |
-| `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. `PATCH` also takes `platforms` (`["ios"]`, `["android"]` or both). |
+| `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. `PATCH` also takes `platforms` (`["ios"]`, `["android"]` or both). Each registered screen may carry `designContext` (its design notes from the package's annotations). |
 | `POST /api/projects/<id>/duplicate` · `POST /api/projects/<newId>/copy` | Team | Duplicate project (SPEC §10.1). First call: body `{name, options: {issues, buildShots, progress}}` → `201 {copy: {projectId, slug, name, done, copied, total, missing}}`. Then repeat the second call until `copy.done` is true (≈ 20 s of file copying per call; safe to repeat or resume). `409` for an unfinished import, `422` for issues without build shots. |
 | `GET` · `POST /api/inbox` · `DELETE /api/inbox/<packageId>` | Team (cookie or `x-snag-passcode`) | Packages waiting to import (from the database). `POST` registers a zip the packager already uploaded: body = `{ packageId, name, fileName, createdAt, screens, size, figmaUrl, url }`; `url` must be this app's storage URL of `inbox/<packageId>/<fileName>` and the stored size must match (`422` otherwise). Re-publishing replaces the entry. `DELETE` removes the entry and its files. |

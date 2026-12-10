@@ -116,6 +116,20 @@ export async function addRule(id: string, rule: string): Promise<CatalogueFeatur
   return toCatalogueFeature(updated!);
 }
 
+/** Appends a state to States to check ("From the design", SPEC §8.1). Idempotent, case-insensitive. */
+export async function addState(id: string, state: string): Promise<CatalogueFeature> {
+  const row = await getCatalogueFeature(id);
+  if (!row) throw new ApiError("not_found", "Feature not found.");
+  if (row.statesToCheck.some((s) => s.toLowerCase() === state.toLowerCase())) return toCatalogueFeature(row);
+  if (row.statesToCheck.length >= FEATURE_LIMITS.states) throw new ApiError("unprocessable", "This feature already has the most states allowed.");
+  const [updated] = await getDb()
+    .update(featureCatalogue)
+    .set({ statesToCheck: sql`${featureCatalogue.statesToCheck} || ${JSON.stringify([state])}::jsonb`, version: sql`${featureCatalogue.version} + 1` })
+    .where(eq(featureCatalogue.id, id))
+    .returning();
+  return toCatalogueFeature(updated!);
+}
+
 /** Plans an Excel/CSV import against the current catalogue (dry run and real run share it). */
 export async function planImport(rows: readonly ImportRow[], skipped: readonly SkippedRow[]): Promise<MergePlan> {
   const existing = await listCatalogue();

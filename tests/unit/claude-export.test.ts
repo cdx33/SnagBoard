@@ -23,6 +23,7 @@ import { claudeExportSearch, scopeFilters } from "@/lib/claude/scope";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { computeStats } from "@/server/stats";
 import { activity, claudeDataset, statsInput } from "./claude-fixture";
+import { screens as fixtureScreens } from "./export-fixture";
 
 /** Export for Claude (SPEC §9.2, PACKAGE-FORMAT §5): pure renderers, data.json, estimate, presets, "changes since". */
 
@@ -258,5 +259,51 @@ describe("changes since", () => {
     ];
     expect(changedSince(issues, events, "2026-12-01T00:00:00Z")).toEqual([2, 3]);
     expect(changedSince(issues, events, "2026-10-01T00:00:00Z")).toEqual([1, 2, 3]);
+  });
+});
+
+describe("design notes (B15, SPEC §9.2)", () => {
+  it("issues.md lists the screen's notes under its heading; Compact keeps 5 × 200 characters", () => {
+    const md = text("issues.md");
+    const at = md.indexOf("### PDP - DEFAULT");
+    const block = md.slice(at, md.indexOf("#### SNAG-", at));
+    expect(block).toContain("- **Design notes:**");
+    expect(block).toContain("  - Heading: pdp (product display page)");
+    expect(block).toContain("  - Note: Sale price: the price turns red and shows the old price. / Old price is struck through.");
+    expect(block).toContain("  - Comment (Ben, 2026-12-01, resolved): Is this copy final? — Reply (Aimee): yes");
+    expect(block).toContain(`  - Note: ${"x".repeat(300)}`);
+    expect(md.match(/\*\*Design notes:\*\*/g)).toHaveLength(1);
+
+    const compact = text("issues.md", claudeDataset({ options: { mode: "compact" } }));
+    expect(compact).toContain("  - + 1 more");
+    expect(compact).not.toContain("x".repeat(200));
+    expect(text("issues.md")).not.toMatch(/### SPLASH[^\n]*\n\n- \*\*Design notes/);
+  });
+
+  it("data.json screens carry designContext (null without notes) and validate", () => {
+    const json = buildClaudeJson(claudeDataset());
+    expect(claudeExportSchema.safeParse(json).success).toBe(true);
+    const pdp = json.screens.find((s) => s.key === "101-2")!;
+    expect(pdp.designContext?.items.map((i) => i.source)).toEqual(["label", "note", "annotation", "component", "comment", "note"]);
+    expect(json.screens.find((s) => s.key === "101-1")!.designContext).toBeNull();
+  });
+  it("shows a component description shared by 2+ screens once, and references it per screen", () => {
+    const gwp = { source: "component" as const, text: "Shows the free gift progress", nodeId: "I101:9;12:3", nodeName: "SuperListCell-GWP" };
+    const cart = { section: null, heading: "cart", items: [{ source: "category_note" as const, text: "Editable via Support", nodeId: "101:700", nodeName: "Note" }, gwp] };
+    const c = claudeDataset({ data: { screens: fixtureScreens.map((x) => (x.key === "101-3" ? { ...x, designContext: cart } : x)) } });
+    const md = text("issues.md", c);
+    expect(md.match(/## Shared component notes/g)).toHaveLength(1);
+    expect(md).toContain("- **S1** · SuperListCell-GWP · 2 screens: Shows the free gift progress");
+    expect(md.match(/Shows the free gift progress/g)).toHaveLength(1);
+    expect(md).toContain("  - Shared component notes: S1 (SuperListCell-GWP)");
+    expect(md).toContain("  - Category note: Editable via Support");
+
+    const json = buildClaudeJson(c);
+    expect(claudeExportSchema.safeParse(json).success).toBe(true);
+    expect(json.sharedComponentNotes).toEqual([{ id: "S1", componentName: "SuperListCell-GWP", text: "Shows the free gift progress", nodeId: "I101:540;12:3", screens: ["101-2", "101-3"] }]);
+    const cartJson = json.screens.find((x) => x.key === "101-3")!;
+    expect(cartJson.sharedNotes).toEqual(["S1"]);
+    expect(cartJson.designContext?.items.map((i) => i.source)).toEqual(["category_note"]);
+    expect(buildClaudeJson(claudeDataset()).sharedComponentNotes).toEqual([]);
   });
 });

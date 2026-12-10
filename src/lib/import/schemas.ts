@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_PLATFORMS, PLATFORMS, VARIANT_KINDS } from "@shared/constants";
 import { figmaNodeIdSchema, screenKeySchema } from "@shared/package-schema";
+import { designContextSchema } from "@shared/design-context";
 
 /**
  * Import API contracts (SPEC §10), shared by the wizard (browser) and the route handlers.
@@ -156,6 +157,8 @@ export const registerScreenSchema = z.object({
   thumbW: z.number().int().positive(),
   thumbH: z.number().int().positive(),
   annotationsUrl: z.url(),
+  /** B15: the annotations' design notes (null/absent = none). */
+  designContext: designContextSchema.nullable().optional(),
 });
 export type RegisterScreen = z.infer<typeof registerScreenSchema>;
 

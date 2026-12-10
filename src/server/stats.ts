@@ -6,6 +6,7 @@ import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFiel
 import { FEATURE_STATUSES, statusOn, type FeaturePlatformStates, type FeatureStatus } from "@shared/features";
 import type { CategoryStat, FeatureStats, MapPayload, MapScreen, ProjectStats, RecheckSummary, StatCounts, TopScreen } from "@/lib/stats-types";
 import { getDb } from "./db";
+import { ownNotesCount } from "./services/design-notes";
 import { buildShots, categories, events, issues, screens, type Project } from "./db/schema";
 
 /**
@@ -262,7 +263,7 @@ export function computeFeatureStats(
 
 export interface MapInput {
   categories: readonly StatsCategory[];
-  screens: readonly (StatsScreen & { thumbUrl: string; thumbW: number; thumbH: number; shots: Record<Platform, boolean> })[];
+  screens: readonly (StatsScreen & { thumbUrl: string; thumbW: number; thumbH: number; shots: Record<Platform, boolean>; notes?: number })[];
   issues: readonly StatsIssue[];
   /** The platform shown in the step: open counts and lines are for it. */
   platform: Platform;
@@ -309,6 +310,7 @@ export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "sc
       lines: open.slice(0, MAP_LINES).map((i) => ({ n: i.number, e: i.elementName, b: firstLine(i.body, LINE_BODY_MAX) })),
       more: Math.max(0, open.length - MAP_LINES),
       els,
+      notes: s.notes ?? 0,
     };
   });
 
@@ -376,6 +378,7 @@ export async function loadStatsRows(project: Project) {
         thumbUrl: screens.thumbUrl,
         thumbW: screens.thumbW,
         thumbH: screens.thumbH,
+        notes: ownNotesCount,
       })
       .from(screens)
       .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)))
@@ -439,6 +442,7 @@ export async function loadStatsRows(project: Project) {
   const withShot = new Set(shotRows.map((r) => `${r.screenId}:${r.platform}`));
   const statsScreens = screenRows.map(({ reviewedIosAt, reviewedAndroidAt, ...s }) => ({
     ...s,
+    notes: Number(s.notes),
     reviewed: { ios: reviewedIosAt !== null, android: reviewedAndroidAt !== null },
     shots: { ios: withShot.has(`${s.id}:ios`), android: withShot.has(`${s.id}:android`) },
   }));

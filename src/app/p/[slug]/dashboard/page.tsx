@@ -39,6 +39,7 @@ import { getProjectBySlug } from "@/server/services/projects";
 import { backfillLater } from "@/server/visual-facts";
 import { projectRevision } from "@/server/revision";
 import { listAssignees } from "@/server/services/issues";
+import { listStepScreens } from "@/server/services/steps";
 import { computeFeatureStats, loadStatsRows, statsFromRows, statsPlatforms } from "@/server/stats";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -54,13 +55,14 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
 
   const sp = await searchParams;
   const filters = parseDashboardFilters(sp);
-  const [rows, issues, team, revision, assignees, featureData] = await Promise.all([
+  const [rows, issues, team, revision, assignees, featureData, stepScreens] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
     getTeam(),
     projectRevision(project),
     listAssignees(project.id),
     listProjectFeatures(project),
+    listStepScreens(project.id),
   ]);
   if (rows.screens.length === 0) return <ProjectEmpty name={project.name} />;
   // Archived = read-only (B08): no write controls for anyone; views and exports still work.
@@ -83,7 +85,28 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
 
   const categoryById = new Map(rows.categories.map((c) => [c.id, c.name]));
   const info: Record<string, IssueRowInfo> = Object.fromEntries(
-    rows.screens.map((s) => [s.key, { screenName: s.displayName, stateLabel: s.stateLabel, categoryName: categoryById.get(s.categoryId) ?? "" }]),
+    stepScreens.map((s) => [
+      s.key,
+      {
+        screenName: s.displayName,
+        stateLabel: s.stateLabel,
+        categoryName: categoryById.get(s.categoryId) ?? "",
+        images: {
+          key: s.key,
+          displayName: s.displayName,
+          stateLabel: s.stateLabel,
+          thumbUrl: s.thumbUrl,
+          thumbW: s.thumbW,
+          thumbH: s.thumbH,
+          frameW: s.frameW,
+          frameH: s.frameH,
+          imageUrl: s.imageUrl,
+          imageW: s.imageW,
+          imageH: s.imageH,
+          buildShots: Object.fromEntries(platforms.map((p) => [p, s.buildShots[p] ? { url: s.buildShots[p].url, width: s.buildShots[p].width, height: s.buildShots[p].height } : null])),
+        },
+      },
+    ]),
   );
   const shown = applyDashboardFilters(issues, filters, project.currentRound, platforms, (i) => info[i.screenKey]);
 
@@ -225,7 +248,11 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <CategoryCard slug={slug} rows={stats.byCategory} />
-              <TopScreensCard slug={slug} rows={stats.topScreens.slice(0, 8)} />
+              <TopScreensCard
+                slug={slug}
+                rows={stats.topScreens.slice(0, 8)}
+                images={Object.fromEntries(stats.topScreens.slice(0, 8).map((s) => [s.key, info[s.key]?.images]))}
+              />
               <FeaturesCard
                 slug={slug}
                 data={featureData}

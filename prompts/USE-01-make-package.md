@@ -33,7 +33,8 @@ ask only the questions listed here.
    on up to 6 screens from different categories, merge into `packages/<slug>.tokens.json` as `{name: value}`, and pass
    `--token-names` to build. If not available, skip silently.
 5. **Build**: `npm run package:build -- --scan packages/<slug>.scan.json [--token-names …]`. If the file changed
-   since the scan, tell the user and re-run scan (don't use `--force` unless they ask).
+   since the scan, tell the user and re-run scan (don't use `--force` unless they ask). Add `--comments` to also
+   collect Figma comments as design notes (the token needs *File comments: Read*; without it the build warns and goes on).
 6. **Report** (short):
    - package path and size, screens, categories,
    - phone/full pairs found (names + similarity), identical duplicates,

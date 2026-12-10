@@ -13,6 +13,7 @@ import {
   renderIndex,
   renderIssuePage,
   renderIssuesPage,
+  renderNotesPage,
   renderOverviewPage,
   renderRoundsPage,
   renderRulesPage,
@@ -172,6 +173,10 @@ export async function renderHub(project: Project, key: string, appUrl: string, p
       return pageOf(
         renderActivityPage({ base: b, activity: activity.list, truncated: activity.truncated, sinceLabel: since.label, featureNames, params: keptParams(q), page: parsePage(q.get("page")) }),
       );
+    }
+    case "notes": {
+      if (arg !== undefined) return null;
+      return pageOf(renderNotesPage(b, await loadFeaturesExport(project, appUrl)));
     }
     case "features": {
       if (arg !== undefined) return null;

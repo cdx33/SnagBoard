@@ -11,7 +11,7 @@ import { BASELINE_OPTIONS } from "@/lib/claude/options";
 import { estimateTokens } from "@/lib/claude/estimate";
 import type { ExportIssue, ExportScreen } from "@/lib/exports/types";
 import { HUB_INDEX_MAX_CHARS, HUB_PAGE_CHARS, hubUrl, paginate, redactSecrets, type HubBase } from "@/lib/hub/format";
-import { formatExamples, issueLine, renderFormatsPage, renderIndex, renderIssuesPage, renderRoundsPage, renderScreenPage } from "@/lib/hub/pages";
+import { formatExamples, hubPages, issueLine, renderFormatsPage, renderIndex, renderIssuePage, renderIssuesPage, renderNotesPage, renderRoundsPage, renderScreenPage } from "@/lib/hub/pages";
 import type { JourneyPayload } from "@/lib/journey/types";
 import { computeStats } from "@/server/stats";
 import { claudeDataset, statsInput } from "./claude-fixture";
@@ -129,6 +129,44 @@ describe("hub pages", () => {
     const rounds = renderRoundsPage(base, c, [new Date("2026-12-01T09:00:00Z"), new Date("2026-12-02T09:00:00Z")]);
     expect(rounds.md).toContain("| 1 | 2026-12-01 |");
     expect(rounds.md).toContain("(current)");
+  });
+
+  it("screen pages list the design notes grouped with Figma node links; issue pages repeat them (B15)", () => {
+    const c = claudeDataset();
+    const page = renderScreenPage(base, c, "101-2")!;
+    expect(page.md).toContain("## Design notes");
+    expect(page.md).toContain("- Heading: pdp (product display page)");
+    for (const h of ["### Labels", "### Notes", "### Dev Mode annotations", "### Component descriptions", "### Figma comments"]) expect(page.md).toContain(h);
+    expect(page.md).toContain("- Annotation (Size chip): Tap opens the size guide · [Figma](https://www.figma.com/design/FILE/?node-id=101-551)");
+    expect(page.md).toContain("node-id=I101-540%3B12-3");
+    expect((page.json.data as { designContext: unknown }).designContext).toMatchObject({ heading: "pdp (product display page)" });
+    expect(renderScreenPage(base, c, "101-1")!.md).toContain("No design notes for this screen.");
+
+    const one = claudeDataset({ data: { issues: c.data.issues.filter((i) => i.number === 12) } });
+    const issuePage = renderIssuePage(base, one, []);
+    expect(issuePage.md).toContain("## Screen design notes");
+    expect(issuePage.md).toContain("### Notes");
+  });
+
+  it("a shared component note is listed once on notes.md; screen and issue pages link to it (B15)", () => {
+    const gwp = { source: "component" as const, text: "Shows the free gift progress", nodeId: "I101:9;12:3", nodeName: "SuperListCell-GWP" };
+    const data = { screens: fixtureScreens.map((x) => (x.key === "101-3" ? { ...x, designContext: { section: null, heading: "cart", items: [gwp] } } : x)) };
+    const c = claudeDataset({ data });
+    const notes = renderNotesPage(base, c.data);
+    expect(notes.md).toContain("## S1 · SuperListCell-GWP · 2 screens");
+    expect(notes.md).toContain("Shows the free gift progress");
+    expect(notes.md).toContain(`(${base.appUrl}/c/${base.key}/screen/101-3.md)`);
+    expect((notes.json.data as { sharedComponentNotes: unknown[] }).sharedComponentNotes).toHaveLength(1);
+
+    const screen = renderScreenPage(base, c, "101-3")!;
+    expect(screen.md).toContain("### Shared component notes");
+    expect(screen.md).toContain(`- S1 · SuperListCell-GWP · 2 screens · ${base.appUrl}/c/${base.key}/notes.md`);
+    expect(screen.md).not.toContain("Shows the free gift progress");
+    expect((screen.json.data as { sharedNotes: { id: string }[] }).sharedNotes.map((n) => n.id)).toEqual(["S1"]);
+    const pdp = renderScreenPage(base, c, "101-2")!;
+    expect(pdp.md).not.toContain("### Component descriptions");
+    expect(hubPages(base).map((p) => p.page)).toContain("Shared notes");
+    expect(renderNotesPage(base, claudeDataset().data).md).toContain("No shared component notes.");
   });
 
   it("formats page examples parse with the shared schemas", () => {

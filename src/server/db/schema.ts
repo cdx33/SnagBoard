@@ -30,6 +30,7 @@ import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
 import { FEATURE_KINDS, FEATURE_SOURCES, type FeaturePlatformStates } from "@shared/features";
 import type { VisualFacts } from "@shared/visual-facts";
 import type { BaselineInfo, SetupSteps } from "@shared/claude-setup";
+import type { DesignContext, MatchableSource } from "@shared/design-context";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -173,6 +174,8 @@ export const screens = pgTable(
     thumbW: integer().notNull(),
     thumbH: integer().notNull(),
     annotationsUrl: text(),
+    /** Design notes (B15): copy of the annotations' `designContext`; null = the package had none. */
+    designContext: jsonb().$type<DesignContext>(),
     variantGroupKey: text(),
     variantKind: variantKindEnum(),
     /** @deprecated B09: replaced by `reviewedIosAt`/`reviewedAndroidAt` (backfilled). Not read or written; dropped later. */
@@ -426,6 +429,8 @@ export const featureOccurrences = pgTable(
     box: jsonb().$type<FrameBox>(),
     source: featureSourceEnum().notNull(),
     matchedName: text().notNull(),
+    /** B15: the design-note source an `auto` occurrence was found in; null = a name. */
+    matchedVia: text().$type<MatchableSource>(),
     createdAt: createdAt(),
   },
   (t) => [index("feature_occurrences_project_idx").on(t.projectId), index("feature_occurrences_screen_idx").on(t.screenId)],
