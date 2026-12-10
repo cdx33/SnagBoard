@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -27,6 +28,8 @@ import type { ImportPlan } from "@/lib/import/schemas";
 import type { PlatformState } from "@/lib/issues/platforms";
 import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
 import { FEATURE_KINDS, FEATURE_SOURCES, type FeaturePlatformStates } from "@shared/features";
+import type { VisualFacts } from "@shared/visual-facts";
+import type { BaselineInfo, SetupSteps } from "@shared/claude-setup";
 
 /** Data model — SPEC §4. Column names are snake_case in Postgres (drizzle `casing`). */
 
@@ -248,6 +251,8 @@ export const issues = pgTable(
     /** B13: a person confirmed the severity (SPEC §4); null = not confirmed (Claude set it). */
     severityConfirmedAt: timestamp({ withTimezone: true }),
     severityConfirmedBy: text(),
+    /** B14: measured on the build shot (SPEC §9.4); null = design-side or not measured yet. Never bumps `version`. */
+    visualFacts: jsonb().$type<VisualFacts>(),
     authorName: text().notNull(),
     /** @deprecated B09: moved into `platformState`. Not read or written; dropped later. */
     resolvedAt: timestamp({ withTimezone: true }),
@@ -416,3 +421,40 @@ export const featureOccurrences = pgTable(
 export type CatalogueRow = typeof featureCatalogue.$inferSelect;
 export type ProjectFeatureRow = typeof projectFeatures.$inferSelect;
 export type FeatureOccurrenceRow = typeof featureOccurrences.$inferSelect;
+
+// ---------- B14: Claude hub + setup (SPEC §4, §8.7, §9.3) ----------
+
+/** The wizard's step ids (SPEC §8.7), in order. */
+export type ClaudeSetup = { steps: SetupSteps };
+export type ClaudeBaseline = BaselineInfo;
+
+/** One row per project, created on first use. The key is the hub's access key; it is not the slug. */
+export const claudeHubs = pgTable(
+  "claude_hubs",
+  {
+    projectId: text()
+      .primaryKey()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    key: text(),
+    enabled: boolean().notNull().default(false),
+    keyCreatedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    setup: jsonb().$type<ClaudeSetup>().notNull().default(sql`'{"steps":{}}'::jsonb`),
+    baseline: jsonb().$type<ClaudeBaseline>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("claude_hubs_key_uq").on(t.key)],
+);
+export type ClaudeHubRow = typeof claudeHubs.$inferSelect;
+
+/** Fixed-window request counters (per minute), e.g. `hub:<key>`. */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text().notNull(),
+    windowStart: timestamp({ withTimezone: true }).notNull(),
+    count: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.windowStart] })],
+);

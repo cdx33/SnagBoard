@@ -44,7 +44,7 @@ Every error is JSON, with a status that matches the code:
 | 409 | `conflict` | Stale `version`, a status change SPEC §5 doesn't allow, the project is still importing, or it is archived (read-only). Issue conflicts carry the current row in `error.latest`. |
 | 413 | `payload_too_large` | Body too big: 64 KB for most JSON bodies, 1 MB for `POST …/suggestions` and `POST /api/projects`, 2.5 MB for an import screen batch. The real byte count is checked, not only `Content-Length`. |
 | 422 | `unprocessable` | Valid JSON that can't be applied (missing name, nothing to add, wrong project). |
-| 429 | `rate_limited` | Too many wrong passcodes. |
+| 429 | `rate_limited` | Too many wrong passcodes, or more than 120 Claude hub requests per minute on one key (`Retry-After` says when to try again). |
 | 500 | `internal` / `not_configured` | Server problem, or missing environment variables. |
 
 ### Filters (exports, brief, issue list)
@@ -77,7 +77,7 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@5`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@6`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (design specs)" is the issue's stored `expectedSpecs`; for older issues it appears only when a
 text layer of the design contains the centre of the pin/box. "Type" and "Feature" appear when the issue has one;
 "Duplicate of" / "Duplicates" when the issue is or has duplicates. The header's counts leave duplicates out.
@@ -95,7 +95,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@5 -->
+<!-- snag-report@6 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -117,10 +117,10 @@ team-managed projects) → choose the file → pick the project → map `Summary
 Afterwards paste the new issue keys back with *Paste from Claude* / *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@5` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@6` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
 filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
-platform, screens, open issues). `@5` adds issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+platform, screens, open issues). `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -155,12 +155,14 @@ build shot the right half is a grey placeholder labelled "NO BUILD SHOT". A shor
 ### Export for Claude (SPEC §9.2, format in `PACKAGE-FORMAT.md` §5)
 All link level and data only. Scope = the filters above (default `status=open`); options:
 `mode=full|compact|since_last|since` (default `full`), `since=<ISO date>` or `sinceRound=<N>` (with `mode=since`),
-`cards=0` (no issue cards), `screens=1` (full screens; ignored in Compact). A bad option is a `400`.
+`cards=0` (no issue cards), `screens=1` (full screens; ignored in Compact), `layout=flat` (every file at the top of the
+ZIP, cards named `SNAG-<n>.png`). `preset=baseline` = **Project baseline** (`status=open`, Full, cards for every open
+issue, no screens, flat; other options are ignored; starting the ZIP records the project's baseline). A bad option is a `400`.
 
 | Path | What |
 |---|---|
 | `GET /api/p/<slug>/claude/estimate?<filters>&<options>` | `{ estimate: {tokens, bytes, cards, screenFiles, screens, issues, warnings[]}, text, since, note, lastClaudeExportAt }` — what the dialog shows ("≈ 38,000 tokens · 24 issue cards · 0 screens · ≈ 7 MB"). |
-| `GET /api/p/<slug>/claude.zip?<filters>&<options>` | The ZIP, streamed (`snagboard-<project>-<yyyymmdd-hhmm>.zip`): text files first, then cards, then screen files. Sets the project's `lastClaudeExportAt` (not on archived projects). |
+| `GET /api/p/<slug>/claude.zip?<filters>&<options>` | The ZIP, streamed (`snagboard-<project>-<yyyymmdd-hhmm>.zip`; `…-baseline-…` with `preset=baseline`): text files first, then cards, then screen files. Sets the project's `lastClaudeExportAt` (not on archived projects); `preset=baseline` also records the project's baseline (time, name, round, newest issue number). The estimate with `preset=baseline` adds `files`: the flat list to upload. |
 | `GET /p/<slug>/claude.md?<filters>` | **Live link**: README + overview + compact issues + the last 7 days of activity, absolute `card.png` URLs, no screen images. `Cache-Control: public, max-age=60`. |
 | `GET /api/p/<slug>/claude.json?<filters>` | The live link as `snag-claude-export@1` JSON (zod: `shared/claude-export-schema.ts`). Cached 60 s. |
 | `GET /api/p/<slug>/issues/<number>/card.png?platform=ios\|android` | The issue card: design crop and build crop side by side, marker on both, caption. `ETag` + `304`. |
@@ -170,9 +172,41 @@ curl -o snag.zip "<app>/api/p/<slug>/claude.zip?status=all&mode=since&sinceRound
 curl "<app>/p/<slug>/claude.md?platform=ios"
 ```
 
+### Claude hub (SPEC §9.3, format `snag-hub@1`, page formats in `PACKAGE-FORMAT.md` §7)
+Read-only pages for Claude at `<app>/c/<key>/…`. The **key** is the project's Claude key (team: Set up Claude project →
+Connect the live hub), not the slug; no cookies, no passcode. Unknown or disabled key → `404`. 120 requests per minute
+per key → `429` with `Retry-After`. Headers: `X-Robots-Tag: noindex, nofollow`, `Cache-Control: public, max-age=60`,
+`ETag` (send `If-None-Match` → `304`). Every `.md` path also answers as `.json`: `{ "format": "snag-hub@1", "page",
+"project": {name, round, platforms}, "asOf", "data" }`.
+
+| Path | What |
+|---|---|
+| `GET /c/<key>/index.md` | Snapshot, headline numbers, journey stage + Next step, map of every page with "use when…" and ready-made URLs. Under ~10k tokens. |
+| `GET /c/<key>/overview.md` | Every dashboard number (stats service). |
+| `GET /c/<key>/issues.md?<filters>&since=<yyyy-mm-dd\|round-N>&page=N` | One line per issue with its link. Filters as above (`platform, severity, status, type, feature, category, round, screen, assignee, hasJira`; default `status=open`) plus `since` (created or changed since). ~8k tokens per page; the page says "Page 2 of 3" with previous/next URLs. `404` for a page past the end. |
+| `GET /c/<key>/issue/<n>.md` | One issue in full: statuses per platform, Expected, Measured, replies, timeline, Figma / Snagboard / card URLs. `404` for suggested, deleted or duplicate-less unknown numbers. |
+| `GET /c/<key>/screen/<screenKey>.md` | One screen: per-platform status, build shots, its issues. |
+| `GET /c/<key>/activity.md?since=<yyyy-mm-dd\|round-N>&page=N` | Events newest first (default: last 7 days). |
+| `GET /c/<key>/features.md` · `rounds.md` | Feature checklist (`snag-features@1`) · per-round numbers and re-check progress. |
+| `GET /c/<key>/guide/rules.md` · `guide/glossary.md` · `guide/formats.md` · `guide/catalogue.md` | Data dictionary · terms · `snag-changes@1` / `snag-suggestions@1` with examples · active feature catalogue (secrets redacted). |
+| `GET /c/<key>/data.json` | Same schema as the ZIP's data.json (`snag-claude-export@1`, `scope.mode = "hub"`): all open issues, cards as URLs. |
+
+```bash
+curl "<app>/c/<key>/issues.md?severity=P1&platform=android"
+curl "<app>/c/<key>/issue/12.json"
+```
+
+### Claude setup (SPEC §8.7)
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/p/<slug>/claude-hub` | Link | `{ "isTeam", "project": {name, slug, round, platforms}, "enabled", "url" (team only, else null), "keyCreatedAt", "lastUsedAt", "steps": {step: {by, at}}, "baseline", "newSinceBaseline", "stale" }`. Not cached. |
+| `POST /api/p/<slug>/claude-hub` | Team | `{ "action": "enable" \| "disable" \| "rotate" }`. Enable creates a key the first time (then reuses it); rotate makes a new one (the old URL answers `404`). Returns the same JSON as `GET`. |
+| `POST /api/p/<slug>/claude-hub/steps` | Browser (or passcode) | Tick a wizard step: `{ "step": "project"\|"instructions"\|"baseline"\|"hub"\|"question", "done": true\|false }`. Allowed on archived projects. |
+
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@5`, `snag-tasks@3` for
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@6`, `snag-tasks@4` for
 `fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
 `claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
 `dev-handoff`) leave duplicates out.

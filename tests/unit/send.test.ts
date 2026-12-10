@@ -63,7 +63,7 @@ describe("Send to… templates (prompts/send)", () => {
   });
 });
 
-describe("fix-in-cursor tasks (snag-tasks@3)", () => {
+describe("fix-in-cursor tasks (snag-tasks@4)", () => {
   it("has one task per issue with screen, platform, element, specs, Figma, crop and issue link", () => {
     const md = renderTasks(dataset());
     expect(md).toContain(`<!-- ${TASKS_FORMAT} -->`);

@@ -34,7 +34,7 @@ export function planCards(c: Pick<ClaudeDataset, "data" | "options" | "live">): 
     out.set(i.number, {
       issue: i.number,
       platform: p,
-      file: want ? cardFileName(i.number) : null,
+      file: want ? cardFileName(i.number, c.options.layout) : null,
       url,
       none: want ? null : c.options.cards ? `compact: ${i.severity}` : "cards off",
     });
@@ -44,7 +44,7 @@ export function planCards(c: Pick<ClaudeDataset, "data" | "options" | "live">): 
 
 /** Full-screen files: screens with issues in scope, per platform that has one of them (only the scope's platform). */
 export function planScreenFiles(c: Pick<ClaudeDataset, "data" | "options" | "live">): ClaudeFile[] {
-  if (c.live || !c.options.screens || c.options.mode === "compact") return [];
+  if (c.live || !c.options.screens || c.options.mode === "compact" || c.options.layout === "flat") return [];
   const d = c.data;
   const files: ClaudeFile[] = [];
   for (const s of d.screens) {

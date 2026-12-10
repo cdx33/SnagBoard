@@ -34,6 +34,7 @@ import { groupActivity } from "@/lib/activity/group";
 import { listProjectFeatures } from "@/server/services/features";
 import { listIssues } from "@/server/services/issues";
 import { getProjectBySlug } from "@/server/services/projects";
+import { backfillLater } from "@/server/visual-facts";
 import { projectRevision } from "@/server/revision";
 import { listAssignees } from "@/server/services/issues";
 import { computeFeatureStats, loadStatsRows, statsFromRows, statsPlatforms } from "@/server/stats";
@@ -46,8 +47,11 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const project = isProjectSlug(slug) ? await getProjectBySlug(slug) : null;
   if (!project) notFound();
   if (project.status === "importing") return <ProjectImporting name={project.name} projectId={project.id} />;
+  // Visual facts backfill (SPEC §9.4): a few missing ones per visit, after the page is sent.
+  backfillLater(project.id);
 
-  const filters = parseDashboardFilters(await searchParams);
+  const sp = await searchParams;
+  const filters = parseDashboardFilters(sp);
   const [rows, issues, team, revision, assignees, featureData] = await Promise.all([
     loadStatsRows(project),
     listIssues(project, toApiQuery(filters)),
@@ -132,6 +136,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
       unreviewed={allStats.screens.total - allStats.screens.complete}
       categories={claude.categories}
       features={claude.features}
+      setupOpen={sp.setup === "claude"}
     >
     <PageShell center={<TopBarJourney slug={slug} initial={journey} dashboard />}>
       <AutoRefresh slug={slug} revision={revision} />
@@ -165,7 +170,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
       ) : null}
 
       <div className="flex flex-col gap-6">
-        <JourneyCard data={journey} />
+        <JourneyCard data={journey} slug={slug} />
         {firstPassDone ? null : (
           <FirstPassCard
             slug={slug}

@@ -18,6 +18,7 @@ import { mutate } from "swr";
 import type { Platform } from "@shared/constants";
 import { NameGate } from "@/components/app/name-gate";
 import { ExportClaudeDialog } from "@/components/claude/export-claude-dialog";
+import { SetupClaudeDialog, claudeHubKey } from "@/components/claude/setup-claude-dialog";
 import { FinishFirstPassDialog } from "@/components/dashboard/finish-first-pass";
 import { StartRoundDialog } from "@/components/dashboard/start-round-button";
 import { useNameRequired } from "@/components/issues/use-name-required";
@@ -45,11 +46,13 @@ type Open =
   | { kind: "start-round" }
   | { kind: "finish" }
   | { kind: "guide" }
+  | { kind: "claude-setup" }
   | null;
 
 interface JourneyActionsValue {
   run: (action: JourneyAction) => void;
   openGuide: () => void;
+  openClaudeSetup: () => void;
 }
 
 const Ctx = createContext<JourneyActionsValue | null>(null);
@@ -80,6 +83,8 @@ export function JourneyActionsProvider({
   categories = [],
   features = [],
   guideRef,
+  setupRef,
+  setupOpen = false,
   children,
 }: {
   slug: string;
@@ -93,10 +98,14 @@ export function JourneyActionsProvider({
   features?: { key: string; name: string }[];
   /** Filled with "open the guide" for callers outside the provider (the step view's help, tour and menu). */
   guideRef?: MutableRefObject<(() => void) | null>;
+  /** Filled with "open Set up Claude project" for callers outside the provider (the step ⋯ menu). */
+  setupRef?: MutableRefObject<(() => void) | null>;
+  /** Open Set up Claude project on load (`?setup=claude`). */
+  setupOpen?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState<Open>(null);
+  const [open, setOpen] = useState<Open>(setupOpen ? { kind: "claude-setup" } : null);
   const { withName, gate } = useNameRequired();
   const close = useCallback(
     (o: boolean) => (o ? undefined : setOpen(null)),
@@ -152,13 +161,15 @@ export function JourneyActionsProvider({
           return setOpen({ kind: "finish" });
         case "guide":
           return setOpen({ kind: "guide" });
+        case "claude-setup":
+          return setOpen({ kind: "claude-setup" });
       }
     },
     [router, mark],
   );
 
   const value = useMemo(
-    () => ({ run, openGuide: () => setOpen({ kind: "guide" }) }),
+    () => ({ run, openGuide: () => setOpen({ kind: "guide" }), openClaudeSetup: () => setOpen({ kind: "claude-setup" }) }),
     [run],
   );
   useEffect(() => {
@@ -168,6 +179,13 @@ export function JourneyActionsProvider({
       guideRef.current = null;
     };
   }, [guideRef, value]);
+  useEffect(() => {
+    if (!setupRef) return;
+    setupRef.current = value.openClaudeSetup;
+    return () => {
+      setupRef.current = null;
+    };
+  }, [setupRef, value]);
   const template =
     open?.kind === "send"
       ? sendTemplateIdSchema.safeParse(open.template)
@@ -219,6 +237,17 @@ export function JourneyActionsProvider({
         unreviewed={unreviewed}
         onDone={refresh}
       />
+      {open?.kind === "claude-setup" ? (
+        <SetupClaudeDialog
+          open
+          onOpenChange={(o) => {
+            if (o) return;
+            setOpen(null);
+            void mutate(claudeHubKey(slug));
+          }}
+          slug={slug}
+        />
+      ) : null}
       <GuideDialog
         open={open?.kind === "guide"}
         onOpenChange={close}

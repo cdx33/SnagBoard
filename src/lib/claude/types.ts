@@ -53,6 +53,8 @@ export interface ClaudeDataset {
   options: ClaudeOptions;
   /** Live link (claude.md / claude.json) rather than a ZIP. */
   live: boolean;
+  /** Claude hub page (`/c/<key>/…`): like live (card URLs, no files) but Full. */
+  hub?: boolean;
   /** Start of "changes since" (ISO) with its words, or null. */
   since: { at: string; label: string } | null;
   /** Said in README when the mode couldn't apply (e.g. no earlier Claude export). */

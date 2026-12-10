@@ -42,7 +42,7 @@ function latestReply(i: ExportIssue): string | null {
   return `"${firstLine(r.body, 120)}" — ${r.authorName} · ${i.replies.length} repl${i.replies.length === 1 ? "y" : "ies"}`;
 }
 
-function fullBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportIssue, card: ClaudeCard | undefined): string[] {
+export function fullBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportIssue, card: ClaudeCard | undefined): string[] {
   const d = c.data;
   const lines = [
     issueHeading(i),
@@ -55,6 +55,7 @@ function fullBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportIssue, card
   if (i.feature) lines.push(`- **Feature:** ${i.feature.name} (${FEATURE_KIND_LABEL[i.feature.kind].toLowerCase()})`);
   lines.push(`- **Where:** ${whereText(i)}`);
   if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
+  if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
   if (i.assignee) lines.push(`- **Assignee:** ${i.assignee}`);
   if (i.duplicateOf !== null) lines.push(`- **Duplicate of:** ${snagId(i.duplicateOf)}`);
   if (i.duplicates.length > 0) lines.push(`- **Duplicates:** ${i.duplicates.map(snagId).join(", ")}`);

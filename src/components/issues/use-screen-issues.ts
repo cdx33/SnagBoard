@@ -152,6 +152,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         assignee: null,
         type: body.type ?? null,
         expectedSpecs: body.expectedSpecs ?? null,
+        visualFacts: null,
         featureId: body.featureId ?? null,
         duplicateOf: null,
         duplicates: [],

@@ -2,7 +2,7 @@
 
 import { DuplicateControl } from "./duplicate-control";
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ImageIcon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -20,6 +20,8 @@ import { STATUS_LABEL } from "@/lib/issues/rules";
 import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
 import { specLine } from "@shared/expected-specs";
+import { platformFactsText } from "@shared/visual-facts";
+import { copyImage } from "@/lib/clipboard";
 import { AnchoredPopover } from "./draft-popover";
 import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { TypeChip, TypeChips } from "./issue-type";
@@ -229,6 +231,16 @@ export function ThreadPopover({
           {readOnly && issue.type ? <TypeChip type={issue.type} /> : null}
           {multi ? <span className="text-muted-foreground text-xs">on {PLATFORM_LABEL[platform]}</span> : null}
           <div className="ml-auto flex items-center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Copy card for Claude"
+              title="Copy card for Claude — the design and build crops as one image"
+              data-testid="copy-card"
+              onClick={() => void copyImage(`/api/p/${slug}/issues/${issue.number}/card.png?platform=${platform}`, `SNAG-${issue.number}.png`)}
+            >
+              <ImageIcon />
+            </Button>
             <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={() => onCopyLink(issue)}>
               <CopyIcon />
             </Button>
@@ -298,6 +310,7 @@ export function ThreadPopover({
                   <span className="font-medium text-neutral-700">Expected:</span> {specLine(issue.expectedSpecs)}
                 </p>
               ) : null}
+              <MeasuredFacts issue={issue} platforms={platforms} />
               <p className="text-muted-foreground text-xs">{meta.join(" · ")}</p>
               {multi ? (
                 <ul aria-label="Platforms" className="flex flex-wrap gap-1.5 pt-1" data-testid="platform-chips">
@@ -522,5 +535,31 @@ export function ThreadPopover({
         )}
       </PopoverContent>
     </AnchoredPopover>
+  );
+}
+
+/** "Measured" (SPEC §6.2, §9.4): the server's visual facts per platform, for build-side issues. */
+function MeasuredFacts({ issue, platforms }: { issue: IssueDto; platforms: readonly Platform[] }) {
+  if (issue.target !== "build") return null;
+  const facts = issue.visualFacts;
+  const rows = facts ? platforms.flatMap((p) => (facts[p] ? [{ p, text: platformFactsText(facts[p]) }] : [])) : [];
+  if (facts && rows.length === 0) return null;
+  return (
+    <div className="text-muted-foreground text-xs" data-testid="issue-measured">
+      <span className="font-medium text-neutral-700">Measured:</span>{" "}
+      {rows.length === 0 ? (
+        "not measured yet — appears in a few seconds."
+      ) : rows.length === 1 && platforms.length === 1 ? (
+        rows[0]!.text
+      ) : (
+        <ul className="mt-0.5 flex flex-col gap-0.5">
+          {rows.map((r) => (
+            <li key={r.p}>
+              {PLATFORM_LABEL[r.p]} · {r.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

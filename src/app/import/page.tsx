@@ -47,7 +47,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
 
   return (
     <PageShell>
-      <ImportWizard initialInbox={initialInbox} resume={resume} />
+      <ImportWizard initialInbox={initialInbox} resume={resume} demo={one(params.demo) === "1"} />
     </PageShell>
   );
 }

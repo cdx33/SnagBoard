@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { ISSUE_SHAPES, ISSUE_SOURCES, ISSUE_STATUSES, ISSUE_TARGETS, ISSUE_TYPES, PLATFORMS, SEVERITIES, VARIANT_KINDS } from "./constants";
 import { expectedSpecsSchema } from "./expected-specs";
+import { visualFactsSchema } from "./visual-facts";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@5` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * Machine-readable export — `snag-export@6` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
  * @4 = issue `feature` + project `features[]`, B11;
- * @5 = issue `duplicateOf` + `duplicates`, B12). Served by `GET /api/p/[slug]/export.json`.
+ * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14). Served by `GET /api/p/[slug]/export.json`.
  */
-export const EXPORT_FORMAT = "snag-export@5";
+export const EXPORT_FORMAT = "snag-export@6";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -90,6 +91,8 @@ export const exportIssueSchema = z.object({
   expected: z.string().nullable(),
   /** B10: the annotated element the issue was created over (frame px), when stored. */
   expectedSpecs: expectedSpecsSchema.nullable(),
+  /** B14: measured on the build shot (SPEC §9.4); null = design-side or not measured yet. */
+  visualFacts: visualFactsSchema.nullable(),
   /** B10: optional issue type. */
   type: z.enum(ISSUE_TYPES).nullable(),
   /** B11: the linked catalogue feature. */

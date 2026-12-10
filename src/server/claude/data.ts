@@ -43,11 +43,12 @@ export async function changedNumbersSince(projectId: string, at: Date): Promise<
 /** Activity lines (newest first) of the issues in scope, project events and the scope's screens. */
 export async function listActivity(
   projectId: string,
-  opts: { since: Date | null; numbers: readonly number[]; screenKeys: readonly string[] | null; limit?: number },
+  opts: { since: Date | null; numbers: readonly number[] | "all"; screenKeys: readonly string[] | null; limit?: number },
 ): Promise<{ list: ClaudeActivity[]; truncated: boolean }> {
   const limit = opts.limit ?? ACTIVITY_MAX_LINES;
   const scope: SQL[] = [];
-  if (opts.numbers.length > 0) scope.push(inArray(issues.number, [...opts.numbers]));
+  if (opts.numbers === "all") scope.push(sql`true`);
+  else if (opts.numbers.length > 0) scope.push(inArray(issues.number, [...opts.numbers]));
   const screenEvents = opts.screenKeys === null ? sql`true` : opts.screenKeys.length > 0 ? inArray(screens.key, [...opts.screenKeys]) : sql`false`;
   scope.push(and(isNull(events.issueId), or(isNull(events.screenId), screenEvents))!);
   const rows = await getDb()
@@ -84,27 +85,35 @@ export async function loadClaudeData(
   project: Project,
   filter: ExportFilter & { screen?: string },
   options: ClaudeOptions,
-  opts: { appUrl: string; live: boolean },
+  opts: { appUrl: string; live: boolean; hub?: { activitySince: Date | null; activityLimit?: number; only?: ReadonlySet<number> | null } },
 ): Promise<ClaudeDataset> {
   const [starts, rows, features] = await Promise.all([roundStarts(project), loadStatsRows(project), listProjectFeatures(project)]);
   const { since, note } = opts.live ? { since: null, note: null } : resolveSince(options, { lastClaudeExportAt: project.lastClaudeExportAt, roundStarts: starts });
-  const only = since ? new Set(await changedNumbersSince(project.id, new Date(since.at))) : null;
+  const only = opts.hub?.only ?? (since ? new Set(await changedNumbersSince(project.id, new Date(since.at))) : null);
   const data = await loadExportData(project, filter, { appUrl: opts.appUrl, specs: true, only, preloaded: { rows, features } });
   const stats = statsFromRows(project, rows);
 
-  const activitySince = opts.live ? new Date(data.exportedAt.getTime() - LIVE_ACTIVITY_DAYS * 24 * 3600 * 1000) : since ? new Date(since.at) : null;
+  const activitySince = opts.hub
+    ? opts.hub.activitySince
+    : opts.live
+      ? new Date(data.exportedAt.getTime() - LIVE_ACTIVITY_DAYS * 24 * 3600 * 1000)
+      : since
+        ? new Date(since.at)
+        : null;
   const all = unfiltered(filter) && !only;
   const activity = await listActivity(project.id, {
     since: activitySince,
     numbers: data.issues.map((i) => i.number),
     screenKeys: all ? null : [...new Set(data.issues.map((i) => i.screenKey))],
+    ...(opts.hub?.activityLimit ? { limit: opts.hub.activityLimit } : {}),
   });
 
   const featureIndex = new Map([...features.features, ...features.options].map((f) => [f.id, { id: f.id, key: f.key, name: f.name, kind: f.kind }]));
   return {
     data,
-    options: opts.live ? { mode: "compact", since: null, cards: true, screens: false } : options,
-    live: opts.live,
+    options: opts.hub ? { mode: "full", since: null, cards: true, screens: false } : opts.live ? { mode: "compact", since: null, cards: true, screens: false } : options,
+    live: opts.live || Boolean(opts.hub),
+    ...(opts.hub ? { hub: true } : {}),
     since,
     note,
     lastClaudeExportAt: project.lastClaudeExportAt?.toISOString() ?? null,

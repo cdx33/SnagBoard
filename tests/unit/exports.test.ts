@@ -15,7 +15,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@5)", () => {
+describe("export.md (snag-report@6)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -25,7 +25,7 @@ describe("export.md (snag-report@5)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@5 -->");
+    expect(md).toContain("<!-- snag-report@6 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -123,7 +123,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@5)", () => {
+describe("export.json (snag-export@6)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -134,7 +134,7 @@ describe("export.json (snag-export@5)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@5");
+    expect(json.format).toBe("snag-export@6");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();

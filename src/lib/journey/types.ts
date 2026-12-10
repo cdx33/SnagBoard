@@ -29,7 +29,7 @@ export const STAGE_STATUS_LABEL: Readonly<Record<StageStatus, string>> = {
 export const JOURNEY_MARKS = ["features_skipped", "features_done", "handed_off"] as const;
 export type JourneyMarkKind = (typeof JOURNEY_MARKS)[number];
 
-export type JourneyDialog = "send" | "export-claude" | "start-round" | "guide" | "finish-first-pass";
+export type JourneyDialog = "send" | "export-claude" | "start-round" | "guide" | "finish-first-pass" | "claude-setup";
 
 /** What a button does. `href` = a link; `dialog` = opens one of the existing dialogs; `mark` = POST a journey mark. */
 export type JourneyAction =

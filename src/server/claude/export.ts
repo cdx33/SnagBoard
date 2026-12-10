@@ -2,7 +2,7 @@ import "server-only";
 import type { Platform } from "@shared/constants";
 import { claudeBundle, type ClaudeBundle } from "@/lib/claude/bundle";
 import { cardSpec, screenMarkers } from "@/lib/claude/cards";
-import { parseClaudeOptions, type ClaudeOptions } from "@/lib/claude/options";
+import { BASELINE_OPTIONS, parseClaudeOptions, type ClaudeOptions } from "@/lib/claude/options";
 import type { ClaudeDataset } from "@/lib/claude/types";
 import { pickPlatform, placeOn, platformsOf } from "@/lib/issues/platforms";
 import { ISSUE_STATUSES } from "@shared/constants";
@@ -18,10 +18,15 @@ import type { ZipEntry } from "./zip-stream";
 
 /** Export for Claude (SPEC §9.2): request parsing, ZIP entries, issue cards. */
 
-export function parseClaudeRequest(params: URLSearchParams): { filter: ReturnType<typeof parseExportFilter>; options: ClaudeOptions } {
+export function parseClaudeRequest(params: URLSearchParams): { filter: ReturnType<typeof parseExportFilter>; options: ClaudeOptions; baseline: boolean } {
+  if (params.get("preset") === "baseline") {
+    // Project baseline (SPEC §9.2): fixed scope and options, whatever else the URL says.
+    const filter = parseExportFilter(new URLSearchParams({ status: "open" }));
+    return { filter, options: BASELINE_OPTIONS, baseline: true };
+  }
   const filter = parseExportFilter(params);
   try {
-    return { filter, options: parseClaudeOptions(params) };
+    return { filter, options: parseClaudeOptions(params), baseline: false };
   } catch (err) {
     throw new ApiError("bad_request", err instanceof Error ? err.message : "Invalid options.");
   }

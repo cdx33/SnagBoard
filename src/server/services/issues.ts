@@ -34,6 +34,7 @@ import { ApiError } from "../http";
 import { prepareIssueFeature, syncHasIssues } from "./features";
 import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
+import { remeasureLater } from "../visual-facts";
 
 /** Issues, replies and their events (SPEC §4, §5, §6.2 — B05). */
 
@@ -79,6 +80,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     assignee: r.assignee,
     type: r.type,
     expectedSpecs: r.expectedSpecs,
+    visualFacts: r.visualFacts ?? null,
     featureId: r.featureId,
     duplicateOf: r.duplicateOf,
     duplicates: r.duplicates,
@@ -275,6 +277,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   if (!row) throw new ApiError("internal", "Couldn't save the issue. Try again.");
   await logEvents(project, row, [{ type: "issue_created", data: { number: row.number, target: row.target, shape: row.shape, platform } }], author);
   await syncHasIssues(project.id, [featureId], author);
+  if (row.target === "build") remeasureLater([row.id]);
   return toIssueDto(row);
 }
 
@@ -480,6 +483,9 @@ export async function updateIssue(project: Project, number: number, change: Patc
   const opened =
     change.featureId !== undefined || change.alsoOn !== undefined || change.restore !== undefined || change.status === "open";
   if (opened && row.featureId && !row.deletedAt) await syncHasIssues(project.id, [row.featureId], by ?? "api");
+  // Visual facts follow the position (SPEC §9.4): re-measure after a move (or a platform added/removed or restore).
+  const moved = log.some((l) => l.type === "issue_moved" || l.type === "issue_restored") || change.alsoOn !== undefined || change.removeFrom !== undefined;
+  if (row.target === "build" && moved) remeasureLater([row.id]);
   return toIssueDto({ ...row, screenKey: current.screenKey, replyCount: current.replyCount, buildPlatform: current.buildPlatform, duplicates: current.duplicates });
 }
 

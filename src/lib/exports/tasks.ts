@@ -3,11 +3,11 @@ import { cropUrl, featureText, filterText, issueUrl, linkPlatform, projectUrl, s
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
 /**
- * Developer tasks (`snag-tasks@3`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element, type,
+ * Developer tasks (`snag-tasks@4`, SPEC §9.1 fix-in-cursor): one task per issue with screen, platform, element, type,
  * description, expected specs, Figma frame, crop image and issue link. Data only; the instructions are in the template.
  */
 
-export const TASKS_FORMAT = "snag-tasks@3";
+export const TASKS_FORMAT = "snag-tasks@4";
 
 function platformLine(d: ExportDataset, i: ExportIssue): string {
   const open = i.platforms.filter((p) => (d.filter.platform ? p.platform === d.filter.platform : true));
@@ -26,6 +26,7 @@ function task(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined
     ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,
     `- **Expected (design specs):** ${i.expected ?? "— (see the Figma frame)"}`,
+    ...(i.measured ? [`- **Measured:** ${i.measured}`] : []),
     "- **Problem:**",
     ...i.body.split(/\r?\n/).map((line) => (line.trim() === "" ? "  >" : `  > ${line}`)),
   ];

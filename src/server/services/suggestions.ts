@@ -11,6 +11,7 @@ import { ApiError } from "../http";
 import { syncHasIssues } from "./features";
 import { listIssuesByIds } from "./issues";
 import { listStepScreens } from "./steps";
+import { remeasureLater } from "../visual-facts";
 
 /** Claude suggestions (SPEC §5, §9; format in docs/PACKAGE-FORMAT.md §3). They are created as `suggested` / `claude`. */
 
@@ -181,7 +182,9 @@ export async function addSuggestions(project: Project, plan: SuggestionPlan, by:
       data: { count: n, skipped: plan.rows.length - n, numbers: created.map((c) => c.number).sort((a, b) => a - b), format: SUGGESTIONS_FORMAT, ...extra },
     },
   ]);
-  return listIssuesByIds(created.map((c) => c.id));
+  const list = await listIssuesByIds(created.map((c) => c.id));
+  remeasureLater(list.filter((i) => i.target === "build").map((i) => i.id));
+  return list;
 }
 
 async function requireScreenId(project: Project, screenKey: string): Promise<string> {

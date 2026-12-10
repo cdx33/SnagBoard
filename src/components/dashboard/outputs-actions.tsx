@@ -1,9 +1,10 @@
 "use client";
 
-import { CopyIcon, DownloadIcon, SendIcon } from "lucide-react";
+import { CopyIcon, DownloadIcon, SendIcon, SparklesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExportClaudeButton } from "@/components/claude/export-claude-button";
+import { useJourneyActions } from "@/components/journey/journey-actions";
 import { PasteFromClaudeDialog } from "@/components/outputs/paste-from-claude-dialog";
 import { SendDialog } from "@/components/send/send-dialog";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export function OutputsActions({
   claude: { round: number; categories: { key: string; name: string }[]; features: { key: string; name: string }[] };
 }) {
   const router = useRouter();
+  const { openClaudeSetup } = useJourneyActions();
   const [paste, setPaste] = useState<"any" | "jira" | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const [platformsOpen, setPlatformsOpen] = useState(false);
@@ -48,7 +50,10 @@ export function OutputsActions({
           <SendIcon /> Send to…
         </Button>
         <ExportClaudeButton slug={slug} platforms={project.platforms} filters={filters} {...claude} testId="export-claude-outputs" />
-        <span className="text-muted-foreground text-xs">A ready-made task with these issues, or one ZIP for a Claude chat or Project.</span>
+        <Button variant="outline" onClick={openClaudeSetup} data-testid="setup-claude-outputs">
+          <SparklesIcon /> Set up Claude project
+        </Button>
+        <span className="text-muted-foreground text-xs">A ready-made task with these issues, one ZIP for a Claude chat, or a Claude Project with the live hub.</span>
       </div>
       <SendDialog slug={slug} scope={{ kind: "filters", filters }} open={sendOpen} onOpenChange={setSendOpen} readOnly={readOnly} />
       <ul aria-label="Exports" className="grid gap-2 sm:grid-cols-2">

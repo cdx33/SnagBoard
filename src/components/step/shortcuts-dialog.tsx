@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { CheckIcon, HelpCircleIcon } from "lucide-react";
 import { MARKER_FILL } from "@/components/issues/issue-styles";
+import Link from "next/link";
 import { useState } from "react";
 import { Hint } from "@/components/app/hint";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,9 @@ export function HelpList({ onGuide }: { onGuide?: () => void }) {
       <PinLegend />
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 border-t px-1 pt-2 text-xs">
         Shortcuts don&apos;t fire while you type in a field.
+        <Link href="/?guide=prepare" className="font-medium text-indigo-700 underline-offset-2 hover:underline" data-testid="help-getting-started">
+          Getting started guide
+        </Link>
         {onGuide ? (
           <button type="button" onClick={onGuide} className="ml-auto font-medium text-indigo-700 underline-offset-2 hover:underline">
             How Snagboard works
