@@ -23,6 +23,7 @@ import { claudeExportSearch, scopeFilters } from "@/lib/claude/scope";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { computeStats } from "@/server/stats";
 import { activity, claudeDataset, statsInput } from "./claude-fixture";
+import { screens as fixtureScreens } from "./export-fixture";
 
 /** Export for Claude (SPEC §9.2, PACKAGE-FORMAT §5): pure renderers, data.json, estimate, presets, "changes since". */
 
@@ -285,5 +286,24 @@ describe("design notes (B15, SPEC §9.2)", () => {
     const pdp = json.screens.find((s) => s.key === "101-2")!;
     expect(pdp.designContext?.items.map((i) => i.source)).toEqual(["label", "note", "annotation", "component", "comment", "note"]);
     expect(json.screens.find((s) => s.key === "101-1")!.designContext).toBeNull();
+  });
+  it("shows a component description shared by 2+ screens once, and references it per screen", () => {
+    const gwp = { source: "component" as const, text: "Shows the free gift progress", nodeId: "I101:9;12:3", nodeName: "SuperListCell-GWP" };
+    const cart = { section: null, heading: "cart", items: [{ source: "category_note" as const, text: "Editable via Support", nodeId: "101:700", nodeName: "Note" }, gwp] };
+    const c = claudeDataset({ data: { screens: fixtureScreens.map((x) => (x.key === "101-3" ? { ...x, designContext: cart } : x)) } });
+    const md = text("issues.md", c);
+    expect(md.match(/## Shared component notes/g)).toHaveLength(1);
+    expect(md).toContain("- **S1** · SuperListCell-GWP · 2 screens: Shows the free gift progress");
+    expect(md.match(/Shows the free gift progress/g)).toHaveLength(1);
+    expect(md).toContain("  - Shared component notes: S1 (SuperListCell-GWP)");
+    expect(md).toContain("  - Category note: Editable via Support");
+
+    const json = buildClaudeJson(c);
+    expect(claudeExportSchema.safeParse(json).success).toBe(true);
+    expect(json.sharedComponentNotes).toEqual([{ id: "S1", componentName: "SuperListCell-GWP", text: "Shows the free gift progress", nodeId: "I101:540;12:3", screens: ["101-2", "101-3"] }]);
+    const cartJson = json.screens.find((x) => x.key === "101-3")!;
+    expect(cartJson.sharedNotes).toEqual(["S1"]);
+    expect(cartJson.designContext?.items.map((i) => i.source)).toEqual(["category_note"]);
+    expect(buildClaudeJson(claudeDataset()).sharedComponentNotes).toEqual([]);
   });
 });

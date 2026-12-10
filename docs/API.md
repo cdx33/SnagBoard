@@ -398,6 +398,7 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 |---|---|---|
 | `GET /api/health` | Link (team gets DB and storage checks) | Health: `{ "ok" }`; for the team `{ "ok", "db", "storage" }` (`503` if one fails). |
 | `POST /api/auth/unlock` · `POST /api/auth/lock` | Browser | Team passcode → cookie / remove the cookie. |
+| `GET /api/p/<slug>/design-notes` | Link | The project's shared component notes (component descriptions identical on 2+ screens): `{ shared: [{ id, componentName, text, nodeId, screenKeys }] }` (step Notes tab). |
 | `GET /api/p/<slug>/screens` | Link | Light screen list with current build shots (the step view polls it). |
 | `GET /api/p/<slug>/map` | Link | Compact data for the Map modal (`?platform=`). |
 | `GET /api/p/<slug>/recheck` | Link | Re-check progress and the screens still waiting (`?platform=`). |

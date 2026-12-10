@@ -90,6 +90,66 @@ export function findNotes(root: FigmaNode): FigmaNode[] {
   return containers(root).flatMap((c) => c.children.filter(isNote));
 }
 
+/** A category's column on the canvas: where its notes sit between the heading and the first row of screens. */
+export interface CategoryColumn {
+  categoryKey: string;
+  /** Left / right edge (min(heading x, leftmost screen x) … rightmost screen edge). */
+  x0: number;
+  x1: number;
+  /** Heading bottom (or the section's top) … first row top. */
+  top: number;
+  firstRowY: number;
+  /** Ids of the container's children (a note must sit in the same container). */
+  container: Container;
+}
+
+/** One column per category whose screens share a container (scan screens, included or not, give the geometry). */
+export function categoryColumns(root: FigmaNode, screens: readonly ContextScreen[], categories: readonly DetectedCategory[]): CategoryColumn[] {
+  const conts = containers(root);
+  const out: CategoryColumn[] = [];
+  for (const cat of categories) {
+    const own = screens.filter((s) => s.categoryKey === cat.key);
+    if (own.length === 0) continue;
+    const cont = conts.find((c) => c.children.some((n) => n.id === own[0]!.figmaNodeId));
+    if (!cont) continue;
+    const firstRowY = Math.min(...own.map((s) => s.frame.y));
+    let x0 = Math.min(...own.map((s) => s.frame.x));
+    const x1 = Math.max(...own.map((s) => right(s.frame)));
+    // The heading: the container's TEXT whose text is the category name, above the first row (nearest wins).
+    const heading = cont.children
+      .filter((n) => n.type === "TEXT" && n.visible !== false && n.absoluteBoundingBox && same(nodeText(n), cat.name))
+      .filter((n) => bottom(n.absoluteBoundingBox!) <= firstRowY)
+      .sort((a, b) => bottom(b.absoluteBoundingBox!) - bottom(a.absoluteBoundingBox!))[0];
+    let top: number;
+    if (heading) {
+      const hb = heading.absoluteBoundingBox!;
+      top = bottom(hb);
+      x0 = Math.min(x0, hb.x);
+    } else if (cont.section?.absoluteBoundingBox) {
+      top = cont.section.absoluteBoundingBox.y;
+    } else {
+      continue;
+    }
+    out.push({ categoryKey: cat.key, x0, x1, top, firstRowY, container: cont });
+  }
+  return out;
+}
+
+/** The category a note belongs to (between its heading and first row, largest horizontal overlap), or null. */
+export function categoryOfNote(note: FigmaNode, columns: readonly CategoryColumn[]): string | null {
+  const b = note.absoluteBoundingBox;
+  if (!b) return null;
+  let best: { key: string; overlap: number } | null = null;
+  for (const c of columns) {
+    if (!c.container.children.some((n) => n.id === note.id)) continue;
+    if (b.y < c.top - 1 || bottom(b) > c.firstRowY + 1) continue;
+    const overlap = Math.min(right(b), c.x1) - Math.max(b.x, c.x0);
+    if (overlap <= 0) continue;
+    if (!best || overlap > best.overlap) best = { key: c.categoryKey, overlap };
+  }
+  return best?.key ?? null;
+}
+
 /**
  * Labels (text above) and notes (near) per screen key. `deepNotes` holds the notes fetched at full depth (their text may
  * sit deeper than the depth-2 tree); missing ones fall back to the loaded tree.
@@ -132,7 +192,9 @@ export function canvasContext(
     out.set(s.key, items);
   }
 
-  // Notes: every screen they overlap, else the nearest within 300 px (ties within 1 px).
+  // Notes: every screen they overlap; else a category note (between the heading and the first row: every screen of
+  // the category); else the nearest within 300 px (ties within 1 px).
+  const columns = categoryColumns(root, screens, categories);
   for (const note of findNotes(root)) {
     const b = note.absoluteBoundingBox;
     if (!b) continue;
@@ -140,6 +202,15 @@ export function canvasContext(
     const text = nodeText(deep, "\n");
     if (!text) continue;
     let targets = screens.filter((s) => overlaps(b, s.frame));
+    const category = targets.length === 0 ? categoryOfNote(note, columns) : null;
+    if (category !== null) {
+      for (const s of screens) {
+        if (s.include && s.categoryKey === category) {
+          out.get(s.key)?.push({ source: "category_note", text, nodeId: note.id, nodeName: note.name.trim() || null });
+        }
+      }
+      continue;
+    }
     if (targets.length === 0) {
       const near = screens.map((s) => ({ s, d: edgeDistance(b, s.frame) })).filter((x) => x.d <= CONTEXT_LIMITS.nearNotePx);
       const min = Math.min(...near.map((x) => x.d));

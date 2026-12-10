@@ -817,10 +817,10 @@ export function StepView({
           specs={specsList("large")}
           notes={
             screen ? (
-              <DesignNotes context={annotations.data?.designContext} stateLabel={screen.stateLabel} fileKey={project.figmaFileKey} loading={annotations.isLoading} />
+              <DesignNotes slug={slug} context={annotations.data?.designContext} stateLabel={screen.stateLabel} fileKey={project.figmaFileKey} loading={annotations.isLoading} />
             ) : null
           }
-          noteCount={annotations.data?.designContext?.items.length ?? screen?.notes ?? 0}
+          noteCount={screen?.notes ?? 0}
           issues={issues.list}
           issueCount={issues.openCount}
           inspector={

@@ -33,7 +33,7 @@ import { StatusPills, ZeroOpenHint } from "./status-pills";
 import type { ProjectFeaturesApi } from "./use-project-features";
 
 const THUMBS = 4;
-const VIA: Record<MatchableSource, string> = { label: "label", note: "note", annotation: "annotation", component: "component description" };
+const VIA: Record<MatchableSource, string> = { label: "label", note: "note", category_note: "category note", annotation: "annotation", component: "component description" };
 
 /** One feature on the Features page (SPEC §8.1): where, status per platform, states, open issues; expand for the rest. */
 export function FeatureRow({

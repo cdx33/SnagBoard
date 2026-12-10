@@ -512,8 +512,17 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-10 · B15 · Lightbox zoom is relative to the **first pane's** width (side-by-side panes share one zoom, scroll in sync).
   Images without known size (issue cards) load at natural size. Wizard images come from the zip as object URLs, revoked on
   close; the wizard's hover preview uses the thumbnail.
-- 2026-12-10 · B15 · Real file: the 11 `Note` instances sit under category headings, ~700 px above the first screen row, so the
-  300 px rule finds no notes there (see PACKAGER.md). Kept as specified; open question in the B15 hand-off.
+- 2026-12-10 · B15 · **Category notes** (user decision, after the real-file check): a note between a category heading and that
+  category's first row of screens applies to every included screen in the category (source `category_note`, matched like
+  notes). Column = min(heading x, leftmost screen) … rightmost screen edge; the largest horizontal overlap wins; a section
+  category without a heading TEXT uses the section's top. Real file: 9 notes → all 98 screens.
+- 2026-12-10 · B15 · **Shared component notes** (user decision): a component description identical on 2+ screens of a project is
+  shown once (S1, S2 … in screen order) in a project-level section and only referenced per screen — Notes tab ("See all shared
+  notes" dialog via `GET /api/p/<slug>/design-notes`), issues.md / report@7 / tasks@5 ("## Shared component notes" after the
+  header), data.json (`sharedComponentNotes`, screens' `sharedNotes`, own `designContext`), hub (new `notes.md`). The package
+  keeps every screen's notes complete; the dedupe is per project in the app. Map mark and Notes badge count **own notes only**
+  (SQL `ownNotesCount`). Real file: one shared note (S1 Product Grid Cell / SuperGrid, 43 screens).
+- 2026-12-10 · B15 · The real Sculpted package is **not published**; the user re-makes it once after B16 (precise element targeting).
 
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
@@ -607,7 +616,9 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   wizard (Outputs, step ⋯, `?setup=claude`, journey chip), hub `/c/<key>/…` (13 pages, md + json), baseline preset, server
   visual facts (sharp) + Measured + Copy card, demo package import. 573 unit (new guide, hub, hub-db, visual-facts) and the
   full e2e suite (new `claude-hub.spec`) on local Postgres; lint + typecheck green.
-- 2026-12-10 · B15 · PR (see hand-off) · Design notes packager → package → app (Notes tab, map mark, via-note matching, From the
-  design states) → Claude outputs; one Lightbox + hover preview + S/M/L on every thumbnail surface; 605 unit + full e2e green.
+- 2026-12-10 · B15 · PR #19 · Design notes packager → package → app (Notes tab, map mark, via-note matching, From the
+  design states) → Claude outputs; one Lightbox + hover preview + S/M/L on every thumbnail surface. Follow-up: category notes
+  and shared component notes. 617 unit green; e2e 106 passed + 4 opt-in skipped, project-journey failed once in the full
+  run (sign-off stage read before it updated) and passed on its own rerun.
 - 2026-12-10 · B15.2 · PR (see hand-off) · Duplicate project: SPEC §2/§4/§10.1, API.md; card ⋯ + dashboard ⋯ dialog with progress/resume, "Copy of …" marker;
   5 DB + 3 schema + 2 storage unit tests (counts, numbers, images, delete-original-keeps-copy, resume, options); lint + typecheck green.

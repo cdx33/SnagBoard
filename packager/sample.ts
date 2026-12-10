@@ -4,7 +4,9 @@
  * Some blocks are component instances (B11 feature detection): image-VGallery, Sticky CTA, SuperListCell-GWP
  * (variant Type=Reached), PDP REVIEWS, and an unmapped "Start Button" on WELCOME.
  * Design notes (B15): a label above CART, a Note next to PDP - DEFAULT (mentions "Sale price", which no layer name
- * does), a Dev Mode annotation on WELCOME's button and a description on the GWP component set.
+ * does), a Dev Mode annotation on WELCOME's button and a description on the GWP component set (used on both CARTs, so
+ * the app shows it once as a shared component note). A category note sits under the "cart & wishlist" heading, above
+ * its first row.
  * Deterministic: same code → same bytes.
  */
 import sharp from "sharp";
@@ -167,6 +169,14 @@ function page(): FigmaNode {
     children: [
       ...SCREENS.map(tree),
       text("102:1", "Cart with a free gift (GWP reached)", 4000, -60),
+      text("102:3", "cart & wishlist", 4000, -320),
+      {
+        id: "102:4",
+        name: "Note",
+        type: "INSTANCE",
+        absoluteBoundingBox: { x: 4000, y: -260, width: 600, height: 80 },
+        children: [text("I102:4;1:1", "Cart content is editable in the CMS.", 4010, -250)],
+      },
       {
         id: "102:2",
         name: "Note",

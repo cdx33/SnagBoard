@@ -119,6 +119,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
     "items": [
       { "source": "label", "text": "GWP states: reached / not reached", "nodeId": "101:4100" },
       { "source": "note", "text": "Price turns red on sale", "nodeId": "101:4680", "nodeName": "Note" },
+      { "source": "category_note", "text": "Editable via Support", "nodeId": "101:4700", "nodeName": "Note" },
       { "source": "annotation", "text": "Tap opens the size guide", "nodeId": "101:551", "nodeName": "Size chip" },
       { "source": "component", "text": "Shows the free gift progress", "nodeId": "I101:540;12:3",
         "nodeName": "SuperListCell-GWP" },
@@ -142,12 +143,16 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
   matches these names against its feature catalogue (SPEC §8.3).
 - `designContext` (optional, additive — the package stays version 1; B15) = the designer's context around the screen,
   collected by the packager (rules in PACKAGER.md "Design context"), shown in the app as **Design notes**. `source` is
-  `label` (text above the screen) · `note` (Note / Annotation / Sticky frames and stickies near it) · `annotation` (Dev
+  `label` (text above the screen) · `note` (Note / Annotation / Sticky frames and stickies near it) · `category_note` (a
+  note between the screen's category heading and that category's first row of screens; every screen of the category
+  gets it) · `annotation` (Dev
   Mode annotation on a layer; `nodeName` = the layer) · `component` (a used component's description; `nodeName` = its
   component name) · `comment` (Figma comment pinned inside it, only with `--comments`; `author`, `createdAt`,
   `resolved`). `nodeId` = the Figma node the text comes from (the screen for comments pinned by position), or `null`.
   Text is trimmed, runs of spaces collapsed (line breaks kept), at most 500 characters (`…` when cut); at most 30 items,
-  in the order label → note → annotation → component → comment; repeated texts are dropped. The app copies it to
+  in the order label → note → category_note → annotation → component → comment; repeated texts are dropped. The package
+  keeps every screen's notes complete; the app shows a component description that is identical on 2+ screens once, as a
+  **shared component note** (SPEC §1). The app copies it to
   `screens.designContext` at import and on Refresh design data.
 - Colours include solid fills and strokes of visible nodes (hex uppercase `#RRGGBB`; opacity separate). Gradients/images are not listed.
 
@@ -171,6 +176,9 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 
 <!-- snag-report@7 -->
 
+## Shared component notes            (only when an issue's screen uses one; each listed once)
+- **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
+
 ## <Category name>
 
 ### SNAG-12 · P2 · PDP - DEFAULT › Price — wrong colour
@@ -189,6 +197,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
   - Label: GWP states: reached / not reached
   - Note: Price turns red on sale
   - Annotation (Size chip): Tap opens the size guide
+  - Shared component notes: S1 (Product Grid Cell / SuperGrid)
   (later issues on the same screen: `- **Design notes:** see SNAG-12`)
 - **Description:**
   > Price shows in black in the app; design uses Cherry Cocoa.
@@ -202,7 +211,9 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 Title line format: `SNAG-<n> · <severity> · <screen displayName> › <element> — <first line of body, max 80 chars>`.
 
 Changes from `@6`: new **Design notes** block (B15) — the screen's design notes on the first issue of each screen in
-the report, `see SNAG-n` on the others. Labels: `Label`, `Note`, `Annotation (<layer>)`, `Component (<name>)`,
+the report, `see SNAG-n` on the others; component descriptions shared by 2+ screens of the project are listed once
+in **Shared component notes** after the header (ids S1, S2 … in screen order, max 200 chars each) and referenced as
+`Shared component notes: S1 (<component>)`. Labels: `Label`, `Note`, `Category note`, `Annotation (<layer>)`, `Component (<name>)`,
 `Comment (<author>, <yyyy-mm-dd>[, resolved])`; `+ N more` when there are more than 5.
 
 Changes from `@5`: new **Measured** line (visual facts, SPEC §9.4).
@@ -233,6 +244,9 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 
 <!-- snag-tasks@5 -->
 
+## Shared component notes            (as in §2: once, when a task's screen uses one)
+- **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
+
 ## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
 - **Screen:** PDP - DEFAULT (state: Default) · step 41
 - **Platform:** iOS (open), Android (resolved)
@@ -242,8 +256,9 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
 - **Where:** design pin at 41% / 12%
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
 - **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (only when measured; `@4` adds this line)
-- **Design notes:**            (the screen's design notes on every task, as in §2; `@5` adds this block)
+- **Design notes:**            (the screen's own design notes on every task, as in §2; `@5` adds this block)
   - Note: Price turns red on sale
+  - Shared component notes: S1 (Product Grid Cell / SuperGrid)
 - **Problem:**
   > Price shows in black in the app; design uses Cherry Cocoa.
 - **Figma frame:** <figmaLink>
@@ -485,12 +500,12 @@ section per UTC day, at most 2,000 lines (the header says when cut):
 scope {filter (snag-export@6 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
 cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
 openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
-[snag-export@6 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null; B15,
-additive)}], issues [snag-export@6 issue (incl. duplicateOf,
+[snag-export@6 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
+shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@6 issue (incl. duplicateOf,
 duplicates, visualFacts) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
 (always the card.png URL), replyCount}], features [snag-export@6 features], activity [{at, by, type, issue, screen,
 platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
-platform?}] }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
+platform?}], sharedComponentNotes [{id, componentName, text, nodeId, screens [keys]}] (B15) }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
 
 ### Images
 - **Issue card** `images/issues/SNAG-<n>.png` (also `GET /api/p/<slug>/issues/<n>/card.png?platform=`): at most
@@ -589,7 +604,12 @@ frame, card per platform).
 **screen/<key>.md**: Key / Step / Category / State, Figma, `## Per platform`, `## Issues` (one line each with the card
 URL), then `## Design notes` (B15; section and heading, then the notes grouped by source — `### Labels`, `### Notes`,
 `### Dev Mode annotations`, `### Component descriptions`, `### Figma comments` — each line with its Figma node link).
-The JSON twin carries `designContext`. **issue/<n>.md** ends with `## Screen design notes` (the same list).
+Shared component notes are not repeated: a `### Shared component notes` list links each (`S1 · <component> ·
+<app>/c/<key>/notes.md`). The JSON twin carries `designContext` (own notes) and `sharedNotes` (the shared notes it uses).
+**issue/<n>.md** ends with `## Screen design notes` (the same list).
+
+**notes.md** (Shared notes): `## S1 · <component> · 43 screens`, the text, the Figma node link and the screens (key
+· name · screen page URL), once per shared component note of the project. JSON twin: `{ sharedComponentNotes }`.
 
 **activity.md**: the §5 activity lines, newest first, by day, paged like issues; header says the `since` used.
 

@@ -43,6 +43,8 @@ test("wizard: the Pairs and Screens steps enlarge in the Lightbox, then the samp
   await page.getByRole("listitem", { name: /^Duplicates / }).getByRole("button", { name: /^Enlarge / }).first().click();
   await expect(lightbox(page)).toContainText("Identical copies");
   await page.keyboard.press("Escape");
+  // Keep both CARTs: their GWP description becomes a shared component note.
+  await page.getByRole("radiogroup", { name: "Duplicates to keep" }).getByRole("radio", { name: "Keep all" }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
 
   // Screens step: every screen in order; →, 100 %, Esc returns focus to the thumbnail.
@@ -62,7 +64,7 @@ test("wizard: the Pairs and Screens steps enlarge in the Lightbox, then the samp
   await expect(lightbox(page)).toBeHidden();
   await expect(first).toBeFocused();
   // Clicking a thumbnail never toggles its checkbox.
-  await expect(page.getByText("Importing 4 screens")).toBeVisible();
+  await expect(page.getByText("Importing 5 screens")).toBeVisible();
 
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByTestId("features-detected")).toBeVisible({ timeout: 20_000 });
@@ -71,16 +73,26 @@ test("wizard: the Pairs and Screens steps enlarge in the Lightbox, then the samp
   slug = /\/p\/([A-Za-z0-9]{12})\//.exec(page.url())![1]!;
 });
 
-test("step: the Notes tab shows the screen's design notes grouped, with Figma links", async ({ page }) => {
+test("step: the Notes tab shows own notes grouped, category notes, and shared component notes once", async ({ page }) => {
   await rememberName(page);
   await page.goto(`/p/${slug}/s/101-5`);
   const tab = page.getByRole("tab", { name: /Notes/ });
-  await expect(tab).toContainText("2");
+  await expect(tab).toContainText("2"); // the label and the category note; the shared description isn't counted
   await tab.click();
   const notes = page.getByTestId("design-notes");
   await expect(notes.getByRole("region", { name: "Labels" })).toContainText("Cart with a free gift (GWP reached)");
-  await expect(notes.getByRole("region", { name: "Component descriptions" })).toContainText("Shows the free gift progress in the cart.");
+  await expect(notes.getByRole("region", { name: "Category notes" })).toContainText("Cart content is editable in the CMS.");
   await expect(notes.getByRole("link", { name: /Open in Figma/ }).first()).toHaveAttribute("href", /figma\.com\/design\/.+node-id=/);
+  await expect(notes.getByRole("region", { name: "Component descriptions" })).toHaveCount(0);
+  const refs = notes.getByRole("region", { name: "Shared component notes" });
+  await expect(refs).toContainText("SuperListCell-GWP — shared by 2 screens");
+  await expect(refs).not.toContainText("Shows the free gift progress");
+  await refs.getByRole("button", { name: "See all shared notes (1)" }).click();
+  const all = page.getByTestId("shared-notes");
+  await expect(all).toContainText("S1 · SuperListCell-GWP · 2 screens");
+  await expect(all).toContainText("Shows the free gift progress in the cart.");
+  await page.keyboard.press("Escape");
+  await expect(all).toBeHidden();
 
   await page.goto(`/p/${slug}/s/101-1`);
   await expect(page.getByTestId("design-notes")).toContainText("No design notes for this screen");
@@ -99,12 +111,12 @@ test("map: notes mark, Enlarge opens the Lightbox over the cards, Esc closes onl
 
   await map.getByTestId("map-enlarge").first().click();
   await expect(lightbox(page)).toBeVisible();
-  await expect(counter(page)).toHaveText("1 / 4");
+  await expect(counter(page)).toHaveText("1 / 5");
   await page.getByRole("button", { name: "Next image" }).click();
-  await expect(counter(page)).toHaveText("2 / 4");
+  await expect(counter(page)).toHaveText("2 / 5");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
-  await expect(counter(page)).toHaveText("1 / 4");
+  await expect(counter(page)).toHaveText("1 / 5");
   await page.keyboard.press("Escape");
   await expect(lightbox(page)).toBeHidden();
   await expect(map).toBeVisible();
@@ -144,7 +156,7 @@ test("Features: thumbnails open the Lightbox with Open step, matched via notes, 
 test("dashboard rows and the thread open the issue card; Screens shows the design", async ({ page }) => {
   await rememberName(page);
   await createIssue(page, slug, "101-2", "Title", "Title is too big", "P2", "ios");
-  for (const key of SAMPLE_KEYS) await review(page, slug, key);
+  for (const key of [...SAMPLE_KEYS, "101-6"]) await review(page, slug, key); // both CARTs were kept
   await page.goto(`/p/${slug}/dashboard`);
   const thumb = page.getByTestId("issue-thumb").first();
   await expect(thumb).toBeVisible();

@@ -6,11 +6,11 @@ import { z } from "zod";
  * given to Claude as data. Pure; used by the packager, the app (browser + server) and the renderers.
  */
 
-export const DESIGN_CONTEXT_SOURCES = ["label", "note", "annotation", "component", "comment"] as const;
+export const DESIGN_CONTEXT_SOURCES = ["label", "note", "category_note", "annotation", "component", "comment"] as const;
 export type DesignContextSource = (typeof DESIGN_CONTEXT_SOURCES)[number];
 
 /** Sources that feature matching reads (SPEC §8.3) — never comments. */
-export const MATCHABLE_SOURCES = ["label", "note", "annotation", "component"] as const;
+export const MATCHABLE_SOURCES = ["label", "note", "category_note", "annotation", "component"] as const;
 export type MatchableSource = (typeof MATCHABLE_SOURCES)[number];
 
 export const CONTEXT_LIMITS = {
@@ -71,6 +71,7 @@ export function contextNoteCount(ctx: DesignContext | null | undefined): number 
 export const SOURCE_TITLES: Record<DesignContextSource, string> = {
   label: "Labels",
   note: "Notes",
+  category_note: "Category notes",
   annotation: "Dev Mode annotations",
   component: "Component descriptions",
   comment: "Figma comments",
@@ -80,6 +81,7 @@ export const SOURCE_TITLES: Record<DesignContextSource, string> = {
 export const SOURCE_LABELS: Record<DesignContextSource, string> = {
   label: "Label",
   note: "Note",
+  category_note: "Category note",
   annotation: "Annotation",
   component: "Component",
   comment: "Comment",
@@ -151,10 +153,92 @@ export function figmaNodeUrl(fileKey: string, nodeId: string): string {
  * The `- **Design notes:**` Markdown block with indented bullets (issues.md, snag-report@7, snag-tasks@5).
  * `compact` = at most 5 notes × 200 chars. Empty when the screen has no notes.
  */
-export function designNotesBlock(ctx: DesignContext | null | undefined, opts: { compact?: boolean; place?: boolean } = {}): string[] {
+export function designNotesBlock(
+  ctx: DesignContext | null | undefined,
+  opts: { compact?: boolean; place?: boolean; shared?: readonly SharedNote[] } = {},
+): string[] {
+  const { own, refs } = opts.shared ? splitShared(ctx, opts.shared) : { own: ctx ?? null, refs: [] };
   const lines = contextLines(
-    ctx,
+    own,
     opts.compact ? { max: CONTEXT_LIMITS.compactItems, chars: CONTEXT_LIMITS.compactChars, place: opts.place } : { place: opts.place },
   );
+  if (refs.length) {
+    if (!lines.length && opts.place && placeLine(own)) lines.push(`- ${placeLine(own)}`);
+    lines.push(`- ${sharedRefsLine(refs)}`);
+  }
   return lines.length ? ["- **Design notes:**", ...lines.map((l) => `  ${l}`)] : [];
+}
+
+// ---------- shared component notes (B15 follow-up) ----------
+
+/** A component description identical on this many screens or more is shown once per project. */
+export const SHARED_MIN_SCREENS = 2;
+
+/** A component description shared by several screens of a project, shown once ("S1"). */
+export interface SharedNote {
+  id: string;
+  componentName: string | null;
+  text: string;
+  nodeId: string | null;
+  screenKeys: string[];
+}
+
+/**
+ * The project's shared component notes: component items whose exact text is on ≥ 2 screens. Ids S1, S2 … follow the
+ * first appearance in the given (screen) order; when several components share a text, the first one's name is kept.
+ */
+export function sharedComponentNotes(screens: readonly { key: string; designContext?: DesignContext | null }[]): SharedNote[] {
+  const byText = new Map<string, SharedNote>();
+  for (const s of screens) {
+    for (const item of s.designContext?.items ?? []) {
+      if (item.source !== "component") continue;
+      const note = byText.get(item.text) ?? { id: "", componentName: item.nodeName ?? null, text: item.text, nodeId: item.nodeId, screenKeys: [] };
+      if (!note.screenKeys.includes(s.key)) note.screenKeys.push(s.key);
+      byText.set(item.text, note);
+    }
+  }
+  return [...byText.values()]
+    .filter((n) => n.screenKeys.length >= SHARED_MIN_SCREENS)
+    .map((n, i) => ({ ...n, id: `S${i + 1}` }));
+}
+
+/** A screen's own notes (shared component notes removed) and the shared notes it uses, in shared-id order. */
+export function splitShared(
+  ctx: DesignContext | null | undefined,
+  shared: readonly SharedNote[],
+): { own: DesignContext | null; refs: SharedNote[] } {
+  if (!ctx) return { own: null, refs: [] };
+  const byText = new Map(shared.map((n) => [n.text, n]));
+  const isShared = (i: DesignContextItem) => i.source === "component" && byText.has(i.text);
+  const refs = shared.filter((n) => ctx.items.some((i) => isShared(i) && i.text === n.text));
+  return { own: { ...ctx, items: ctx.items.filter((i) => !isShared(i)) }, refs };
+}
+
+/** Shared notes used by any of these screens (the ones an output references). */
+export function sharedNotesUsed(shared: readonly SharedNote[], screenKeys: Iterable<string>): SharedNote[] {
+  const keys = new Set(screenKeys);
+  return shared.filter((n) => n.screenKeys.some((k) => keys.has(k)));
+}
+
+/** `S1 (Product Grid Cell / SuperGrid)` */
+export function sharedRef(n: SharedNote): string {
+  return n.componentName ? `${n.id} (${n.componentName})` : n.id;
+}
+
+/** `Shared component notes: S1 (Grid cell), S2 (Badge)` */
+export function sharedRefsLine(refs: readonly SharedNote[]): string {
+  return `Shared component notes: ${refs.map(sharedRef).join(", ")}`;
+}
+
+/** `- **S1** · Product Grid Cell / SuperGrid · 43 screens: text` (one line per note; text folded, cut in compact mode). */
+export function sharedNoteLine(n: SharedNote, opts: { compact?: boolean } = {}): string {
+  const text = n.text.replace(/\s*\n+\s*/g, " / ");
+  const head = [`**${n.id}**`, n.componentName, `${n.screenKeys.length} screens`].filter(Boolean).join(" · ");
+  return `- ${head}: ${opts.compact ? trimContextText(text, CONTEXT_LIMITS.compactChars) : text}`;
+}
+
+/** The `## Shared component notes` section (issues.md, report, tasks); empty when none is used. */
+export function sharedNotesSection(used: readonly SharedNote[], opts: { compact?: boolean; heading?: string } = {}): string[] {
+  if (used.length === 0) return [];
+  return [opts.heading ?? "## Shared component notes", "", ...used.map((n) => sharedNoteLine(n, opts)), ""];
 }

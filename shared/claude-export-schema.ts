@@ -69,8 +69,19 @@ export const claudeScreenSchema = exportScreenSchema.omit({ compareUrls: true })
   category: z.string().nullable(),
   /** Full-screen image files in the ZIP (only with "Include full screens"). */
   files: z.array(z.string()),
-  /** Design notes from Figma (B15, additive): null when the screen has none. */
+  /** Design notes from Figma (B15, additive): the screen's own notes; null when the screen has none. */
   designContext: designContextSchema.nullable(),
+  /** Ids of the shared component notes this screen uses (`sharedComponentNotes`). */
+  sharedNotes: z.array(z.string()),
+});
+
+/** A component description identical on 2+ screens, listed once (B15). */
+export const claudeSharedNoteSchema = z.object({
+  id: z.string(),
+  componentName: z.string().nullable(),
+  text: z.string(),
+  nodeId: z.string().nullable(),
+  screens: z.array(z.string()),
 });
 
 export const claudeActivitySchema = z.object({
@@ -120,6 +131,8 @@ export const claudeExportSchema = z.object({
   activity: z.array(claudeActivitySchema),
   activitySince: iso.nullable(),
   files: z.array(claudeFileSchema),
+  /** Shared component notes used by the listed screens (B15, additive). */
+  sharedComponentNotes: z.array(claudeSharedNoteSchema),
 });
 
 export type ClaudeExport = z.infer<typeof claudeExportSchema>;

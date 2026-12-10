@@ -1,5 +1,5 @@
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL } from "@shared/constants";
-import { designNotesBlock } from "@shared/design-context";
+import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotesUsed, type SharedNote } from "@shared/design-context";
 import { firstLine } from "@/lib/issues/rules";
 import {
   featureText,
@@ -37,7 +37,7 @@ function repliesLine(i: ExportIssue): string {
 }
 
 /** `notesAt` = the first issue of this screen in the report that carries its design notes (null = this one). */
-function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined, notesAt: number | null): string[] {
+function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | undefined, notesAt: number | null, shared: readonly SharedNote[]): string[] {
   const id = snagId(i.number);
   const p = linkPlatform(d, i);
   const lines = [
@@ -55,7 +55,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
   if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
   if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
   if (screen?.designContext?.items.length) {
-    lines.push(...(notesAt === null ? designNotesBlock(screen.designContext, { compact: true }) : [`- **Design notes:** see ${snagId(notesAt)}`]));
+    lines.push(...(notesAt === null ? designNotesBlock(screen.designContext, { compact: true, shared }) : [`- **Design notes:** see ${snagId(notesAt)}`]));
   }
   lines.push("- **Description:**", quote(i.body));
   const links = [`[Open in Snagboard](${issueUrl(d, i.screenKey, i.number, p)})`];
@@ -82,6 +82,8 @@ export function renderReport(d: ExportDataset): string {
     `<!-- ${REPORT_FORMAT} -->`,
     "",
   ];
+  const shared = sharedComponentNotes(d.screens);
+  out.push(...sharedNotesSection(sharedNotesUsed(shared, d.issues.map((i) => i.screenKey)), { compact: true }));
   const groups = groupByCategory(d);
   if (groups.length === 0) out.push("No issues match this filter.", "");
   const notesShown = new Map<string, number>();
@@ -90,7 +92,7 @@ export function renderReport(d: ExportDataset): string {
     for (const i of g.issues) {
       const first = notesShown.get(i.screenKey) ?? null;
       if (first === null) notesShown.set(i.screenKey, i.number);
-      out.push(...issueBlock(d, i, screenByKey.get(i.screenKey), first), "");
+      out.push(...issueBlock(d, i, screenByKey.get(i.screenKey), first, shared), "");
     }
   }
   return `${out.join("\n").replace(/\n+$/, "")}\n`;
