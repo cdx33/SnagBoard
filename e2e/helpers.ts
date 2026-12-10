@@ -174,6 +174,16 @@ export async function download(page: Page, testId: string) {
   return { name: dl.suggestedFilename(), text: await readFile(await dl.path(), "utf8") };
 }
 
+/**
+ * Opens a project dashboard and waits until it has hydrated (its journey card fetches `/journey` on mount): a click
+ * right after the server render can be lost while React hydrates the page.
+ */
+export async function gotoDashboard(page: Page, url: string) {
+  const mounted = page.waitForResponse((r) => /\/api\/p\/[^/]+\/journey$/.test(new URL(r.url()).pathname));
+  await page.goto(url);
+  await mounted;
+}
+
 /** Waits until the step view shows this screen (the URL changes a moment before the screen renders). */
 export async function onScreen(page: Page, key: string) {
   await expect(page.locator(`[data-screen-key="${key}"]`).first()).toBeAttached();

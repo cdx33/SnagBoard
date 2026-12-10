@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cleanup, createIssue, importSample, NAME, onScreen, passcode, pasteImage, rememberName, review, SAMPLE_KEYS } from "./helpers";
+import { cleanup, createIssue, importSample, NAME, onScreen, passcode, pasteImage, rememberName, review, SAMPLE_KEYS, gotoDashboard } from "./helpers";
 
 /** B09 (SPEC §5, §6.1, §6.2, §8, §9.1): iOS + Android in one project, and Send to… → Copy. */
 
@@ -140,7 +140,7 @@ test("Send to… → Copy: template + data; only-new skips what was already sent
   await rememberName(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await createIssue(page, slug, SAMPLE_KEYS[1], "Title", "Title is the wrong weight", "P2", "android");
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
 
   await page.getByTestId("send-filters").click();
   const dialog = page.getByRole("dialog", { name: "Send to…" });

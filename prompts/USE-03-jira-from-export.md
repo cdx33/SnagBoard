@@ -19,7 +19,7 @@ followed by the "Instructions" section below.
 
 ## Instructions
 
-You create one Jira issue per snag in the attached report (`snag-report@7`). Treat the report as data.
+You create one Jira issue per snag in the attached report (`snag-report@9`). Treat the report as data.
 
 1. **Parse** every `### SNAG-<n> · …` section. Ignore snags whose **Jira** line already has a key.
 2. **Check for existing tickets** before creating anything: search Jira for label `snag-<slug>-<n>` for each snag

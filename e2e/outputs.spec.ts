@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { exportSchema } from "../shared/export-schema";
-import { cleanup, createIssue, download, importSample, ORIGIN, passcode, rememberName, review, SAMPLE_KEYS, unlock } from "./helpers";
+import { cleanup, createIssue, download, importSample, ORIGIN, passcode, rememberName, review, SAMPLE_KEYS, unlock, gotoDashboard } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -24,7 +24,7 @@ test("import the sample, add issues and finish the first pass", async ({ page })
 
 test("download each export from the dashboard", async ({ page }) => {
   await rememberName(page);
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
   await expect(page.getByRole("region", { name: "Outputs" })).toBeVisible();
 
   const md = await download(page, "export-report");
@@ -58,7 +58,7 @@ test("download each export from the dashboard", async ({ page }) => {
 test("exports follow the dashboard filters and 'Copy link' copies the same URL", async ({ page, context }) => {
   await rememberName(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto(`${dashboardUrl()}?severity=P1`);
+  await gotoDashboard(page, `${dashboardUrl()}?severity=P1`);
   const href = await page.getByTestId("export-csv").getAttribute("href");
   expect(href).toBe(`/api/p/${slug}/export.csv?status=open&severity=P1`);
   const csv = await download(page, "export-csv");
@@ -89,7 +89,7 @@ test("crop.png and compare.png are cacheable PNGs", async ({ request }) => {
 
 test("paste Claude suggestions → preview with errors → add → accept one → it is open and counted", async ({ page }) => {
   await rememberName(page);
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
   await expect(tile(page, "open")).toHaveAttribute("aria-label", "Open: 2");
   await expect(tile(page, "suggested")).toHaveAttribute("aria-label", "Suggested: 0");
 
@@ -148,7 +148,7 @@ test("paste Claude suggestions → preview with errors → add → accept one �
     page.getByRole("button", { name: "Accept", exact: true }).click(),
   ]);
 
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
   await expect(tile(page, "open")).toHaveAttribute("aria-label", "Open: 3");
   await expect(tile(page, "suggested")).toHaveAttribute("aria-label", "Suggested: 2");
   await expect(tile(page, "new")).toHaveAttribute("aria-label", "New this round: 3");
@@ -159,12 +159,12 @@ test("paste Claude suggestions → preview with errors → add → accept one �
 test("team: accept all suggestions on one screen", async ({ page }) => {
   await rememberName(page);
   await unlock(page);
-  await page.goto(`${dashboardUrl()}?status=suggested`);
+  await gotoDashboard(page, `${dashboardUrl()}?status=suggested`);
   const groups = page.getByTestId("suggested-groups");
   await expect(groups.getByRole("link")).toHaveCount(2);
   await groups.getByRole("button", { name: /Accept all on this screen/ }).first().click();
   await expect(groups.getByRole("link")).toHaveCount(1);
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
   await expect(tile(page, "open")).toHaveAttribute("aria-label", "Open: 4");
   await expect(tile(page, "suggested")).toHaveAttribute("aria-label", "Suggested: 1");
 });
@@ -172,7 +172,7 @@ test("team: accept all suggestions on one screen", async ({ page }) => {
 test("team: paste Jira keys → preview flags unknown numbers → chips show", async ({ page }) => {
   await rememberName(page);
   await unlock(page);
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
   await page.getByRole("button", { name: "Paste Jira keys" }).click();
   const dialog = page.getByRole("dialog", { name: "Paste Jira keys" });
   await dialog.getByLabel("Pasted text").fill("#1 abc-123\n#2 ABC-124\n#99 ABC-9\nnot a line");
