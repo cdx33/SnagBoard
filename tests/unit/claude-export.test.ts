@@ -260,3 +260,30 @@ describe("changes since", () => {
     expect(changedSince(issues, events, "2026-10-01T00:00:00Z")).toEqual([1, 2, 3]);
   });
 });
+
+describe("design notes (B15, SPEC §9.2)", () => {
+  it("issues.md lists the screen's notes under its heading; Compact keeps 5 × 200 characters", () => {
+    const md = text("issues.md");
+    const at = md.indexOf("### PDP - DEFAULT");
+    const block = md.slice(at, md.indexOf("#### SNAG-", at));
+    expect(block).toContain("- **Design notes:**");
+    expect(block).toContain("  - Heading: pdp (product display page)");
+    expect(block).toContain("  - Note: Sale price: the price turns red and shows the old price. / Old price is struck through.");
+    expect(block).toContain("  - Comment (Ben, 2026-12-01, resolved): Is this copy final? — Reply (Aimee): yes");
+    expect(block).toContain(`  - Note: ${"x".repeat(300)}`);
+    expect(md.match(/\*\*Design notes:\*\*/g)).toHaveLength(1);
+
+    const compact = text("issues.md", claudeDataset({ options: { mode: "compact" } }));
+    expect(compact).toContain("  - + 1 more");
+    expect(compact).not.toContain("x".repeat(200));
+    expect(text("issues.md")).not.toMatch(/### SPLASH[^\n]*\n\n- \*\*Design notes/);
+  });
+
+  it("data.json screens carry designContext (null without notes) and validate", () => {
+    const json = buildClaudeJson(claudeDataset());
+    expect(claudeExportSchema.safeParse(json).success).toBe(true);
+    const pdp = json.screens.find((s) => s.key === "101-2")!;
+    expect(pdp.designContext?.items.map((i) => i.source)).toEqual(["label", "note", "annotation", "component", "comment", "note"]);
+    expect(json.screens.find((s) => s.key === "101-1")!.designContext).toBeNull();
+  });
+});

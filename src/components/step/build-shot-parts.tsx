@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangleIcon, HistoryIcon, ImagePlusIcon, RefreshCwIcon, UploadIcon } from "lucide-react";
+import { AlertTriangleIcon, HistoryIcon, ImagePlusIcon, Maximize2Icon, RefreshCwIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { getJson } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ASPECT_WARNING } from "@/lib/step/aspect";
-import type { Platform } from "@shared/constants";
+import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import type { StepBuildShot } from "@/lib/step/types";
+import { Lightbox, useLightbox } from "@/components/images/lightbox";
+import { compareModes, type LightboxImage } from "@/components/images/types";
 
 /** Build pane when there is no build shot: drop, choose or paste (SPEC §6.1). `readOnly` says why you can't. */
 export function BuildDropZone({
@@ -70,30 +72,53 @@ function HistoryList({
   platform,
   viewingId,
   onView,
+  design,
 }: {
   slug: string;
   screenKey: string;
   platform: Platform;
   viewingId: string | null;
   onView: (shot: StepBuildShot | null) => void;
+  /** The screen's design (Lightbox: design vs each shot). */
+  design: LightboxImage;
 }) {
+  const lightbox = useLightbox();
   const { data, error, isLoading } = useSWR(`/api/p/${slug}/s/${screenKey}/build-shots?platform=${platform}`, (url: string) =>
     getJson<{ buildShots: StepBuildShot[] }>(url).then((r) => r.buildShots),
   );
   if (isLoading) return <p className="text-muted-foreground p-2 text-sm">Loading…</p>;
   if (error || !data) return <p className="text-muted-foreground p-2 text-sm">Couldn&apos;t load the history. Try again.</p>;
+  const label = (shot: StepBuildShot, i: number) => (i === 0 ? "Current" : `Older · round ${shot.round}`);
   return (
+    <>
+    {lightbox.props.open ? (
+      <Lightbox
+        {...lightbox.props}
+        items={data.map((shot, i) => ({
+          id: shot.id,
+          title: `${PLATFORM_LABEL[platform]} build shot · ${label(shot, i)}`,
+          subtitle: `${formatDateTime(shot.createdAt)}${shot.uploadedBy ? ` · ${shot.uploadedBy}` : ""}`,
+          modes: compareModes(design, {
+            src: shot.url,
+            width: shot.width,
+            height: shot.height,
+            label: `${PLATFORM_LABEL[platform]} build · ${label(shot, i)}`,
+            alt: `${PLATFORM_LABEL[platform]} build shot, ${label(shot, i)}`,
+          }),
+        }))}
+      />
+    ) : null}
     <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto" aria-label="Build shot history">
       {data.map((shot, i) => {
         const current = i === 0;
         const active = current ? viewingId === null : viewingId === shot.id;
         return (
-          <li key={shot.id}>
+          <li key={shot.id} className="flex items-center gap-1">
             <button
               type="button"
               aria-current={active ? "true" : undefined}
               onClick={() => onView(current ? null : shot)}
-              className="flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-neutral-100 aria-[current]:bg-indigo-50"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 text-left hover:bg-neutral-100 aria-[current]:bg-indigo-50"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- storage URL, small preview */}
               <img src={shot.url} alt="" crossOrigin="anonymous" width={36} height={Math.round((36 * shot.height) / shot.width)} className="h-12 w-9 shrink-0 rounded border object-cover object-top" />
@@ -105,11 +130,15 @@ function HistoryList({
                 </span>
               </span>
             </button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Enlarge ${label(shot, i).toLowerCase()} build shot`} title="Enlarge" onClick={() => lightbox.open(i)}>
+              <Maximize2Icon />
+            </Button>
           </li>
         );
       })}
       {data.length === 1 ? <li className="text-muted-foreground px-1.5 pt-1 text-xs">No older build shots.</li> : null}
     </ul>
+    </>
   );
 }
 
@@ -124,7 +153,9 @@ export function BuildShotHeader({
   onView,
   onReplace,
   readOnly,
+  design,
 }: {
+  design: LightboxImage;
   slug: string;
   screenKey: string;
   platform: Platform;
@@ -167,13 +198,21 @@ export function BuildShotHeader({
             <HistoryIcon /> History
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 p-2">
+        <PopoverContent
+          align="end"
+          className="w-72 p-2"
+          // The Lightbox (a dialog above) takes focus: that must not close the history.
+          onInteractOutside={(e) => {
+            if (e.target instanceof Element && e.target.closest("[role=dialog]")) e.preventDefault();
+          }}
+        >
           {open ? (
             <HistoryList
               slug={slug}
               screenKey={screenKey}
               platform={platform}
               viewingId={viewing?.id ?? null}
+              design={design}
               onView={(shot) => {
                 onView(shot);
                 setOpen(false);

@@ -213,3 +213,13 @@ on the spec requests; the retries handle them). `VARIANT_THRESHOLD = 0.90`. Simi
 | PLP - FILTER ↔ PLP - DEFAULT | 0.946 | 0.000 | no |
 | PLP - RELATED CATEGORIES ↔ PLP - DEFAULT | 0.941 | 0.144 | no |
 | Videowise screens (3 candidates) | ≤ 0.72 | ≤ 0.28 | no |
+
+**Measured in B15 (2026-12-10, `--comments --no-publish`):** 98 screens, 8.9 MB, ~2 min 50 s (warm cache).
+Design context: **47 of 98 screens** have notes, **56 items** (max 6 on one screen):
+- Component descriptions: **43** (43 screens: the `Product Grid Cell / SuperGrid` description on every grid screen).
+- Dev Mode annotations: **13** (7 screens: PDP / cart / home slots; several carry Jira links, e.g. PROD-822…828).
+- Labels: **0** (nothing sits within 400 px above a screen; the category headings are excluded).
+- Notes: **0**. The page has 11 `Note` instances ("Editable via Support", "Some Content editable via Venn Apps
+  Dashboard", "Editable via Shopify"). Each sits under a category heading, 635–770 px above that category's first
+  screen row, so outside the 300 px rule; two more are next to the excluded placeholder sections.
+- Comments: skipped. The token lacks `file_comments:read`, so the build warned "Comments skipped …".

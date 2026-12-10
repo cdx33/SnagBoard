@@ -76,6 +76,14 @@ describe("fix-in-cursor tasks (snag-tasks@5)", () => {
     expect(md).not.toMatch(/\b(you should|please|make sure)\b/i);
   });
 
+  it("carries the screen's design notes on every task (5 × 200 characters)", () => {
+    const md = renderTasks(dataset());
+    const task = (n: number) => md.slice(md.indexOf(`— SNAG-${n} `), md.indexOf("## Task", md.indexOf(`— SNAG-${n} `)));
+    expect(task(12)).toContain("- **Design notes:**\n  - Label: Sale states: on sale / full price");
+    expect(task(12)).toContain("  - + 1 more");
+    expect(task(3)).not.toContain("Design notes");
+  });
+
   it("with a platform filter lists that platform only", () => {
     const d = dataset({ filter: { ...dataset().filter, platform: "android" } });
     expect(renderTasks(d)).toContain("- **Platform:** Android (resolved)");

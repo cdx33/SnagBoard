@@ -72,6 +72,8 @@ export interface FeatureScreenInfo {
   key: string;
   displayName: string;
   thumbUrl: string;
+  thumbW: number;
+  thumbH: number;
   frameW: number;
   frameH: number;
   /** Full design image (Lightbox). */
