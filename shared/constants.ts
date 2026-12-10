@@ -102,6 +102,8 @@ export const LIMITS = {
   assignee: { min: 2, max: 40 },
   /** Max issue numbers in one `numbers=` filter or one send. */
   numbersPerRequest: 1000,
+  /** B17: issues in one Fix in Cursor download ZIP (one card image each). */
+  cursorZipIssues: 50,
   elementName: { min: 2, max: 60 },
   issueBody: { min: 3, max: 2000 },
   replyBody: { min: 1, max: 2000 },

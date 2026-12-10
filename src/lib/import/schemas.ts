@@ -159,6 +159,8 @@ export const registerScreenSchema = z.object({
   annotationsUrl: z.url(),
   /** B15: the annotations' design notes (null/absent = none). */
   designContext: designContextSchema.nullable().optional(),
+  /** B17: the manifest's 16-hex dHash (Mark as duplicate suggestions); absent from older clients. */
+  imageHash: z.string().regex(/^[0-9a-f]{16}$/).nullable().optional(),
 });
 export type RegisterScreen = z.infer<typeof registerScreenSchema>;
 

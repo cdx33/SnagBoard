@@ -25,7 +25,7 @@ export default async function StepPage({ params, searchParams }: PageProps<"/p/[
 
   const [data, issues, isTeam] = await Promise.all([getStepData(project), listScreenIssues(project, screenKey), getTeam()]);
   if (data.screens.length === 0) return <ProjectEmpty name={project.name} />;
-  if (!data.screens.some((s) => s.key === screenKey)) {
+  if (!data.screens.some((s) => s.key === screenKey) && !data.hidden.some((s) => s.key === screenKey)) {
     return <ScreenNotFound projectName={project.name} firstHref={stepPath(slug, data.screens[0]!.key)} dashboardHref={`/p/${slug}/dashboard`} />;
   }
   const query = await searchParams;

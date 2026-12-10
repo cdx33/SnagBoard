@@ -10,6 +10,7 @@ import { measureFacts, type RawImage } from "@/lib/visual-facts/measure";
 import { fetchAnnotations } from "./annotations";
 import { getDb } from "./db";
 import { buildShots, issues, screens } from "./db/schema";
+import { visibleScreen } from "./services/visible-screen";
 
 /**
  * Visual facts on the server (SPEC §9.4): decode the build shot with sharp, measure with the pure helpers in
@@ -128,7 +129,7 @@ export async function missingFacts(projectId: string | null, limit: number): Pro
         projectId ? eq(issues.projectId, projectId) : undefined,
         eq(issues.target, "build"),
         isNull(issues.deletedAt),
-        isNull(screens.deletedAt),
+        visibleScreen(),
         or(isNull(issues.visualFacts), lt(sql<number>`coalesce((${issues.visualFacts}->>'v')::int, 0)`, VISUAL_FACTS_VERSION)),
       ),
     )

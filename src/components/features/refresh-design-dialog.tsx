@@ -120,7 +120,7 @@ export function RefreshDesignDialog({
             up(s.annotationsPath),
             loaded.reader.read(s.annotationsPath).then(designContextFromAnnotations),
           ]);
-          const entry: RefreshDesignBody["screens"][number] = { key: s.key, annotationsUrl, designContext };
+          const entry: RefreshDesignBody["screens"][number] = { key: s.key, annotationsUrl, designContext, imageHash: s.hash };
           if (images) {
             const [imageUrl, thumbUrl] = await Promise.all([up(s.image.path), up(s.thumb.path)]);
             entry.image = { url: imageUrl, width: s.image.width, height: s.image.height, scale: s.image.scale, frameW: s.frame.width, frameH: s.frame.height };

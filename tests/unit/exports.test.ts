@@ -192,7 +192,8 @@ describe("element (B16): path, node id, Figma node link and spec from Figma", ()
     expect(md).toContain("- **Element:** Price");
     const tasks = renderTasks(d);
     expect(tasks).toContain("node `I101:541;12:3`");
-    expect(tasks).toContain("- **Element spec (from Figma):**");
+    // B17: Fix in Cursor shows attached specs only — no Element spec line.
+    expect(tasks).not.toContain("Element spec (from Figma)");
     const csv = renderCsv(d);
     expect(csv).toContain(`Figma node: ${nodeLink}`);
     expect(csv).toContain("Element spec (from Figma): 24×24 · fill #542338 (Cherry Cocoa)");

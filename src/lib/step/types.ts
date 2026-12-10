@@ -61,6 +61,17 @@ export interface StepScreen {
   reviewed: Record<Platform, StepReview | null>;
   /** Current (latest non-deleted) build shot per platform. */
   buildShots: Record<Platform, StepBuildShot | null>;
+  /** B17 (SPEC §6.3): set on a hidden duplicate screen (only reachable by its URL); absent/null = visible. */
+  duplicate?: StepDuplicate | null;
+}
+
+export interface StepDuplicate {
+  /** The original's key and name. */
+  of: string;
+  ofName: string;
+  note: string | null;
+  markedAt: string | null;
+  markedBy: string | null;
 }
 
 export interface StepReview {
@@ -77,6 +88,8 @@ export interface StepData {
   project: StepProject;
   categories: StepCategory[];
   screens: StepScreen[];
+  /** B17: hidden duplicate screens (not in navigation; their URL shows a banner). */
+  hidden: StepScreen[];
   /** Assignee names used in the project (suggestions in the thread). */
   assignees: string[];
 }

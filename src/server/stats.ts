@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { ISSUE_TYPES, PLATFORMS, SEVERITIES, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { platformKeys } from "@/lib/issues/platforms";
 import { firstLine, isNewThisRound, isNotRechecked, isPersisting, type RoundFields } from "@/lib/issues/rules";
@@ -8,6 +8,7 @@ import type { CategoryStat, FeatureStats, MapPayload, MapScreen, ProjectStats, R
 import { getDb } from "./db";
 import { ownNotesCount } from "./services/design-notes";
 import { buildShots, categories, events, issues, screens, type Project } from "./db/schema";
+import { visibleScreen } from "./services/visible-screen";
 
 /**
  * Every dashboard number, exactly as SPEC §5. `computeStats` is a pure function over rows; the DB
@@ -267,6 +268,8 @@ export interface MapInput {
   issues: readonly StatsIssue[];
   /** The platform shown in the step: open counts and lines are for it. */
   platform: Platform;
+  /** B17: hidden duplicate screens, collapsed under their original (`of` = its key). */
+  hidden?: readonly { key: string; name: string; of: string }[];
 }
 
 const LINE_BODY_MAX = 70;
@@ -281,6 +284,10 @@ export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "sc
   const byScreen = new Map<string, StatsIssue[]>();
   for (const i of input.issues.filter(counted)) byScreen.set(i.screenId, [...(byScreen.get(i.screenId) ?? []), i]);
   const catKey = new Map(input.categories.map((c) => [c.id, c.key]));
+  const dupsOf = (key: string) => {
+    const list = (input.hidden ?? []).filter((h) => h.of === key).map((h) => ({ key: h.key, name: h.name }));
+    return list.length ? { dups: list } : {};
+  };
 
   const rows: MapScreen[] = input.screens.map((s) => {
     const mine = (byScreen.get(s.id) ?? []).filter((i) => viewOf(i, p) !== null);
@@ -311,6 +318,7 @@ export function computeMap(input: MapInput): Pick<MapPayload, "categories" | "sc
       more: Math.max(0, open.length - MAP_LINES),
       els,
       notes: s.notes ?? 0,
+      ...dupsOf(s.key),
     };
   });
 
@@ -381,7 +389,7 @@ export async function loadStatsRows(project: Project) {
         notes: ownNotesCount,
       })
       .from(screens)
-      .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)))
+      .where(and(eq(screens.projectId, project.id), visibleScreen()))
       .orderBy(asc(screens.position)),
     db
       .select({
@@ -401,7 +409,7 @@ export async function loadStatsRows(project: Project) {
       })
       .from(issues)
       .innerJoin(screens, eq(screens.id, issues.screenId))
-      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)))
+      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), visibleScreen()))
       .orderBy(asc(issues.number)),
     db
       .selectDistinct({ screenId: buildShots.screenId, platform: buildShots.platform })
@@ -493,8 +501,19 @@ export async function getProjectStats(project: Project, only?: Platform | null):
 }
 
 export async function getProjectMap(project: Project, platform: Platform): Promise<MapPayload> {
-  const rows = await loadStatsRows(project);
-  return { ...computeMap({ categories: rows.categories, screens: rows.screens, issues: rows.issues, platform }), platform, platforms: statsPlatforms(project) };
+  const [rows, hidden] = await Promise.all([
+    loadStatsRows(project),
+    getDb()
+      .select({ key: screens.key, name: screens.displayName, of: screens.duplicateOf })
+      .from(screens)
+      .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt), isNotNull(screens.duplicateOf)))
+      .orderBy(asc(screens.position)),
+  ]);
+  return {
+    ...computeMap({ categories: rows.categories, screens: rows.screens, issues: rows.issues, platform, hidden: hidden.map((h) => ({ key: h.key, name: h.name, of: h.of! })) }),
+    platform,
+    platforms: statsPlatforms(project),
+  };
 }
 
 /** Number of issues found (not deleted, not suggested): the "N issues found" of the first-pass dialog. */
@@ -507,7 +526,7 @@ export async function countFoundIssues(projectId: string): Promise<number> {
       and(
         eq(issues.projectId, projectId),
         isNull(issues.deletedAt),
-        isNull(screens.deletedAt),
+        visibleScreen(),
         isNull(issues.duplicateOf),
         inArray(issues.status, ["open", "resolved", "wont_fix"]),
       ),

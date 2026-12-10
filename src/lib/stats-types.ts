@@ -140,6 +140,8 @@ export interface MapScreen {
   els: string[];
   /** Number of design notes (map notes mark, SPEC §7). */
   notes: number;
+  /** B17: hidden duplicates of this screen ("+1 duplicate", SPEC §7); absent = none. */
+  dups?: { key: string; name: string }[];
 }
 
 export interface MapCategory {

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MapIcon, MoreHorizontalIcon, PackageIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, CircleIcon, ChevronRightIcon, CopyPlusIcon, WrenchIcon, ExternalLinkIcon, HelpCircleIcon, LayoutDashboardIcon, LayoutGridIcon, LightbulbIcon, LinkIcon, ListChecksIcon, MapIcon, MoreHorizontalIcon, PackageIcon, SparklesIcon, RotateCcwIcon, SkipBackIcon, Trash2Icon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Hint } from "@/components/app/hint";
@@ -107,6 +108,8 @@ export function StepTopBar({
   onExportClaude,
   onSetupClaude,
   onDeleteScreen,
+  onMarkDuplicate,
+  onFixInCursor,
   readOnly,
   recheck,
   platform,
@@ -145,6 +148,10 @@ export function StepTopBar({
   onSetupClaude?: () => void;
   /** Team only (SPEC §2); absent for everyone else and when read-only. */
   onDeleteScreen?: () => void;
+  /** B17 (SPEC §6.3): any link holder; absent when read-only or the screen is hidden. */
+  onMarkDuplicate?: () => void;
+  /** B17: Fix in Cursor — this screen's open issues. */
+  onFixInCursor: () => void;
   readOnly: boolean;
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
@@ -168,9 +175,39 @@ export function StepTopBar({
           {categoryName}
         </span>
         <ChevronRightIcon className="text-muted-foreground hidden size-3.5 shrink-0 2xl:block" />
-        <h1 className="min-w-20 truncate font-medium" title={screen.displayName}>
-          {screen.displayName}
-        </h1>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex min-w-20 items-center gap-0.5 rounded-md px-1 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none"
+              aria-label={`Screen menu: ${screen.displayName}`}
+              data-testid="screen-menu"
+            >
+              <h1 className="truncate font-medium" title={screen.displayName}>
+                {screen.displayName}
+              </h1>
+              <ChevronDownIcon className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            {onMarkDuplicate ? (
+              <DropdownMenuItem onSelect={onMarkDuplicate} data-testid="screen-menu-duplicate">
+                <CopyPlusIcon /> Mark screen as duplicate… <DropdownMenuShortcut>⇧D</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={onFixInCursor} data-testid="screen-menu-cursor">
+              <WrenchIcon /> Fix in Cursor — this screen…
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={figmaFrameUrl(project.figmaFileKey, screen.figmaNodeId)} target="_blank" rel="noreferrer">
+                <ExternalLinkIcon /> Open in Figma
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={copyLink}>
+              <LinkIcon /> Copy link
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {screen.stateLabel ? <Badge variant="outline">{screen.stateLabel}</Badge> : null}
         {screen.variantKind ? <Badge variant="secondary">{screen.variantKind === "phone" ? "Phone" : "Full length"}</Badge> : null}
         {screenStatus}
@@ -270,6 +307,14 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onExportClaude}>
               <PackageIcon /> Export for Claude…
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onFixInCursor} data-testid="menu-fix-in-cursor">
+              <WrenchIcon /> Fix in Cursor — this screen…
+            </DropdownMenuItem>
+            {onMarkDuplicate ? (
+              <DropdownMenuItem onSelect={onMarkDuplicate} data-testid="menu-mark-duplicate">
+                <CopyPlusIcon /> Mark screen as duplicate… <DropdownMenuShortcut>⇧D</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            ) : null}
             {onSetupClaude ? (
               <DropdownMenuItem onSelect={onSetupClaude} data-testid="menu-setup-claude">
                 <SparklesIcon /> Set up Claude project…

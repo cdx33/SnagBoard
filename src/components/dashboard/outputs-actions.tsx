@@ -1,6 +1,7 @@
 "use client";
 
-import { CopyIcon, DownloadIcon, SendIcon, SparklesIcon } from "lucide-react";
+import { CopyIcon, DownloadIcon, SendIcon, SparklesIcon, WrenchIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExportClaudeButton } from "@/components/claude/export-claude-button";
@@ -52,6 +53,11 @@ export function OutputsActions({
         <ExportClaudeButton slug={slug} platforms={project.platforms} filters={filters} {...claude} testId="export-claude-outputs" />
         <Button variant="outline" onClick={openClaudeSetup} data-testid="setup-claude-outputs">
           <SparklesIcon /> Set up Claude project
+        </Button>
+        <Button asChild variant="outline">
+          <Link href={`/p/${slug}/cursor-rules`} data-testid="cursor-rules-link">
+            <WrenchIcon /> Cursor rules
+          </Link>
         </Button>
         <span className="text-muted-foreground text-xs">A ready-made task with these issues, one ZIP for a Claude chat, or a Claude Project with the live hub.</span>
       </div>

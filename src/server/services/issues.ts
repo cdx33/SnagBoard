@@ -38,6 +38,7 @@ import { remeasureLater } from "../visual-facts";
 import { elementLabel, expectedSuggestion, type IssueElement } from "@shared/element";
 import { specLine, type ExpectedSpecs } from "@shared/expected-specs";
 import { nameFromDescription } from "@/lib/issues/element-name";
+import { visibleScreen } from "./visible-screen";
 
 /** Issues, replies and their events (SPEC §4, §5, §6.2 — B05). */
 
@@ -165,12 +166,13 @@ export async function countAutoDataIssues(project: Project): Promise<number> {
     .select({ n: sql<number>`count(*)::int` })
     .from(issues)
     .innerJoin(screens, eq(screens.id, issues.screenId))
-    .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt), sql`${issues.status} <> 'suggested'`, HAS_AUTO_DATA));
+    .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), visibleScreen(), sql`${issues.status} <> 'suggested'`, HAS_AUTO_DATA));
   return row?.n ?? 0;
 }
 
 export async function listIssues(project: Project, q: ListIssuesQuery): Promise<IssueDto[]> {
-  const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)];
+  // A screen's own list (`screen=`) reaches a hidden duplicate's issues too (its banner page); every other list skips them.
+  const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), q.screen ? isNull(screens.deletedAt) : visibleScreen()];
   if (q.screen) where.push(eq(screens.key, q.screen));
   if (q.platform) where.push(sql`(${issues.platformState} -> ${q.platform}) is not null`);
   if (q.status && q.status !== "all") {

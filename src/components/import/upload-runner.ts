@@ -76,6 +76,7 @@ async function uploadScreen(s: ManifestScreen, opts: RunImportOptions): Promise<
     thumbW: s.thumb.width,
     thumbH: s.thumb.height,
     annotationsUrl,
+    imageHash: s.hash,
     designContext,
   };
 }

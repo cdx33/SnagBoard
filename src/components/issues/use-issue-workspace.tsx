@@ -8,6 +8,7 @@ import { hitTest, specsOf, type AnnotatedElement } from "@shared/expected-specs"
 import { featureAt, type PlacedFeature } from "@shared/feature-match";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
+import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -118,6 +119,8 @@ export function useIssueWorkspace({
   const draftValues = useRef<DraftValues>(EMPTY_DRAFT);
   const [openNumber, setOpenNumber] = useState<number | null>(null);
   const [discard, setDiscard] = useState<{ then: () => void; what: "comment" | "changes" } | null>(null);
+  // B17: Fix in Cursor for one issue (thread button).
+  const [cursorFor, setCursorFor] = useState<number | null>(null);
   /** The open thread has unsaved edit/reply text. */
   const threadDirty = useRef(false);
   /** Element to give focus back to when a keyboard-opened thread closes. */
@@ -543,6 +546,7 @@ export function useIssueWorkspace({
             assignees={assignees}
             features={features.choices}
             onSend={onSend}
+            onFixInCursor={(i) => setCursorFor(i.number)}
             nodes={targeting?.nodes ?? null}
             figma={{ fileKey: figmaFileKey, frameNodeId: screen?.figmaNodeId ?? null }}
             autoFocus={focusThread}
@@ -585,6 +589,18 @@ export function useIssueWorkspace({
   const dialogs = (
     <>
       <NameGate open={gate.open} onOpenChange={gate.onOpenChange} onDone={gate.onDone} />
+      {cursorFor !== null ? (
+        <FixInCursorDialog
+          slug={slug}
+          scope={{ kind: "issue", number: cursorFor }}
+          title={`SNAG-${cursorFor}`}
+          open
+          onOpenChange={(o) => {
+            if (!o) setCursorFor(null);
+          }}
+          readOnly={readOnly}
+        />
+      ) : null}
       <Dialog open={discard !== null} onOpenChange={(o) => !o && setDiscard(null)}>
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
           <DialogHeader>

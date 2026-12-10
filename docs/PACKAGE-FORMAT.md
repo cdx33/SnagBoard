@@ -282,41 +282,83 @@ is on, with its own status and last confirmed round); new **Assignee** line; lin
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@6` (Send to… → fix-in-cursor)
+### 2.1 Fix in Cursor tasks — `snag-tasks@7` (Fix in Cursor, Send to… → fix-in-cursor, hub `tasks.md`, ZIP `tasks.md`)
 
-Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
+One structured task per issue (B17). The instructions ("Steps for you") come from `prompts/send/fix-in-cursor.md`:
+with **one** issue they are a section inside the task; with several they are stated once in the template text above
+the `---` line. The hub and the ZIP carry the same tasks **data only** (no Steps for you). Design notes and the
+`Element spec (from Figma)` line are not part of a task: Expected shows **attached** specs only. Duplicates are left out.
+
+One issue:
 
 ````markdown
-# Developer tasks — <project name>
+# SNAG-12 — PDP - DEFAULT › Price
+
+## Summary
+
+SNAG-12 · P2 · Colour · iOS open — Price shows in black in the app; design uses Cherry Cocoa.
+
+## Where
+
+- **Screen:** PDP - DEFAULT (state: Default) · step 41
+- **Feature:** GWP            (only when set)
+- **Platforms:** iOS            (the filter's platform, else the open ones, else all)
+- **Element:** Header › Price (text · 80×20) · node `1:2`            (else the typed name)
+- **Position:** design pin at 41% / 12%
+- **Links:** [Snagboard issue](…) · [Hub issue page](…) · [Figma layer](…) · [Figma frame](…)
+            (hub: team requests while the hub is on; Figma layer: with a picked node)
+
+## Reported
+
+> Price shows in black in the app; design uses Cherry Cocoa.
+
+Latest reply (Anna): Still there on build 1.4.2            (only when there is one)
+
+## Expected (from Figma)            ("Expected (unconfirmed)" for auto data; "## Expected" + "None attached — compare with the Figma layer." without one)
+
+- Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+
+## Measured
+
+- iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (else "Not measured.")
+
+## Acceptance criteria
+
+- [ ] Price matches Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+- [ ] The problem under Reported is gone: "Price shows in black in the app; design uses Cherry Cocoa."
+            (type Missing / Copy / Behaviour: "is shown as in the design" / "text matches the design exactly" / "behaves as described")
+- [ ] Checked on iOS
+- [ ] No unrelated code or screens changed
+
+## Steps for you            (Send / Fix in Cursor with one issue only; the template's 7 steps)
+
+1. Locate the component …
+
+## Image
+
+Attached separately (SNAG-12.png).
+
+<!-- snag-tasks@7 · <project name> · <app url>/p/<slug> · Round 2 · 2026-12-03 14:20 UTC -->
+````
+
+Several issues: a header, then groups by screen (project order), then feature (by name, "No feature" last); each
+task as above with headings two levels deeper (`### SNAG-12 — …`, `#### Summary`):
+
+````markdown
+# Fix in Cursor — <project name>
 - Project: <app url>/p/<slug>
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Platforms: iOS, Android
-- Tasks: 12
+- Tasks: 12 · grouped by screen, then feature
 
-<!-- snag-tasks@6 -->
+<!-- snag-tasks@7 -->
 
-## Shared component notes            (as in §2: once, when a task's screen uses one)
-- **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
+## PDP - DEFAULT (state: Default) · step 41 › GWP
 
-## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
-- **Screen:** PDP - DEFAULT (state: Default) · step 41
-- **Platform:** iOS (open), Android (resolved)
-- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines; `@6` adds them)
-- **Type:** Colour            (only when set)
-- **Feature:** GWP (feature) · label feature-gwp            (only when set; `@3` adds this line)
-- **Where:** design pin at 41% / 12%
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
-- **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (only when measured; `@4` adds this line)
-- **Design notes:**            (the screen's own design notes on every task, as in §2; `@5` adds this block)
-  - Note: Price turns red on sale
-  - Shared component notes: S1 (Product Grid Cell / SuperGrid)
-- **Problem:**
-  > Price shows in black in the app; design uses Cherry Cocoa.
-- **Figma frame:** <figmaLink>
-- **Crop image:** <url>/api/p/<slug>/issues/12/crop.png?platform=ios
-- **Issue link:** <url>/p/<slug>/s/101-530?issue=12&platform=ios
-- **Assignee:** Ben            (only when set)
-- **Latest reply:** Still there on build 1.4.2 — Anna            (only when there is one)
+### SNAG-12 — PDP - DEFAULT › Price
+
+#### Summary
+…
 ````
 
 ### 2.2 Jira CSV and JSON export
@@ -326,7 +368,7 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
   without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
 - `export.csv` leaves duplicates out (one Jira ticket per real problem). Send handoffs (create-jira, fix-in-cursor,
-  dev-handoff, `snag-tasks@6`) leave them out too. The CSV Description starts with the Element lines in plain text
+  dev-handoff, `snag-tasks@7`) leave them out too. The CSV Description starts with the Element lines in plain text
   (`Element: <path> (<kind> · W×H) · node <id>`, `Figma node: <url>`, `Element spec (from Figma): …`, `Parent (from Figma): …`)
   when the issue has a picked node, else `Element: <name>`.
 - `export.json` is `snag-export@8` (schema in `shared/export-schema.ts`). `@8` adds issues' `expectedConfirmed` (false = auto data,

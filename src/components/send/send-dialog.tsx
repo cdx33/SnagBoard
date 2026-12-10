@@ -22,6 +22,7 @@ interface Prepared {
 function scopeLine(scope: SendScope): string {
   if (scope.kind === "issue") return `Issue #${scope.number}`;
   if (scope.kind === "selection") return `${plural(scope.numbers.length, "selected issue")}`;
+  if (scope.kind === "screen") return "The open issues on this screen";
   return "The issues that match the current filters";
 }
 

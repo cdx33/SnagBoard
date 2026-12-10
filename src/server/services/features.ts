@@ -29,6 +29,7 @@ import { ApiError } from "../http";
 import { listCatalogue, listIgnored } from "./catalogue";
 import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
+import { visibleScreen } from "./visible-screen";
 
 /** Per-project features checklist and detection (SPEC §8.1, §8.3). */
 
@@ -44,7 +45,7 @@ async function detectionInput(projectId: string) {
       designContext: screens.designContext,
     })
     .from(screens)
-    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
+    .where(and(eq(screens.projectId, projectId), visibleScreen()))
     .orderBy(asc(screens.position));
   const annotations = await fetchManyAnnotations(rows.map((r) => r.annotationsUrl));
   return { rows, input: rows.map((r, i) => ({
@@ -147,7 +148,7 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
       })
       .from(featureOccurrences)
       .innerJoin(screens, eq(screens.id, featureOccurrences.screenId))
-      .where(and(eq(featureOccurrences.projectId, project.id), isNull(screens.deletedAt)))
+      .where(and(eq(featureOccurrences.projectId, project.id), visibleScreen()))
       .orderBy(asc(screens.position)),
     db
       .select({
@@ -170,7 +171,7 @@ export async function listProjectFeatures(project: Project): Promise<ProjectFeat
           eq(issues.projectId, project.id),
           isNotNull(issues.featureId),
           isNull(issues.deletedAt),
-          isNull(screens.deletedAt),
+          visibleScreen(),
           ne(issues.status, "suggested"),
           isNull(issues.duplicateOf),
         ),
@@ -374,7 +375,7 @@ export async function syncHasIssues(projectId: string, featureIds: readonly (str
         eq(issues.projectId, projectId),
         inArray(issues.featureId, ids),
         isNull(issues.deletedAt),
-        isNull(screens.deletedAt),
+        visibleScreen(),
         isNull(issues.duplicateOf),
         eq(issues.status, "open"),
       ),
@@ -427,6 +428,7 @@ export type RefreshScreen = {
   key: string;
   annotationsUrl: string;
   designContext?: DesignContext | null;
+  imageHash?: string | null;
   image?: { url: string; width: number; height: number; scale: number; frameW: number; frameH: number };
   thumb?: { url: string; width: number; height: number };
 };
@@ -451,6 +453,7 @@ export async function refreshDesignData(project: Project, list: readonly Refresh
         .set({
           annotationsUrl: s.annotationsUrl,
           designContext: s.designContext ?? null,
+          ...(s.imageHash ? { imageHash: s.imageHash } : {}),
           ...(s.image
             ? { imageUrl: s.image.url, imageW: s.image.width, imageH: s.image.height, imageScale: s.image.scale, frameW: s.image.frameW, frameH: s.image.frameH }
             : {}),

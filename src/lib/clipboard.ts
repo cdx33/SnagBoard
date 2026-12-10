@@ -25,7 +25,7 @@ export async function copyText(
  * promise so the write starts inside the click (Safari). When the browser can't write images, downloads the file
  * instead and says so. Returns how it ended.
  */
-export async function copyImage(url: string, fileName: string, label = "Card"): Promise<"copied" | "downloaded" | "failed"> {
+export async function copyImage(url: string, fileName: string, label = "Card", app = "Claude"): Promise<"copied" | "downloaded" | "failed"> {
   const blob = () =>
     fetch(url, { cache: "no-cache" }).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -34,7 +34,7 @@ export async function copyImage(url: string, fileName: string, label = "Card"): 
   try {
     if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) throw new Error("no image clipboard");
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob() })]);
-    toast.success(`${label} copied — paste it into Claude`);
+    toast.success(`${label} copied — paste it into ${app}`);
     return "copied";
   } catch {
     try {
@@ -47,7 +47,7 @@ export async function copyImage(url: string, fileName: string, label = "Card"): 
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 10_000);
-      toast.success(`This browser can't copy images — downloaded ${fileName} instead. Attach it in Claude.`);
+      toast.success(`This browser can't copy images — downloaded ${fileName} instead. Attach it in ${app}.`);
       return "downloaded";
     } catch {
       toast.error(`Couldn't get the ${label.toLowerCase()}. Try again.`);

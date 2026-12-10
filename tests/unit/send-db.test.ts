@@ -103,7 +103,7 @@ describe.skipIf(!hasDb)("Send to… (database, SPEC §9.1)", () => {
     // Another template's sends don't count; summaries record nothing.
     const cursor = await getSendTemplate("fix-in-cursor");
     expect((await buildSend(project, cursor, open(), true, APP)).numbers).toHaveLength(3);
-    expect((await buildSend(project, cursor, open(), false, APP)).text).toContain("snag-tasks@6");
+    expect((await buildSend(project, cursor, open(), false, APP)).text).toContain("snag-tasks@7");
     expect(await recordSend(project, await getSendTemplate("standup-summary"), [a.number], "Ann")).toEqual({ recorded: 0 });
   }, 60_000);
 });
