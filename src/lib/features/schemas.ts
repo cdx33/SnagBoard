@@ -24,6 +24,7 @@ export const createCatalogueBodySchema = catalogueFieldsSchema.extend({
 /** Edit (versioned) or "Map to existing feature" (`addRule`: adds an exact component name as a rule, no version). */
 export const patchCatalogueBodySchema = z.union([
   z.object({ addRule: z.string().trim().min(1).max(FEATURE_LIMITS.rule.max) }).strict(),
+  z.object({ addState: z.string().trim().min(1).max(FEATURE_LIMITS.state.max) }).strict(),
   catalogueFieldsSchema
     .partial()
     .extend({ version })

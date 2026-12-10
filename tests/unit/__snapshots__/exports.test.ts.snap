@@ -119,7 +119,7 @@ Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=i
 "
 `;
 
-exports[`export.md (snag-report@6) > matches the snapshot on a fixed dataset 1`] = `
+exports[`export.md (snag-report@7) > matches the snapshot on a fixed dataset 1`] = `
 "# Snag report — Sample app — App Design
 - Project: https://snag.example.com/p/abc234defghj
 - Figma: https://www.figma.com/design/FILE/?node-id=100-1
@@ -127,7 +127,7 @@ exports[`export.md (snag-report@6) > matches the snapshot on a fixed dataset 1`]
 - Platforms: iOS, Android
 - Counts: 4 open (P1 2 · P2 1 · P3 1)
 
-<!-- snag-report@6 -->
+<!-- snag-report@7 -->
 
 ## onboarding
 
@@ -157,6 +157,13 @@ exports[`export.md (snag-report@6) > matches the snapshot on a fixed dataset 1`]
 - **Feature:** Sale price (feature) · label feature-sale-price
 - **Where:** design pin at 41% / 12%
 - **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+- **Design notes:**
+  - Label: Sale states: on sale / full price
+  - Note: Sale price: the price turns red and shows the old price. / Old price is struck through.
+  - Annotation (Size chip): Tap opens the size guide
+  - Component (SuperListCell-GWP): Shows the free gift progress
+  - Comment (Ben, 2026-12-01, resolved): Is this copy final? — Reply (Aimee): yes
+  - + 1 more
 - **Description:**
   > Price shows in black in the app; design uses Cherry Cocoa.
 - **Links:** [Open in Snagboard](https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios) · [Figma frame](https://www.figma.com/design/FILE/?node-id=101-2) · [Crop image](https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios)
@@ -170,6 +177,7 @@ exports[`export.md (snag-report@6) > matches the snapshot on a fixed dataset 1`]
 - **Screen:** PDP - DEFAULT (state: Default) · step 2
 - **Element:** Title, "Hero"
 - **Where:** build shot box at 5% / 14% (40% × 3%)
+- **Design notes:** see SNAG-12
 - **Description:**
   > Title is too big,
   > and the "quote" must be escaped.

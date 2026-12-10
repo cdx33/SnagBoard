@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { EVENT_TYPES, ISSUE_TYPES, PLATFORMS } from "./constants";
 import { exportFeatureSchema, exportIssueSchema, exportScreenSchema, exportSchema } from "./export-schema";
+import { designContextSchema } from "./design-context";
 import { FEATURE_STATUSES } from "./features";
 
 /**
@@ -68,6 +69,8 @@ export const claudeScreenSchema = exportScreenSchema.omit({ compareUrls: true })
   category: z.string().nullable(),
   /** Full-screen image files in the ZIP (only with "Include full screens"). */
   files: z.array(z.string()),
+  /** Design notes from Figma (B15, additive): null when the screen has none. */
+  designContext: designContextSchema.nullable(),
 });
 
 export const claudeActivitySchema = z.object({

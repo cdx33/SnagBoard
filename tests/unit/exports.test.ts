@@ -15,7 +15,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@6)", () => {
+describe("export.md (snag-report@7)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -25,7 +25,7 @@ describe("export.md (snag-report@6)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@6 -->");
+    expect(md).toContain("<!-- snag-report@7 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));

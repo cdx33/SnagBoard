@@ -1,4 +1,5 @@
 import type { Platform } from "@shared/constants";
+import type { DesignContext } from "@shared/design-context";
 import type { IssuePlatformDto } from "@/lib/issues/platforms";
 import type { ExportDataset, ExportFeature, ExportIssue, ExportScreen, ExportShot } from "@/lib/exports/types";
 
@@ -27,9 +28,23 @@ const screen = (key: string, step: number, categoryKey: string, name: string, st
 
 const shot: ExportShot = { id: "shot-1", platform: "ios", url: "https://blob.example.com/projects/p1/build/101-2-ios-1.png", width: 1290, height: 2796, round: 2, uploadedBy: "Anna", createdAt: "2026-12-02T10:00:00.000Z" };
 
+/** Design notes on the PDP (B15): every source, one long note. */
+export const pdpNotes: DesignContext = {
+  section: null,
+  heading: "pdp (product display page)",
+  items: [
+    { source: "label", text: "Sale states: on sale / full price", nodeId: "101:4100" },
+    { source: "note", text: "Sale price: the price turns red and shows the old price.\nOld price is struck through.", nodeId: "101:4680", nodeName: "Note" },
+    { source: "annotation", text: "Tap opens the size guide", nodeId: "101:551", nodeName: "Size chip" },
+    { source: "component", text: "Shows the free gift progress", nodeId: "I101:540;12:3", nodeName: "SuperListCell-GWP" },
+    { source: "comment", text: "Is this copy final? — Reply (Aimee): yes", nodeId: "101:2", author: "Ben", createdAt: "2026-12-01T10:00:00Z", resolved: true },
+    { source: "note", text: "x".repeat(300), nodeId: "101:4690", nodeName: "Note" },
+  ],
+};
+
 export const screens: ExportScreen[] = [
   screen("101-1", 1, "c1", "SPLASH", null, 932, null),
-  screen("101-2", 2, "c2", "PDP - DEFAULT", "Default", 932, shot),
+  { ...screen("101-2", 2, "c2", "PDP - DEFAULT", "Default", 932, shot), designContext: pdpNotes },
   screen("101-3", 3, "c2", "CART", null, 4228, null),
 ];
 

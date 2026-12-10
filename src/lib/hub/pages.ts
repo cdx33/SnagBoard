@@ -1,5 +1,6 @@
 import { CHANGES_FORMAT } from "@shared/changes-schema";
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITIES, type Platform } from "@shared/constants";
+import { figmaNodeUrl, groupBySource, itemLabel, placeLine, SOURCE_TITLES, type DesignContext } from "@shared/design-context";
 import { FEATURE_KIND_LABEL, type CatalogueFeature } from "@shared/features";
 import { SUGGESTIONS_FORMAT } from "@shared/suggestions-schema";
 import { activityLine } from "@/lib/claude/activity";
@@ -240,6 +241,24 @@ export function renderIssuesPage(x: IssuesPageInput): HubPage {
 
 // ---------- issue ----------
 
+/** `## Design notes` (screen page) / `## Screen design notes` (issue page): grouped, each with its Figma node link. */
+function designNotesSection(title: string, ctx: DesignContext | null | undefined, fileKey: string): string[] {
+  const lines = ["", `## ${title}`, ""];
+  const groups = groupBySource(ctx);
+  if (groups.length === 0) return [...lines, "No design notes for this screen."];
+  const place = placeLine(ctx);
+  if (place) lines.push(`- ${place}`, "");
+  for (const g of groups) {
+    lines.push(`### ${SOURCE_TITLES[g.source]}`, "");
+    for (const item of g.items) {
+      const text = item.text.replace(/\s*\n+\s*/g, " / ");
+      lines.push(`- ${itemLabel(item)}: ${text}${item.nodeId ? ` · [Figma](${figmaNodeUrl(fileKey, item.nodeId)})` : ""}`);
+    }
+    lines.push("");
+  }
+  return lines.slice(0, -1);
+}
+
 export function renderIssuePage(b: HubBase, c: ClaudeDataset, timeline: readonly TimelineStep[]): HubPage {
   const i = c.data.issues[0]!;
   const d = c.data;
@@ -255,8 +274,9 @@ export function renderIssuePage(b: HubBase, c: ClaudeDataset, timeline: readonly
   lines.push("", "## Links", "", `- Snagboard: ${issueUrl(d, i.screenKey, i.number, linkPlatform(d, i))}`);
   if (screen) lines.push(`- Figma frame: ${screen.figmaLink}`, `- Screen page: ${hubUrl(b, `screen/${screen.key}`)}`);
   for (const p of i.platforms) lines.push(`- Card (${PLATFORM_LABEL[p.platform]}): ${cardUrl(d, i.number, p.platform)}`);
+  lines.push(...designNotesSection("Screen design notes", screen?.designContext, d.project.figmaFileKey));
   const json = buildClaudeJson(c, cards, []).issues[0]!;
-  return page(b, "issue", lines, { ...json, replies: i.replies, timeline, visualFacts: i.visualFacts, screenUrl: screen ? hubUrl(b, `screen/${screen.key}`) : null });
+  return page(b, "issue", lines, { ...json, replies: i.replies, timeline, visualFacts: i.visualFacts, screenUrl: screen ? hubUrl(b, `screen/${screen.key}`) : null, screenDesignContext: screen?.designContext ?? null });
 }
 
 // ---------- screen ----------
@@ -301,6 +321,7 @@ export function renderScreenPage(b: HubBase, c: Pick<ClaudeDataset, "data">, key
     `## Issues (${mine.length}, any status)`,
     "",
     ...(mine.length === 0 ? ["No issues on this screen."] : mine.map((i) => issueLine(b, i, s))),
+    ...designNotesSection("Design notes", s.designContext, d.project.figmaFileKey),
   ];
   return page(b, "screen", lines, {
     key: s.key,
@@ -319,6 +340,7 @@ export function renderScreenPage(b: HubBase, c: Pick<ClaudeDataset, "data">, key
       duplicateOf: i.duplicateOf,
       url: hubUrl(b, `issue/${i.number}`),
     })),
+    designContext: s.designContext ?? null,
   });
 }
 

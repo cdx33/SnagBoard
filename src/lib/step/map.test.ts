@@ -19,6 +19,7 @@ const screen = (key: string, over: Partial<MapScreen>): MapScreen => ({
   lines: [],
   more: 0,
   els: [],
+  notes: 0,
   ...over,
 });
 

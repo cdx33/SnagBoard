@@ -65,7 +65,12 @@ export function buildClaudeJson(c: ClaudeDataset, cards: ReadonlyMap<number, Cla
     screens: base.screens.map((screen) => {
       const { compareUrls, ...s } = screen; // tiles are screen images: cards replace them here (SPEC §9.2)
       void compareUrls;
-      return { ...s, category: categoryName.get(s.categoryKey) ?? null, files: screenFiles.get(s.key) ?? [] };
+      return {
+        ...s,
+        category: categoryName.get(s.categoryKey) ?? null,
+        files: screenFiles.get(s.key) ?? [],
+        designContext: screenByKey.get(s.key)?.designContext ?? null,
+      };
     }),
     issues: base.issues.map((i) => {
       const card = cards.get(i.number);

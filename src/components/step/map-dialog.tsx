@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CameraIcon, SearchIcon } from "lucide-react";
+import { CameraIcon, SearchIcon, StickyNoteIcon } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import useSWR, { preload } from "swr";
 import { Segmented } from "@/components/app/segmented";
@@ -325,6 +325,13 @@ const ScreenCard = memo(function ScreenCard({
             ) : null}
             {s.suggested > 0 ? (
               <span className={cn("rounded-full border px-1.5 text-[11px] leading-4 font-medium", MARKER_FILL.suggested)}>{s.suggested} suggested</span>
+            ) : null}
+            {s.notes > 0 ? (
+              <span title={plural(s.notes, "design note")} className="flex items-center gap-0.5 text-[11px] text-amber-800" data-testid="map-notes">
+                <StickyNoteIcon className="size-3.5" aria-hidden />
+                <span className="sr-only">Design notes:</span>
+                {s.notes}
+              </span>
             ) : null}
             {platforms.map((p) => {
               const tag = platforms.length > 1 ? PLATFORM_LABEL[p] : null;
