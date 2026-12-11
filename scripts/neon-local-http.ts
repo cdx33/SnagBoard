@@ -60,6 +60,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== "POST") return send(res, 405, { message: "POST only" });
   const conn = req.headers["neon-connection-string"];
   if (typeof conn !== "string") return send(res, 400, { message: "Neon-Connection-String header missing" });
+  // Dev/test shim: only ever talks to a Postgres on this machine, whatever connection string a client sends.
+  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(conn).hostname)) return send(res, 403, { message: "Local databases only" });
   const body = JSON.parse(await readBody(req)) as Query | { queries: Query[] };
   const client = await pool(conn).connect();
   try {

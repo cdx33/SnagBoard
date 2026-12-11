@@ -29,6 +29,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | *(chat prompt)* B17 | Simpler comment form, Fix in Cursor tasks + Cursor rules, unconfirmed auto data, mark screen as duplicate | B16 merged, migration 0013 | Opus 5.5 | high | **on** |
 | [x] | *(chat prompt)* B18 | Stitch 2–6 screenshots into one long build shot (tray, seams, sticky bars, re-stitch); Fit width on long screens | B17 merged, migration 0014 | Opus 5.5 | high | **on** |
 | [x] | *(chat prompt)* B18.2 | Stitch fix: "One of the files isn't an image we can read" — decode fallbacks, sRGB canvas, named errors, worker + main-thread fallback, WebKit e2e | B18 | Sonnet 5.5 | medium | **on** |
+| [x] | *(chat prompt)* B18.3 | Stitch fix: "A requested file or directory could not be found" — files from paste / drop / picker are read into memory inside the event; test-DB safety rule | B18.2 | Sonnet 5.5 | medium | off |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -760,3 +761,23 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   (new `webkit` project in `playwright.config.ts`, this spec only; WebKit needs `npx playwright install webkit` and, in the cloud
   container, `npx playwright install-deps webkit`). `unlock()` in `e2e/helpers.ts` now clears and refills the passcode until Unlock is
   enabled — in WebKit a fill before hydration was lost and React ignored a refill of the same value.
+
+- 2026-12-11 · B18.3 · Bug fix (no spec change): stitching failed with `NotFoundError` ("A requested file or directory could not be found…").
+  **Cause:** the tray kept the `File` objects from the paste / drop and read them later; pasted files and files dragged from the iOS
+  Simulator / the macOS screenshot thumbnail are temporary and stop being readable once the event is over. **Fix:** every file from a drop,
+  a paste or the file picker goes through `snapshotFiles()` (`src/lib/stitch/snapshot.ts`) in `takeFiles` (step view — the one entry point,
+  so single build-shot paste/drop is covered too): `file.arrayBuffer()` is started inside the event and a new in-memory `File` (same name,
+  type, date) is used for thumbnails (object URLs), stitching and upload. A file that can't be read at add time gives a toast naming it
+  ("Couldn't read <name>. …"); the others still go in.
+- 2026-12-11 · B18.3 · Routing uses the number of files given, not the number readable: 2 dropped with 1 unreadable → the readable one goes to the
+  tray (like the HEIC case), it is not uploaded alone as a build shot.
+- 2026-12-11 · B18.3 · **Test-database safety** (user rule): `DATABASE_URL` in the cloud environment is PRODUCTION. Tests never use it. Vitest setup
+  (`tests/unit/setup-db-guard.ts`) and `playwright.config.ts` use `tests/db-guard.ts`: `TEST_DATABASE_URL` (e2e: `TEST_E2E_DATABASE_URL`)
+  must be localhost, not the same database as `DATABASE_URL`, with a local `NEON_LOCAL_HTTP_URL`, else they refuse to start; the run's
+  `DATABASE_URL` is replaced by the test URL (e2e dev server too); without `TEST_DATABASE_URL` DB unit tests skip and e2e won't start.
+  The Neon shim also refuses non-local connection strings; e2e no longer reuses an existing dev server. `scripts/local-db.sh env` now
+  exports `TEST_DATABASE_URL`, `TEST_E2E_DATABASE_URL`, `NEON_LOCAL_HTTP_URL`, `NO_PROXY`. Rule added to CLAUDE.md and README.
+  Migrations reach production only via the Vercel deploy after merge. Nothing was written to `DATABASE_URL` in this session.
+- 2026-12-11 · B18.3 · e2e: `e2e/stitch-temp-files.spec.ts` (Chromium + WebKit): mocked paste / drop events whose files become unreadable as soon
+  as the event ends (reverting the fix makes it fail with the same NotFoundError), single and stitched, unreadable-at-add-time files, and the
+  normal file picker. Unit: `snapshot.test.ts`, `db-guard.test.ts`.

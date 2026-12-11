@@ -161,10 +161,13 @@ dev server on port 3100 and needs `TEAM_PASSCODE` + a reachable database).
 `pg_ctlcluster`, as in the Claude Code cloud container), creates `snag_e2e` and `snag_unit`, starts a small shim that
 speaks Neon's HTTP protocol (`scripts/neon-local-http.ts`, port 4444) and migrates both. Then point the app at it:
 ```bash
-export NO_PROXY="$NO_PROXY,127.0.0.1,localhost" NEON_LOCAL_HTTP_URL=http://127.0.0.1:4444/sql
-DATABASE_URL=postgres://snag:snag@localhost:5432/snag_unit npm test
-DATABASE_URL=postgres://snag:snag@localhost:5432/snag_e2e npm run test:e2e
+source <(scripts/local-db.sh env)   # NEON_LOCAL_HTTP_URL, TEST_DATABASE_URL (snag_unit), TEST_E2E_DATABASE_URL (snag_e2e), NO_PROXY
+npm test
+npm run test:e2e
 ```
+Tests and e2e **never use `DATABASE_URL`** (it may be the production database): they use `TEST_DATABASE_URL` /
+`TEST_E2E_DATABASE_URL`, and refuse to start if that is the same database as `DATABASE_URL` or is not on localhost
+(`tests/db-guard.ts`). Without `TEST_DATABASE_URL` the database tests are skipped and e2e does not start.
 `NEON_LOCAL_HTTP_URL` is ignored on Vercel. `UX_REVIEW=1 npx playwright test e2e/ux-review.spec.ts` re-captures the
 step-view screenshots in `docs/ux-review/`.
 

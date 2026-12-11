@@ -49,6 +49,14 @@ The user can also name a prompt directly ("run B04"); then run that one, after c
   ask whether to wait or to continue on top of that branch.
 - Never run destructive DB commands (drop, truncate, reset) against `DATABASE_URL` without asking.
   Migrations go through drizzle-kit migration files that are committed.
+- **`DATABASE_URL` can be the PRODUCTION database (Neon main).** Never run tests, e2e, seeds, resets, truncates or migrations
+  against it. All tests use the local Postgres (`scripts/local-db.sh up`, then `source <(scripts/local-db.sh env)` →
+  `TEST_DATABASE_URL`, `TEST_E2E_DATABASE_URL`, `NEON_LOCAL_HTTP_URL`). The Vitest setup (`tests/unit/setup-db-guard.ts`) and
+  `playwright.config.ts` use `tests/db-guard.ts`: they refuse to start when the test database is the same as `DATABASE_URL`
+  or not on localhost, and they never pass `DATABASE_URL` through to the tests / dev server.
+- Migrations reach production only through the Vercel deploy (`vercel-build`) after the user merges the PR.
+- Read-only checks against `DATABASE_URL` are fine. Any script that writes to it needs the user's explicit "yes" **each time**,
+  after telling them what it will change and how many rows.
 - Keep shared contracts in `shared/` (zod schemas for package, export, suggestions). App and packager import them.
 - TypeScript strict, no `any`, small components, server code in `src/server/`, route handlers thin.
 - UI copy: short, plain English, says what to do next. Use the spec's terms (Screen, Issue, Build shot, Round…).

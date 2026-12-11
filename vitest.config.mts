@@ -9,5 +9,6 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts", "shared/**/*.test.ts", "src/**/*.test.ts", "packager/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["tests/unit/setup-db-guard.ts"],
   },
 });

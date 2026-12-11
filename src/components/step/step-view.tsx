@@ -67,6 +67,7 @@ import { JourneyActionsProvider } from "@/components/journey/journey-actions";
 import { JourneyCompact, useJourney } from "@/components/journey/journey-compact";
 import { NextStepBanner } from "@/components/journey/next-step-banner";
 import { screenStatus, SCREEN_STATUS_LABEL } from "@/lib/step/screen-status";
+import { snapshotFiles } from "@/lib/stitch/snapshot";
 import { useBuildShotUpload } from "./use-build-shot-upload";
 import { useStitch } from "./use-stitch";
 import { StitchTray } from "./stitch-tray";
@@ -338,14 +339,22 @@ export function StepView({
   const stitch = useStitch();
   const { cancelTray, closeSession } = stitch;
   const trayOpen = stitch.tray !== null;
-  /** Files from a drop, the file input or a paste: into the open tray, else 1 = upload, 2–6 = the tray. */
+  /**
+   * Files from a drop, the file input or a paste. Each is copied into memory right now, inside the event (a pasted or dragged
+   * screenshot can stop being readable afterwards); then: into the open tray, else 1 = upload, 2–6 = the tray.
+   */
   const takeFiles = useCallback(
     (files: File[], target: StepScreen) => {
       if (!files.length) return;
-      if (trayOpen) void stitch.addFiles(files);
-      else if (files.length === 1) start(files[0]!, target, platformRef.current);
-      else if (files.length > LIMITS.stitchMaxParts) toast.error(`Stitch up to ${LIMITS.stitchMaxParts} screenshots.`);
-      else void stitch.addFiles(files);
+      void snapshotFiles(files).then(({ files: copies, problems }) => {
+        for (const problem of problems) toast.error(problem);
+        if (!copies.length) return;
+        // Routed by what was given, not by what could be read: 2 files with one unreadable still means "stitch".
+        if (trayOpen) void stitch.addFiles(copies);
+        else if (files.length === 1) start(copies[0]!, target, platformRef.current);
+        else if (files.length > LIMITS.stitchMaxParts) toast.error(`Stitch up to ${LIMITS.stitchMaxParts} screenshots.`);
+        else void stitch.addFiles(copies);
+      });
     },
     [start, stitch, trayOpen],
   );
@@ -993,8 +1002,8 @@ export function StepView({
         tabIndex={-1}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
+          takeFiles(files, screen); // the copies are being read; only then is the input cleared
           e.target.value = "";
-          takeFiles(files, screen);
         }}
       />
       {stitch.session ? (

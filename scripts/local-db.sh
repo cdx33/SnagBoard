@@ -9,8 +9,9 @@ UNIT_URL="postgres://snag:snag@localhost:5432/snag_unit"
 case "${1:-up}" in
   env)
     echo "export NEON_LOCAL_HTTP_URL=http://127.0.0.1:${PORT}/sql"
-    echo "export DATABASE_URL=${E2E_URL}"
-    echo "export UNIT_DATABASE_URL=${UNIT_URL}"
+    echo "export TEST_DATABASE_URL=${UNIT_URL}"
+    echo "export TEST_E2E_DATABASE_URL=${E2E_URL}"
+    echo 'export NO_PROXY="${NO_PROXY:-},127.0.0.1,localhost"'
     ;;
   up)
     pg_ctlcluster 16 main start 2>/dev/null || true
