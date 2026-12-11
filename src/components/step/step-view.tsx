@@ -342,10 +342,10 @@ export function StepView({
   const takeFiles = useCallback(
     (files: File[], target: StepScreen) => {
       if (!files.length) return;
-      if (trayOpen) stitch.addFiles(files);
+      if (trayOpen) void stitch.addFiles(files);
       else if (files.length === 1) start(files[0]!, target, platformRef.current);
       else if (files.length > LIMITS.stitchMaxParts) toast.error(`Stitch up to ${LIMITS.stitchMaxParts} screenshots.`);
-      else stitch.addFiles(files);
+      else void stitch.addFiles(files);
     },
     [start, stitch, trayOpen],
   );

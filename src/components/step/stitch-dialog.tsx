@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { LIMITS } from "@shared/constants";
 import type { StitchAnalysis } from "@/lib/stitch/analyze";
-import { analyze, decodePart, grayOf, renderStitch, sizeWarnings, StitchError, type DecodedPart } from "@/lib/stitch/browser";
+import { analyze, prepare, renderStitch, sizeWarnings, StitchError, type PartInput } from "@/lib/stitch/browser";
+import { describeError, partLabel, StitchDecodeError } from "@/lib/stitch/errors";
 import { adjustSeam, clampOverlap, maxOverlap, scaledHeight, stitchLayout, tooTall, type StitchGeometry } from "@/lib/stitch/layout";
 import { LOW_CONFIDENCE, type BuildShotStitch, type StitchSeam } from "@/lib/stitch/types";
 import type { StitchItem } from "./use-stitch";
@@ -19,7 +20,9 @@ import type { StitchedUpload } from "./use-build-shot-upload";
 const COLUMN = 300;
 
 interface Loaded {
-  parts: DecodedPart[];
+  /** Each screenshot's size (the pixels are decoded again when Use this renders). */
+  parts: { width: number; height: number }[];
+  inputs: PartInput[];
   width: number;
   analysis: StitchAnalysis;
 }
@@ -35,19 +38,34 @@ function fromAnalysis(a: StitchAnalysis): SeamSets {
   return { sticky: seams(a.sticky), plain: seams(a.plain) };
 }
 
+/** A saved part (re-stitch) from storage, read in CORS mode so the canvas is never tainted. */
+async function fetchSaved(item: StitchItem, index: number): Promise<Blob> {
+  const label = partLabel(index, item.name);
+  const fail = (reason: string, attempt: { name: string; message: string }): never => {
+    const failure = { index, name: item.name, type: "", size: 0, looksLike: "file", attempts: [{ method: "fetch", ...attempt }] };
+    console.error("[stitch] couldn't load a saved screenshot", { ...failure, url: item.src });
+    throw new StitchDecodeError(`${label} couldn't be loaded from storage: ${reason}`, failure);
+  };
+  let res: Response;
+  try {
+    // `no-cache` revalidates: a copy cached by a plain <img> (no CORS headers) would otherwise be reused and refused.
+    res = await fetch(item.src, { mode: "cors", credentials: "omit", cache: "no-cache" });
+  } catch (e) {
+    return fail("check your connection (or the storage's CORS settings) and try again.", describeError(e));
+  }
+  if (!res.ok) return fail(`storage answered ${res.status}. Try again.`, { name: "HTTPError", message: `${res.status} ${res.statusText}` });
+  return res.blob();
+}
+
 async function load(items: readonly StitchItem[]): Promise<Loaded> {
-  const blobs = await Promise.all(
-    items.map(async (item) => {
-      if (item.file) return item.file;
-      const res = await fetch(item.src, { mode: "cors" }).catch(() => null);
-      if (!res?.ok) throw new StitchError("Couldn't load a saved screenshot. Try again.");
-      return res.blob();
-    }),
-  );
-  const parts = await Promise.all(blobs.map(decodePart));
-  const width = parts[0]!.width;
-  const analysis = await analyze(parts.map((p) => grayOf(p, width)));
-  return { parts, width, analysis };
+  // Decode from the original File / Blob in the browser; only saved parts (re-stitch) are fetched.
+  const inputs: PartInput[] = [];
+  for (const [index, item] of items.entries()) {
+    inputs.push({ blob: item.file ?? (await fetchSaved(item, index)), target: { index, name: item.name, label: partLabel(index, item.name) } });
+  }
+  const prepared = await prepare(inputs);
+  const analysis = await analyze(prepared.grays);
+  return { parts: prepared.parts, inputs, width: prepared.width, analysis };
 }
 
 /**
@@ -93,14 +111,15 @@ export function StitchDialog({
         setMode(initial && !initial.keepSticky ? "plain" : "sticky");
         setLoaded(initial ? { ...l, analysis: { ...l.analysis, bands: initial.bands } } : l);
       })
-      .catch((e: unknown) => alive && setError(e instanceof StitchError ? e.message : "Couldn't read the screenshots. Try again."));
+      .catch((e: unknown) => {
+        if (!alive) return;
+        if (!(e instanceof StitchError)) console.error("[stitch] couldn't prepare the screenshots", e);
+        setError(e instanceof StitchError ? e.message : `Couldn't read the screenshots (${describeError(e).message}). Try again.`);
+      });
     return () => {
       alive = false;
     };
   }, [initial, items, open]);
-
-  // Free the decoded images when the dialog closes or the parts change.
-  useEffect(() => () => loaded?.parts.forEach((p) => p.bitmap.close()), [loaded]);
 
   const geometry: StitchGeometry | null = useMemo(
     () =>
@@ -130,7 +149,7 @@ export function StitchDialog({
     setSaving(true);
     setSaveError(null);
     try {
-      const image = await renderStitch(loaded.parts, geometry);
+      const image = await renderStitch(loaded.inputs, geometry);
       const saved = await onUse({
         parts: items.map((item, i) =>
           item.saved ? { saved: item.saved } : { file: item.file!, width: loaded.parts[i]!.width, height: loaded.parts[i]!.height },
@@ -140,7 +159,8 @@ export function StitchDialog({
       });
       if (saved) onOpenChange(false);
     } catch (e) {
-      setSaveError(e instanceof StitchError ? e.message : "Couldn't build the stitched image. Try again.");
+      if (!(e instanceof StitchError)) console.error("[stitch] couldn't build the stitched image", e);
+      setSaveError(e instanceof StitchError ? e.message : `Couldn't build the stitched image (${describeError(e).message}). Try again.`);
     } finally {
       setSaving(false);
     }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LIMITS } from "@shared/constants";
-import { isBuildShotType } from "@/lib/step/build-shot";
+import { checkImageFile } from "@/lib/stitch/file-gate";
 import type { BuildShotStitch, StitchPart } from "@/lib/stitch/types";
 import type { StepBuildShot } from "@/lib/step/types";
 
@@ -26,13 +26,6 @@ const naturalOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base
 
 let nextId = 0;
 const newId = () => `stitch-${++nextId}`;
-
-/** Checks one file (type, size); returns the error to show, or null. */
-export function fileProblem(file: File): string | null {
-  if (!isBuildShotType(file.type)) return `${file.name || "That file"} isn't a PNG, JPG or WebP image.`;
-  if (file.size > LIMITS.buildShotMaxBytes) return `${file.name || "That image"} is larger than 15 MB. Use a smaller screenshot.`;
-  return null;
-}
 
 /**
  * Stitch tray + preview state (SPEC §6.1 Stitch). Files are sorted by name within one drop or choice (natural order:
@@ -60,13 +53,13 @@ export function useStitch() {
   /** Opens the tray (empty, or with what it already holds). */
   const openTray = useCallback(() => setTray((t) => t ?? []), []);
 
-  /** Adds files to the tray (opening it). A batch that would go over 6 is refused as a whole. */
-  const addFiles = useCallback((files: readonly File[]) => {
+  /** Adds files to the tray (opening it). A batch that would go over 6 is refused as a whole. Each file is checked by content. */
+  const addFiles = useCallback(async (files: readonly File[]) => {
     const ok: File[] = [];
     for (const f of files) {
-      const problem = fileProblem(f);
-      if (problem) toast.error(problem);
-      else ok.push(f);
+      const checked = await checkImageFile(f);
+      if ("problem" in checked) toast.error(checked.problem);
+      else ok.push(checked.file);
     }
     const list = trayRef.current ?? [];
     if (list.length + ok.length > LIMITS.stitchMaxParts) {
