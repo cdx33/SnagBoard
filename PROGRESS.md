@@ -725,5 +725,5 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-11 · B18 · PR #25 · Stitch 2–6 overlapping screenshots into one long build shot: tray (drop / choose / paste, reorder, remove),
   in-browser analysis (worker; fixed bars + row-matched overlaps with confidence), preview dialog (seam handles, ↑/↓, Keep sticky bars,
   low-confidence seams amber), parts + seams saved in `build_shots.stitch` (migration 0014), History "Stitched from N screenshots" +
-  Re-stitch, Duplicate project copies parts; Fit = fit width (≤ 100 %) on long screens, scroll kept across Overlay. Unit + DB tests and
-  e2e (new stitch spec; zoom, targeting specs adapted) on local Postgres; lint + typecheck green.
+  Re-stitch, Duplicate project copies parts; Fit = fit width (≤ 100 %) on long screens, scroll kept across Overlay. 749 unit (incl. DB)
+  + e2e 133 passed (4 opt-in skipped; new stitch spec; zoom, targeting specs adapted) on local Postgres; lint + typecheck green.
