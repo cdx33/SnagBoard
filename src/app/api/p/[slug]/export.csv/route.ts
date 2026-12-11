@@ -10,6 +10,6 @@ import { requireViewableProject } from "@/server/services/steps";
 export const GET = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/export.csv">) => {
   const project = await requireViewableProject(slugParam((await params).slug));
   const filter = parseExportFilter(new URL(req.url).searchParams);
-  const data = await loadExportData(project, filter, { appUrl: appOrigin(req), specs: true });
+  const data = await loadExportData(project, filter, { appUrl: appOrigin(req) });
   return textResponse(renderCsv(data), "text/csv", `snag-issues-${project.slug}.csv`, "attachment");
 });

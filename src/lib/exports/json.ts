@@ -8,7 +8,7 @@ import type { ExportDataset, ExportShot } from "./types";
 const shotJson = (s: ExportShot | null) =>
   s ? { platform: s.platform, url: s.url, width: s.width, height: s.height, round: s.round, uploadedBy: s.uploadedBy, createdAt: s.createdAt } : null;
 
-/** `export.json` — the `snag-export@7` dump (SPEC §9). */
+/** `export.json` — the `snag-export@8` dump (SPEC §9). */
 export function buildExportJson(d: ExportDataset): SnagExport {
   const screenByKey = new Map(d.screens.map((s) => [s.key, s]));
   const perPlatform = <T>(list: readonly Platform[], f: (p: Platform) => T): Partial<Record<Platform, T>> =>
@@ -81,7 +81,9 @@ export function buildExportJson(d: ExportDataset): SnagExport {
         elementName: i.elementName,
         body: i.body,
         expected: i.expected,
+        expectedConfirmed: i.expectedConfirmed,
         expectedSpecs: i.expectedSpecs,
+        autoData: i.autoData,
         element: i.element,
         visualFacts: i.visualFacts,
         type: i.type,
@@ -123,5 +125,6 @@ export function buildExportJson(d: ExportDataset): SnagExport {
       assignee: f.assignee,
       notes: f.notes,
     })),
+    hiddenScreens: (d.hiddenScreens ?? []).map((h) => ({ ...h, stepUrl: stepUrl(d, h.key) })),
   };
 }

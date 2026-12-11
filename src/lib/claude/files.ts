@@ -8,7 +8,7 @@ import type { ClaudeCard, ClaudeDataset, ClaudeFile } from "./types";
 
 /** Which image files an Export for Claude has (SPEC §9.2): one card per issue, full screens on request. Pure. */
 
-export const TEXT_FILES = ["README.md", "overview.md", "issues.md", "activity.md", "data.json"] as const;
+export const TEXT_FILES = ["README.md", "overview.md", "issues.md", "tasks.md", "activity.md", "data.json"] as const;
 
 /** The platform a card shows: the scope's platform if the issue is on it, else the first where it is open, else its first. */
 export function cardPlatform(d: Pick<ExportDataset, "filter">, i: Pick<ExportIssue, "platforms">): Platform | null {

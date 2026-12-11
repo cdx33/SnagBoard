@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import {
   EVENT_TYPES,
+  type AutoData,
   ISSUE_SHAPES,
   ISSUE_SOURCES,
   ISSUE_STATUSES,
@@ -189,6 +190,13 @@ export const screens = pgTable(
     reviewedIosBy: text(),
     reviewedAndroidAt: timestamp({ withTimezone: true }),
     reviewedAndroidBy: text(),
+    /** B17: key of the original screen when this one is a hidden duplicate (SPEC §6.3); null = visible. */
+    duplicateOf: text(),
+    duplicateNote: text(),
+    duplicateMarkedAt: timestamp({ withTimezone: true }),
+    duplicateMarkedBy: text(),
+    /** B17: 16-hex dHash of the top viewport from the package manifest; null for older imports. */
+    imageHash: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     version: version(),
@@ -263,6 +271,8 @@ export const issues = pgTable(
     expectedSpecs: jsonb().$type<ExpectedSpecs>(),
     /** B16: the design node the issue is about (SPEC §4 `element`), with its spec from Figma; null = name only. */
     element: jsonb().$type<IssueElement>(),
+    /** B17: fields attached automatically before B17 and not confirmed by a person yet (SPEC §4 `autoData`). */
+    autoData: jsonb().$type<AutoData>(),
     lastSentAt: timestamp({ withTimezone: true }),
     lastSentTo: text(),
     /** B11: the feature this issue is about (SPEC §6.2). */

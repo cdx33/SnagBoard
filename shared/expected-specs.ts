@@ -9,6 +9,8 @@ import { boxSchema, fontSpecSchema, hexColorSchema, type Annotations } from "./p
 
 const name = z.string().min(1).max(200);
 const nodeId = z.string().min(1).max(200);
+/** `#RRGGBB` or `#RRGGBBAA` with an optional token name. */
+const namedHexSchema = z.object({ hex: z.string().regex(/^#[0-9A-F]{6}([0-9A-F]{2})?$/), name: z.string().max(200).nullable() });
 
 export const expectedSpecsSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -21,7 +23,21 @@ export const expectedSpecsSchema = z.discriminatedUnion("kind", [
     colorName: z.string().max(200).nullable(),
     styleName: z.string().max(200).nullable(),
   }),
-  z.object({ kind: z.literal("layer"), nodeId, name, box: boxSchema }),
+  z.object({
+    kind: z.literal("layer"),
+    nodeId,
+    name,
+    box: boxSchema,
+    /** B17: the element's kind, so the line shows the values that matter for it (size is the box). */
+    nodeKind: z.enum(["icon", "container", "image", "shape"]).optional(),
+    fill: namedHexSchema.nullable().optional(),
+    stroke: namedHexSchema.nullable().optional(),
+    strokeWeight: z.number().nonnegative().optional(),
+    background: namedHexSchema.nullable().optional(),
+    radius: z.union([z.number(), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional(),
+    padding: z.object({ top: z.number(), right: z.number(), bottom: z.number(), left: z.number() }).optional(),
+    gap: z.number().optional(),
+  }),
 ]);
 export type ExpectedSpecs = z.infer<typeof expectedSpecsSchema>;
 
@@ -54,9 +70,37 @@ export function colorWithName(hex: string, colorName: string | null | undefined)
  * text → `Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)`; layer → `image-VGallery · 430×500`.
  */
 export function specLine(s: ExpectedSpecs): string {
-  if (s.kind === "layer") return `${s.name} · ${num(s.box.w)}×${num(s.box.h)}`;
+  if (s.kind === "layer") return layerLine(s);
   const font = fontLine(s.font);
   return s.color ? `${font} · ${colorWithName(s.color, s.colorName)}` : font;
+}
+
+type LayerSpecs = Extract<ExpectedSpecs, { kind: "layer" }>;
+const named = (c: { hex: string; name: string | null }) => colorWithName(c.hex, c.name);
+const radiusText = (r: number | readonly number[]) =>
+  typeof r === "number" ? num(r) : r.every((v) => v === r[0]) ? num(r[0]!) : r.map(num).join("/");
+
+/**
+ * Layer Expected by kind (B17): icon / shape `24×24 · fill #542338 · stroke #000000 1.5`; container
+ * `398×96 · background #FFFFFF · radius 12 · padding 8/16/8/16 · gap 12`; image `430×500 · radius 8`.
+ * Without a kind (older issues, annotations): `name · W×H`.
+ */
+function layerLine(s: LayerSpecs): string {
+  const size = `${num(s.box.w)}×${num(s.box.h)}`;
+  if (!s.nodeKind) return `${s.name} · ${size}`;
+  const parts = [size];
+  if (s.nodeKind === "icon" || s.nodeKind === "shape") {
+    if (s.fill) parts.push(`fill ${named(s.fill)}`);
+    if (s.stroke) parts.push(`stroke ${named(s.stroke)}${s.strokeWeight ? ` ${num(s.strokeWeight)}` : ""}`);
+  } else if (s.nodeKind === "container") {
+    if (s.background) parts.push(`background ${named(s.background)}`);
+    if (s.radius !== undefined) parts.push(`radius ${radiusText(s.radius)}`);
+    if (s.padding) parts.push(`padding ${[s.padding.top, s.padding.right, s.padding.bottom, s.padding.left].map(num).join("/")}`);
+    if (s.gap !== undefined) parts.push(`gap ${num(s.gap)}`);
+  } else if (s.radius !== undefined) {
+    parts.push(`radius ${radiusText(s.radius)}`);
+  }
+  return parts.join(" · ");
 }
 
 /** The text spec line without the token name: `Gotham Medium 14/14 · #542338` (Shift+click in the colour picker). */

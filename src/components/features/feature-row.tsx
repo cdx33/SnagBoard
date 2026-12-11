@@ -1,8 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, PlusIcon, WrenchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
 import { ProgressChips } from "@/components/issues/progress-chips";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -61,6 +62,7 @@ export function FeatureRow({
   hover: ReturnType<typeof useHoverPreview>["bind"];
 }) {
   const [open, setOpen] = useState(false);
+  const [cursorOpen, setCursorOpen] = useState(false);
   const lightbox = useLightbox();
   const multi = platforms.length > 1;
   const keys = featureScreens(data.occurrences, feature.id);
@@ -144,9 +146,14 @@ export function FeatureRow({
         </div>
         <div className="flex w-32 flex-col items-end gap-1 text-sm">
           {openAll.length ? (
-            <Link href={`/p/${slug}/dashboard?feature=${feature.key}#issues`} className="font-medium text-amber-800 underline-offset-2 hover:underline">
-              {openAll.length} open {openAll.length === 1 ? "issue" : "issues"}
-            </Link>
+            <>
+              <Link href={`/p/${slug}/dashboard?feature=${feature.key}#issues`} className="font-medium text-amber-800 underline-offset-2 hover:underline">
+                {openAll.length} open {openAll.length === 1 ? "issue" : "issues"}
+              </Link>
+              <Button variant="ghost" size="xs" onClick={() => setCursorOpen(true)} data-testid="feature-fix-in-cursor">
+                <WrenchIcon /> Fix in Cursor
+              </Button>
+            </>
           ) : (
             <span className="text-neutral-400">No open issues</span>
           )}
@@ -240,6 +247,16 @@ export function FeatureRow({
             const sc = screens.get(k);
             return sc ? [screenItem(sc, { href: featureStepHref(slug, k, feature.key), hrefLabel: "Open step" })] : [];
           })}
+        />
+      ) : null}
+      {cursorOpen ? (
+        <FixInCursorDialog
+          slug={slug}
+          scope={{ kind: "selection", numbers: openAll.map((i) => i.number) }}
+          title={`Open issues of ${feature.name}`}
+          open
+          onOpenChange={setCursorOpen}
+          readOnly={readOnly}
         />
       ) : null}
     </li>

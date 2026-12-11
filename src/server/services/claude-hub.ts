@@ -4,6 +4,7 @@ import { customAlphabet } from "nanoid";
 import { HUB_KEY_LENGTH, SETUP_STEPS, type SetupStep } from "@shared/claude-setup";
 import { SLUG_ALPHABET } from "@shared/constants";
 import { isBaselineStale, type ClaudeHubState } from "@/lib/claude-setup/types";
+import { hubUrl } from "@/lib/hub/format";
 import { getDb } from "../db";
 import { claudeHubs, issues, type ClaudeHubRow, type Project } from "../db/schema";
 import { ApiError } from "../http";
@@ -14,6 +15,16 @@ import { orderedPlatforms } from "./steps";
 export const newHubKey = customAlphabet(SLUG_ALPHABET, HUB_KEY_LENGTH);
 
 export const hubIndexUrl = (appUrl: string, key: string) => `${appUrl}/c/${key}/index.md`;
+
+/**
+ * B17: the hub issue-page link for Fix in Cursor tasks — only for the team (the key is team-only) while the hub is on.
+ */
+export async function hubIssueLinker(project: Pick<Project, "id">, appUrl: string, isTeam: boolean): Promise<((n: number) => string) | null> {
+  if (!isTeam) return null;
+  const hub = await getHubRow(project.id);
+  const key = hub?.enabled ? hub.key : null;
+  return key ? (n) => hubUrl({ appUrl, key }, `issue/${n}`) : null;
+}
 
 export async function getHubRow(projectId: string): Promise<ClaudeHubRow | null> {
   const [row] = await getDb().select().from(claudeHubs).where(eq(claudeHubs.projectId, projectId)).limit(1);

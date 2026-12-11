@@ -69,6 +69,8 @@ export const refreshDesignBodySchema = z
           annotationsUrl: z.url(),
           /** B15: the new annotations' design notes; null = none (replaces the stored ones). */
           designContext: designContextSchema.nullable().optional(),
+          /** B17: the manifest's image hash (Mark as duplicate suggestions). */
+          imageHash: z.string().regex(/^[0-9a-f]{16}$/).nullable().optional(),
           image: z
             .object({
               url: z.url(),

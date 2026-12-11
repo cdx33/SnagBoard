@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, SendIcon } from "lucide-react";
+import { CheckIcon, SendIcon, WrenchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { JIRA_CHIP } from "@/components/issues/issue-styles";
 import { SeverityChip, StatusChip } from "@/components/issues/thread-popover";
 import { TypeChip } from "@/components/issues/issue-type";
 import { IssueProgressChips } from "@/components/issues/progress-chips";
+import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
 import { SendDialog } from "@/components/send/send-dialog";
 import { postJson } from "@/lib/api-client";
 import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
@@ -91,6 +92,7 @@ export function IssueTable({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [cursorOpen, setCursorOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const thumbs = useThumbSize("dashboard");
   const preview = useHoverPreview();
@@ -247,6 +249,9 @@ export function IssueTable({
                 <CheckIcon /> Confirm severity ({toConfirm.length})
               </Button>
             ) : null}
+            <Button variant="outline" size="sm" onClick={() => setCursorOpen(true)} data-testid="cursor-selection">
+              <WrenchIcon /> Fix in Cursor ({selected.length})
+            </Button>
             <Button size="sm" onClick={() => setSendOpen(true)} data-testid="send-selection">
               <SendIcon /> Send to… ({selected.length})
             </Button>
@@ -286,6 +291,16 @@ export function IssueTable({
       {lightbox.props.open ? <Lightbox {...lightbox.props} items={issues.map((i) => issueItem(slug, i, info[i.screenKey], platform))} /> : null}
       {selectable ? (
         <SendDialog slug={slug} scope={{ kind: "selection", numbers: selected }} open={sendOpen} onOpenChange={setSendOpen} readOnly={readOnly} />
+      ) : null}
+      {selectable && cursorOpen ? (
+        <FixInCursorDialog
+          slug={slug}
+          scope={{ kind: "selection", numbers: selected }}
+          title={plural(selected.length, "selected issue")}
+          open
+          onOpenChange={setCursorOpen}
+          readOnly={readOnly}
+        />
       ) : null}
     </div>
   );

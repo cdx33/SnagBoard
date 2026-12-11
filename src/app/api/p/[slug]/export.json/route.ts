@@ -10,6 +10,6 @@ import { requireViewableProject } from "@/server/services/steps";
 export const GET = handle(async (req: Request, { params }: RouteContext<"/api/p/[slug]/export.json">) => {
   const project = await requireViewableProject(slugParam((await params).slug));
   const filter = parseExportFilter(new URL(req.url).searchParams);
-  const data = await loadExportData(project, filter, { appUrl: appOrigin(req), specs: true });
+  const data = await loadExportData(project, filter, { appUrl: appOrigin(req) });
   return textResponse(`${JSON.stringify(buildExportJson(data), null, 2)}\n`, "application/json", `snag-export-${project.slug}.json`);
 });

@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
-import { PLATFORM_LABEL, POLL_INTERVAL_MS, type Platform } from "@shared/constants";
+import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type Platform } from "@shared/constants";
 import { NameGate } from "@/components/app/name-gate";
 import { preloadScreenIssues } from "@/components/issues/use-screen-issues";
 import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
@@ -31,6 +31,10 @@ import { BuildDropZone, BuildShotHeader, UploadingNotice } from "./build-shot-pa
 import type { IssueDto } from "@/lib/issues/types";
 import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
 import { DeleteScreenDialog } from "./delete-screen-dialog";
+import { MarkDuplicateDialog } from "./mark-duplicate-dialog";
+import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
+import { Button } from "@/components/ui/button";
+import type { MarkDuplicateResult } from "@/lib/step/duplicates";
 import { FirstPassDialog } from "./first-pass-dialog";
 import { MapDialog, preloadMap } from "./map-dialog";
 import { RecheckFooter, RecheckPanel } from "./recheck-panel";
@@ -104,17 +108,24 @@ export function StepView({
   const router = useRouter();
   const currentKey = keyFromPath(pathname) ?? "";
 
-  const { data: screens = initial.screens, mutate } = useSWR(
+  // Visible screens, then hidden duplicates (B17: `duplicate` set; reachable only by their URL, never in navigation).
+  const fallback = useMemo(() => [...initial.screens, ...initial.hidden], [initial.screens, initial.hidden]);
+  const { data: allScreens = fallback, mutate } = useSWR(
     `/api/p/${slug}/screens`,
-    (url: string) => getJson<{ screens: StepScreen[] }>(url).then((r) => r.screens),
-    { fallbackData: initial.screens, refreshInterval: POLL_INTERVAL_MS, refreshWhenHidden: false, revalidateOnFocus: true, revalidateOnMount: false },
+    (url: string) => getJson<{ screens: StepScreen[]; hidden: StepScreen[] }>(url).then((r) => [...r.screens, ...r.hidden]),
+    { fallbackData: fallback, refreshInterval: POLL_INTERVAL_MS, refreshWhenHidden: false, revalidateOnFocus: true, revalidateOnMount: false },
   );
+  // The navigation list: visible screens, plus the hidden one being viewed (in its place, with a banner).
+  const screens = useMemo(() => {
+    const list = allScreens.filter((s) => !s.duplicate || s.key === currentKey);
+    return list.length === allScreens.length || list.every((s) => !s.duplicate) ? list : [...list].sort((a, b) => a.position - b.position);
+  }, [allScreens, currentKey]);
 
   // `fallbackData` isn't written to the SWR cache, so optimistic updaters fall back to what is rendered.
-  const latest = useRef(screens);
+  const latest = useRef(allScreens);
   useEffect(() => {
-    latest.current = screens;
-  }, [screens]);
+    latest.current = allScreens;
+  }, [allScreens]);
 
   const index = screens.findIndex((s) => s.key === currentKey);
   const screen = index >= 0 ? screens[index]! : null;
@@ -128,6 +139,9 @@ export function StepView({
   const [pasteOpen, setPasteOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // B17: Mark screen as duplicate (⋯ / screen menu / Shift+D) and Fix in Cursor — this screen.
+  const [dupFor, setDupFor] = useState<{ key: string; displayName: string } | null>(null);
+  const [cursorOpen, setCursorOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
@@ -560,6 +574,42 @@ export function StepView({
   const openGuide = useCallback(() => guideRef.current?.(), []);
   const setupRef = useRef<(() => void) | null>(null);
 
+  // ---------- duplicate screens (SPEC §6.3) ----------
+  const canMarkDuplicate = Boolean(screen && !readOnly && !recheckMode && !screen.duplicate);
+  const unhide = useCallback(
+    async (key: string, undoMove: boolean, navigate = true) => {
+      try {
+        const r = await postJson<{ key: string; movedBack: number[] }>(`/api/p/${slug}/s/${key}/unhide`, { undoMove });
+        await mutate();
+        issues.screenIssues.revalidate();
+        toast.success(undoMove ? `Screen is back${r.movedBack.length ? ` with ${r.movedBack.length === 1 ? "1 issue" : `${r.movedBack.length} issues`}` : ""}` : "Screen is visible again");
+        if (navigate) goNow(key);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Couldn't unhide the screen.");
+      }
+    },
+    [goNow, issues.screenIssues, mutate, slug],
+  );
+  const afterMarked = useCallback(
+    (r: MarkDuplicateResult) => {
+      const here = latest.current.find((s) => s.key === r.key);
+      const visible = latest.current.filter((s) => !s.duplicate && s.key !== r.key);
+      const target = here ? (visible.find((s) => s.position > here.position) ?? [...visible].reverse().find((s) => s.position < here.position)) : visible[0];
+      void mutate(
+        (list) => (list ?? latest.current).map((x) => (x.key === r.key ? { ...x, duplicate: { of: r.original.key, ofName: r.original.name, note: null, markedAt: new Date().toISOString(), markedBy: null } } : x)),
+        { revalidate: true },
+      );
+      if (target && keyFromPath(window.location.pathname) === r.key) goNow(target.key);
+      issues.screenIssues.revalidate();
+      const moved = r.moved.length ? ` · ${r.moved.length === 1 ? "1 issue" : `${r.moved.length} issues`} moved` : "";
+      toast(`Hidden as duplicate of ${r.original.name}${moved}`, {
+        duration: UNDO_TOAST_MS,
+        action: { label: "Undo", onClick: () => void unhide(r.key, true) },
+      });
+    },
+    [goNow, issues.screenIssues, mutate, unhide],
+  );
+
   // ---------- shortcuts ----------
   useShortcuts({
     ArrowRight: () => goRelative(1),
@@ -574,6 +624,7 @@ export function StepView({
     ...(narrow ? {} : { i: () => issues.setTool(issues.tool === "picker" ? "comment" : "picker") }),
     ...(issues.tool === "picker" ? { Escape: () => issues.setTool("comment") } : {}),
     ...(targeting ? { "[": inspector.levelUp, "]": inspector.levelDown } : {}),
+    ...(canMarkDuplicate && screen ? { D: () => setDupFor(screen) } : {}),
   });
 
   const categoryName = useMemo(
@@ -695,6 +746,8 @@ export function StepView({
         onExportClaude={() => setExportOpen(true)}
         onSetupClaude={() => setupRef.current?.()}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
+        onMarkDuplicate={canMarkDuplicate ? () => setDupFor(screen) : undefined}
+        onFixInCursor={() => setCursorOpen(true)}
         readOnly={readOnly}
         platform={platform}
         recheck={
@@ -716,6 +769,23 @@ export function StepView({
       ) : narrow ? (
         <p role="note" className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900">
           Read-only on small screens — use a wider window to upload or comment.
+        </p>
+      ) : null}
+      {screen.duplicate ? (
+        <p role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-neutral-100 px-4 py-2 text-sm text-neutral-800" data-testid="hidden-banner">
+          <span>
+            Hidden as duplicate of <strong>{screen.duplicate.ofName}</strong>
+            {screen.duplicate.markedBy ? ` by ${screen.duplicate.markedBy}` : ""}. It isn&apos;t in navigation, counts or exports.
+            {screen.duplicate.note ? <span className="text-neutral-600"> “{screen.duplicate.note}”</span> : null}
+          </span>
+          <Button variant="outline" size="xs" onClick={() => go(screen.duplicate!.of)}>
+            Go to original
+          </Button>
+          {readOnly ? null : (
+            <Button variant="outline" size="xs" onClick={() => void unhide(screen.key, false)} data-testid="banner-unhide">
+              Unhide
+            </Button>
+          )}
         </p>
       ) : null}
       {annotations.data && !annotations.data.tree ? (
@@ -905,6 +975,17 @@ export function StepView({
         size={prefs.mapSize}
         onSize={(mapSize) => setPrefs({ mapSize })}
         images={mapImages}
+        duplicates={
+          readOnly || recheckMode
+            ? undefined
+            : {
+                onMarkDuplicate: (key, displayName) => {
+                  setMapOpen(false);
+                  setDupFor({ key, displayName });
+                },
+                onUnhide: (key) => unhide(key, false, false),
+              }
+        }
         onGo={(key) => {
           setMapOpen(false);
           go(key);
@@ -949,6 +1030,19 @@ export function StepView({
           onRestored={(key) => {
             void mutate().then(() => goNow(key));
           }}
+        />
+      ) : null}
+      {dupFor ? (
+        <MarkDuplicateDialog slug={slug} screen={dupFor} open onOpenChange={(o) => !o && setDupFor(null)} onDone={afterMarked} />
+      ) : null}
+      {cursorOpen ? (
+        <FixInCursorDialog
+          slug={slug}
+          scope={{ kind: "screen", key: screen.key }}
+          title={`Open issues on ${screen.displayName}`}
+          open
+          onOpenChange={setCursorOpen}
+          readOnly={archived}
         />
       ) : null}
       <PasteFromClaudeDialog open={pasteOpen} onOpenChange={setPasteOpen} slug={slug} isTeam={isTeam} onChanged={() => issues.screenIssues.revalidate()} />

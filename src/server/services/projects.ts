@@ -8,6 +8,7 @@ import { getDb } from "../db";
 import { issues, projects, screens } from "../db/schema";
 import { ApiError } from "../http";
 import { maybeCompleteFirstPass } from "./steps";
+import { visibleScreen } from "./visible-screen";
 
 export type ProjectListItem = Pick<
   typeof projects.$inferSelect,
@@ -36,7 +37,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
     db
       .select({ projectId: screens.projectId, n: count() })
       .from(screens)
-      .where(isNull(screens.deletedAt))
+      .where(visibleScreen())
       .groupBy(screens.projectId),
     db
       .select({ projectId: issues.projectId, n: count() })

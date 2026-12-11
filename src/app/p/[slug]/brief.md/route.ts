@@ -10,6 +10,6 @@ import { requireViewableProject } from "@/server/services/steps";
 export const GET = handle(async (req: Request, { params }: RouteContext<"/p/[slug]/brief.md">) => {
   const project = await requireViewableProject(slugParam((await params).slug));
   const filter = parseExportFilter(new URL(req.url).searchParams);
-  const data = await loadExportData(project, filter, { appUrl: appOrigin(req), specs: false });
+  const data = await loadExportData(project, filter, { appUrl: appOrigin(req) });
   return textResponse(renderBrief(data), "text/markdown", `snag-brief-${project.slug}.md`);
 });

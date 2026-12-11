@@ -1,4 +1,5 @@
 import {
+  CopyPlusIcon,
   ArrowLeftRightIcon,
   CheckCircle2Icon,
   ColumnsIcon,
@@ -90,6 +91,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       { icon: ArrowLeftRightIcon, name: "Previous / next screen", description: "In re-check: only screens still to re-check.", keys: ["←", "→"] },
       { icon: LayoutGridIcon, name: "Map", description: "All screens; type to search, Enter jumps.", keys: ["M"] },
       { icon: LinkIcon, name: "Share", description: "Copies a link to this screen, platform and issue.", keys: [] },
+      { icon: CopyPlusIcon, name: "Mark screen as duplicate", description: "Hides a repeated screen (not deleted); its issues can move to the original.", keys: ["Shift", "D"] },
       { icon: HelpCircleIcon, name: "Tools & shortcuts", description: "This list.", keys: ["?"] },
     ],
   },

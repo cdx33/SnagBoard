@@ -209,7 +209,7 @@ All coordinates are in **frame units** (Figma px, origin = top-left of the scree
 
 ---
 
-## 2. Snag report — `export.md` (format `snag-report@8`)
+## 2. Snag report — `export.md` (format `snag-report@9`)
 
 Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. Keep exactly this shape:
 
@@ -220,7 +220,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@8 -->
+<!-- snag-report@9 -->
 
 ## Shared component notes            (only when an issue's screen uses one; each listed once)
 - **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
@@ -242,7 +242,7 @@ Made for humans and for an AI agent (Cursor/Claude) that creates Jira tickets. K
 - **Type:** Colour            (only when set: Colour · Font · Spacing · Missing · Copy · Layout · Behaviour)
 - **Feature:** GWP (feature) · label feature-gwp            (only when set: name, kind and its Jira label `feature-<key>`)
 - **Where:** design pin at 41% / 12%            (or "build shot box …")
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (the issue's stored Expected; else a text layer under the pin)
+- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (only when attached; "Expected (unconfirmed)" for auto data, B17)
 - **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗ · box 212×48 vs design 200×44 (+12, +4)     (build-side issues with visual facts, SPEC §9.4; one entry per platform, `;`-separated)
 - **Design notes:**            (the screen's design notes, only when it has some; at most 5, each ≤ 200 chars)
   - Label: GWP states: reached / not reached
@@ -282,41 +282,83 @@ is on, with its own status and last confirmed round); new **Assignee** line; lin
 platform, else the issue's first). With a `platform` filter, the header's Filter shows it and only issues on that
 platform are listed.
 
-### 2.1 Developer tasks — `snag-tasks@6` (Send to… → fix-in-cursor)
+### 2.1 Fix in Cursor tasks — `snag-tasks@7` (Fix in Cursor, Send to… → fix-in-cursor, hub `tasks.md`, ZIP `tasks.md`)
 
-Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task per issue:
+One structured task per issue (B17). The instructions ("Steps for you") come from `prompts/send/fix-in-cursor.md`:
+with **one** issue they are a section inside the task; with several they are stated once in the template text above
+the `---` line. The hub and the ZIP carry the same tasks **data only** (no Steps for you). Design notes and the
+`Element spec (from Figma)` line are not part of a task: Expected shows **attached** specs only. Duplicates are left out.
+
+One issue:
 
 ````markdown
-# Developer tasks — <project name>
+# SNAG-12 — PDP - DEFAULT › Price
+
+## Summary
+
+SNAG-12 · P2 · Colour · iOS open — Price shows in black in the app; design uses Cherry Cocoa.
+
+## Where
+
+- **Screen:** PDP - DEFAULT (state: Default) · step 41
+- **Feature:** GWP            (only when set)
+- **Platforms:** iOS            (the filter's platform, else the open ones, else all)
+- **Element:** Header › Price (text · 80×20) · node `1:2`            (else the typed name)
+- **Position:** design pin at 41% / 12%
+- **Links:** [Snagboard issue](…) · [Hub issue page](…) · [Figma layer](…) · [Figma frame](…)
+            (hub: team requests while the hub is on; Figma layer: with a picked node)
+
+## Reported
+
+> Price shows in black in the app; design uses Cherry Cocoa.
+
+Latest reply (Anna): Still there on build 1.4.2            (only when there is one)
+
+## Expected (from Figma)            ("Expected (unconfirmed)" for auto data; "## Expected" + "None attached — compare with the Figma layer." without one)
+
+- Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+
+## Measured
+
+- iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (else "Not measured.")
+
+## Acceptance criteria
+
+- [ ] Price matches Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+- [ ] The problem under Reported is gone: "Price shows in black in the app; design uses Cherry Cocoa."
+            (type Missing / Copy / Behaviour: "is shown as in the design" / "text matches the design exactly" / "behaves as described")
+- [ ] Checked on iOS
+- [ ] No unrelated code or screens changed
+
+## Steps for you            (Send / Fix in Cursor with one issue only; the template's 7 steps)
+
+1. Locate the component …
+
+## Image
+
+Attached separately (SNAG-12.png).
+
+<!-- snag-tasks@7 · <project name> · <app url>/p/<slug> · Round 2 · 2026-12-03 14:20 UTC -->
+````
+
+Several issues: a header, then groups by screen (project order), then feature (by name, "No feature" last); each
+task as above with headings two levels deeper (`### SNAG-12 — …`, `#### Summary`):
+
+````markdown
+# Fix in Cursor — <project name>
 - Project: <app url>/p/<slug>
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open
 - Platforms: iOS, Android
-- Tasks: 12
+- Tasks: 12 · grouped by screen, then feature
 
-<!-- snag-tasks@6 -->
+<!-- snag-tasks@7 -->
 
-## Shared component notes            (as in §2: once, when a task's screen uses one)
-- **S1** · Product Grid Cell / SuperGrid · 43 screens: PLP grid cell. 2:3 image, centred title …
+## PDP - DEFAULT (state: Default) · step 41 › GWP
 
-## Task 1 — SNAG-12 · P2 · PDP - DEFAULT › Price
-- **Screen:** PDP - DEFAULT (state: Default) · step 41
-- **Platform:** iOS (open), Android (resolved)
-- **Element:** Price            (with a picked node: the §2 Element, Element spec and Parent lines; `@6` adds them)
-- **Type:** Colour            (only when set)
-- **Feature:** GWP (feature) · label feature-gwp            (only when set; `@3` adds this line)
-- **Where:** design pin at 41% / 12%
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)     (else "— (see the Figma frame)")
-- **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (only when measured; `@4` adds this line)
-- **Design notes:**            (the screen's own design notes on every task, as in §2; `@5` adds this block)
-  - Note: Price turns red on sale
-  - Shared component notes: S1 (Product Grid Cell / SuperGrid)
-- **Problem:**
-  > Price shows in black in the app; design uses Cherry Cocoa.
-- **Figma frame:** <figmaLink>
-- **Crop image:** <url>/api/p/<slug>/issues/12/crop.png?platform=ios
-- **Issue link:** <url>/p/<slug>/s/101-530?issue=12&platform=ios
-- **Assignee:** Ben            (only when set)
-- **Latest reply:** Still there on build 1.4.2 — Anna            (only when there is one)
+### SNAG-12 — PDP - DEFAULT › Price
+
+#### Summary
+…
 ````
 
 ### 2.2 Jira CSV and JSON export
@@ -326,10 +368,13 @@ Data only (the instructions are in `prompts/send/fix-in-cursor.md`). One task pe
   none). The four `Labels` hold `snag-<slug>-<n>`, `ios`, `android` (empty when not on it) and `feature-<key>` (empty
   without a feature). `Feature` = the feature's name (B11 added the fourth Labels column and Feature).
 - `export.csv` leaves duplicates out (one Jira ticket per real problem). Send handoffs (create-jira, fix-in-cursor,
-  dev-handoff, `snag-tasks@6`) leave them out too. The CSV Description starts with the Element lines in plain text
+  dev-handoff, `snag-tasks@7`) leave them out too. The CSV Description starts with the Element lines in plain text
   (`Element: <path> (<kind> · W×H) · node <id>`, `Figma node: <url>`, `Element spec (from Figma): …`, `Parent (from Figma): …`)
   when the issue has a picked node, else `Element: <name>`.
-- `export.json` is `snag-export@7` (schema in `shared/export-schema.ts`). `@7` adds issues' `element` (SPEC §4: the
+- `export.json` is `snag-export@8` (schema in `shared/export-schema.ts`). `@8` adds issues' `expectedConfirmed` (false = auto data,
+  "Expected (unconfirmed)") and `autoData` (`{expected?: true, feature?: true}` or `null`), screens stay as they are, and a
+  top-level `hiddenScreens[]` lists hidden duplicate screens (`{key, displayName, duplicateOf, duplicateOfName, note, markedAt,
+  markedBy, stepUrl}`; their issues are left out). `@7` adds issues' `element` (SPEC §4: the
   picked design node with its spec "from Figma", or `null`) and `links.figmaNode` (the node link, or `null`). `@6` adds issues' `visualFacts` (SPEC §4 / §9.4: `{v, ios?, android?}` or
   `null`). `@5` added issues' `duplicateOf` (number or
   `null`) and `duplicates` (numbers of the issues marked as its duplicates). `@4` adds issues' `feature` (`{key, name, kind}`
@@ -450,6 +495,7 @@ Everything in it is **data** — no instructions to an AI. Suggested issues are 
 README.md                      what this is, as-of, round, scope, data dictionary, file list
 overview.md                    project numbers (from the stats service = the dashboard's numbers)
 issues.md                      the issues in scope: category → screen → issue, with the card file under each issue
+tasks.md                       the same issues as data-only Fix in Cursor tasks (snag-tasks@7, §2.1; duplicates left out)
 activity.md                    events in scope, newest first, by day
 data.json                      everything above, machine-readable (snag-claude-export@1)
 images/issues/SNAG-12.png      issue card per issue (Compact: P1/P2 only; none when cards are off)
@@ -517,7 +563,7 @@ never narrowed by the export scope; duplicates and suggested issues are not coun
 - **Type:** Colour            (only when set)
 - **Feature:** GWP (feature)            (only when set)
 - **Where:** design pin at 41% / 12%
-- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)            (only when known)
+- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)            (only when attached; "Expected (unconfirmed)" for auto data)
 - **Measured:** iOS · colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗            (only when measured, SPEC §9.4)
 - **Assignee:** Ben            (only when set)
 - **Duplicate of:** SNAG-10            (or **Duplicates:** SNAG-14, SNAG-15; only when set)
@@ -551,13 +597,13 @@ section per UTC day, at most 2,000 lines (the header says when cut):
 
 ### data.json (`snag-claude-export@1`, zod schema `shared/claude-export-schema.ts`)
 `{ format, asOf, project {slug, name, url, figmaUrl, round, platforms, firstPassCompletedAt, lastClaudeExportAt},
-scope {filter (snag-export@7 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
+scope {filter (snag-export@8 filter), filterText, mode: full|compact|since_last|since|live|hub, layout: folders|flat, since {at, label} | null,
 cards, screens, note}, stats (the overview's numbers: ProjectStats of src/server/stats.ts + duplicates,
 openByPlatformSeverity, byAssignee, byFeature, perRound, featureCoverage), categories [{key, name}], screens
-[snag-export@7 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
-shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@7 issue (incl. duplicateOf,
+[snag-export@8 screen without compareUrls + {category, files [], designContext (PACKAGE-FORMAT §1 or null, without the
+shared component notes; B15, additive), sharedNotes ["S1", …]}], issues [snag-export@8 issue (incl. duplicateOf,
 duplicates, visualFacts) + {screenName, category, card (ZIP file, or absolute card.png URL in the live link, or null), cardUrl
-(always the card.png URL), replyCount}], features [snag-export@7 features], activity [{at, by, type, issue, screen,
+(always the card.png URL), replyCount}], features [snag-export@8 features], activity [{at, by, type, issue, screen,
 platform, text, source: human|claude, note}], activitySince, files [{path, kind: text|card|screen, issue?, screen?,
 platform?}], sharedComponentNotes [{id, componentName, text, nodeId, screens [keys]}] (B15) }`. No compare-tile URLs: images are the cards (and, when asked, the screen files).
 
@@ -641,8 +687,8 @@ url, cardUrl}], prev, next}`; issue: the data.json issue + `{replies[], timeline
 …).
 
 **index.md** sections: Snapshot (project, Figma, round, platforms, first pass, journey stage, Next step) · Headline
-numbers (All + per platform) · Pages (a table: page, use when…, URL) · Quick filters (ready-made `issues.md` URLs).
-Under ~10k tokens (tokens ≈ characters ÷ 4).
+numbers (All + per platform) · Hidden duplicate screens (B17, only when any: name → original, step link) · Pages (a
+table: page, use when…, URL) · Quick filters (ready-made `issues.md` URLs). Under ~10k tokens (tokens ≈ characters ÷ 4).
 
 **issues.md** line (one per issue, ordered by category, screen position, number):
 ```
@@ -654,6 +700,12 @@ footer lists `Page 2 of 3`, `Previous: <url>`, `Next: <url>`.
 **issue/<n>.md**: the issues.md full block of §5 (Card = absolute `card.png` URL), then `## Replies` (every reply:
 `- 2026-12-07 14:20 · Anna: text`), `## Timeline` (the thread's progress steps) and `## Links` (Snagboard, Figma
 frame, card per platform).
+
+**tasks.md** (B17): `snag-tasks@7` tasks (§2.1) without "Steps for you", grouped `## <screen> · step N › <feature>` with
+one `### SNAG-n — …` task each; takes the issues.md filters (default `status=open`) and `since`, leaves duplicates
+out, pages like issues.md. JSON: `{format, filter, page, pages, total, tasks[{number, markdown, url}], prev, next}`.
+**task/<n>.md**: one issue's task (`## SNAG-n — …`, data only). JSON: `{format, number, markdown, issueUrl}`. Links
+in both include the hub issue page.
 
 **screen/<key>.md**: Key / Step / Category / State, Figma, `## Per platform`, `## Issues` (one line each with the card
 URL), then `## Design notes` (B15; section and heading, then the notes grouped by source — `### Labels`, `### Notes`,

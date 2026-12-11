@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { exportSchema } from "@shared/export-schema";
-import type { Annotations } from "@shared/package-schema";
 import { renderBrief } from "@/lib/exports/brief";
 import { COMPARE_TILE_MAX_HEIGHT, compareLayout, tileRows } from "@/lib/exports/compare";
 import { CROP_PADDING, cropPlan } from "@/lib/exports/crop";
@@ -11,12 +10,11 @@ import { exportSearch } from "@/lib/exports/links";
 import { renderFeatures } from "@/lib/exports/features";
 import { renderReport } from "@/lib/exports/report";
 import { renderTasks } from "@/lib/exports/tasks";
-import { expectedSpecs } from "@/lib/exports/specs";
 import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@8)", () => {
+describe("export.md (snag-report@9)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -26,16 +24,18 @@ describe("export.md (snag-report@8)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@8 -->");
+    expect(md).toContain("<!-- snag-report@9 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
   });
 
-  it("shows 'Expected (design specs)' only when the issue has a matching text layer", () => {
+  it("labels an attached Expected 'from Figma' and auto data 'unconfirmed' (B17)", () => {
     const md = renderReport(dataset());
-    expect(md.match(/Expected \(design specs\)/g)).toHaveLength(1);
-    expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(md.match(/\*\*Expected \(/g)).toHaveLength(2);
+    expect(md).toContain("- **Expected (from Figma):** Gotham Medium 14/14 · #542338 (Cherry Cocoa)");
+    expect(md).toContain("- **Expected (unconfirmed):** 24×24 · fill #542338 (Cherry Cocoa)");
+    expect(md).not.toContain("design specs");
   });
 
   it("shows the Type line only when the issue has a type", () => {
@@ -76,6 +76,22 @@ describe("export.md (snag-report@8)", () => {
     expect(md).toContain("platform=android");
     expect(md).toContain("- Counts: 1 open · 1 resolved");
     expect(md).toContain("/s/101-3?issue=20&platform=android");
+  });
+});
+
+describe("hidden duplicate screens (B17)", () => {
+  const hiddenScreens = [{ key: "101-9", displayName: "PDP copy", stateLabel: "sale", duplicateOf: "101-2", duplicateOfName: "PDP", note: null, markedAt: "2026-12-10T10:00:00.000Z", markedBy: "Anna" }];
+  it("export.md lists them once after the header, and nothing when there are none", () => {
+    expect(renderReport(dataset())).not.toContain("Hidden duplicate screens");
+    const md = renderReport({ ...dataset(), hiddenScreens });
+    expect(md.match(/## Hidden duplicate screens/g)).toHaveLength(1);
+    expect(md).toMatch(/- PDP copy \(state: sale\) → duplicate of PDP · https:\/\/\S+\/s\/101-9\n/);
+    expect(md.indexOf("## Hidden duplicate screens")).toBeLessThan(md.indexOf("### SNAG-"));
+  });
+  it("export.json has hiddenScreens[] with a step URL", () => {
+    const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson({ ...dataset(), hiddenScreens }))));
+    expect(json.hiddenScreens).toEqual([{ ...hiddenScreens[0], stepUrl: expect.stringMatching(/\/s\/101-9$/) }]);
+    expect(exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset())))).hiddenScreens).toEqual([]);
   });
 });
 
@@ -124,7 +140,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@7)", () => {
+describe("export.json (snag-export@8)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -135,7 +151,7 @@ describe("export.json (snag-export@7)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@7");
+    expect(json.format).toBe("snag-export@8");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -192,7 +208,8 @@ describe("element (B16): path, node id, Figma node link and spec from Figma", ()
     expect(md).toContain("- **Element:** Price");
     const tasks = renderTasks(d);
     expect(tasks).toContain("node `I101:541;12:3`");
-    expect(tasks).toContain("- **Element spec (from Figma):**");
+    // B17: Fix in Cursor shows attached specs only — no Element spec line.
+    expect(tasks).not.toContain("Element spec (from Figma)");
     const csv = renderCsv(d);
     expect(csv).toContain(`Figma node: ${nodeLink}`);
     expect(csv).toContain("Element spec (from Figma): 24×24 · fill #542338 (Cherry Cocoa)");
@@ -295,42 +312,6 @@ describe("shared filter parser", () => {
 
   it("rejects bad values with a 400", () => {
     expect(() => parse("severity=P9")).toThrowError(/severity/);
-  });
-});
-
-describe("expectedSpecs", () => {
-  const annotations: Annotations = {
-    screenKey: "101-2",
-    frame: { width: 430, height: 932 },
-    texts: [
-      { nodeId: "1", name: "Card", text: "Card", box: { x: 0, y: 0, w: 430, h: 400 }, font: { family: "Gotham", style: "Book", weight: 400, size: 12, lineHeightPx: null, letterSpacingPx: 0 }, color: "#000000", opacity: 1, styleName: null, mixed: false },
-      { nodeId: "2", name: "Price", text: "€12", box: { x: 100, y: 100, w: 100, h: 40 }, font: { family: "Gotham", style: "Medium", weight: 500, size: 14, lineHeightPx: 14, letterSpacingPx: 1 }, color: "#542338", opacity: 1, styleName: null, mixed: false },
-    ],
-    layers: [],
-    colors: [{ hex: "#542338", name: "Cherry Cocoa", uses: 3, kinds: ["text"] }],
-    fonts: [],
-  };
-
-  it("picks the smallest text box around the centre and formats font and colour", () => {
-    const pin = { target: "design" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
-  });
-
-  it("falls back to the bigger box, with 'auto' line height and a colour without a name", () => {
-    const pin = { target: "design" as const, x: 0.1, y: 0.1, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, null)).toBe("Gotham Book 12/auto · #000000");
-  });
-
-  it("returns null outside every text box or without annotations", () => {
-    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.9, w: null, h: null }, annotations, null)).toBeNull();
-    expect(expectedSpecs({ target: "design", x: 0.5, y: 0.1, w: null, h: null }, null, null)).toBeNull();
-  });
-
-  it("maps build-shot positions only when the shot has the design's shape", () => {
-    const pin = { target: "build" as const, x: 150 / 430, y: 120 / 932, w: null, h: null };
-    expect(expectedSpecs(pin, annotations, { width: 1290, height: 2796 })).toBe("Gotham Medium 14/14 · ls 1 · #542338 (Cherry Cocoa)");
-    expect(expectedSpecs(pin, annotations, { width: 1290, height: 1000 })).toBeNull();
-    expect(expectedSpecs(pin, annotations, null)).toBeNull();
   });
 });
 

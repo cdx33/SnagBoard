@@ -1,5 +1,5 @@
 import type { VisualFacts } from "@shared/visual-facts";
-import type { IssueShape, IssueSource, IssueStatus, IssueTarget, IssueType, Platform, Severity } from "@shared/constants";
+import type { AutoData, IssueShape, IssueSource, IssueStatus, IssueTarget, IssueType, Platform, Severity } from "@shared/constants";
 import type { IssueElement } from "@shared/element";
 import type { ExpectedSpecs } from "@shared/expected-specs";
 import type { IssuePlatformDto } from "./platforms";
@@ -40,6 +40,8 @@ export interface IssueDto {
   visualFacts: VisualFacts | null;
   /** Catalogue feature the issue belongs to (SPEC §6.2); null when none. */
   featureId: string | null;
+  /** B17: values attached automatically before B17, not confirmed by a person yet (SPEC §4 `autoData`). */
+  autoData: AutoData | null;
   /** Number of the original when this issue is a duplicate (SPEC §5); null otherwise. */
   duplicateOf: number | null;
   /** Numbers of live issues marked as duplicates of this one (SPEC §5), ascending. */

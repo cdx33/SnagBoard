@@ -7,14 +7,17 @@ import type { SendDataKind, SendTemplateId } from "./types";
 export type SendScope =
   | { kind: "filters"; filters: DashboardFilters }
   | { kind: "selection"; numbers: readonly number[] }
-  | { kind: "issue"; number: number };
+  | { kind: "issue"; number: number }
+  /** B17: the open issues of one screen (Fix in Cursor — this screen). */
+  | { kind: "screen"; key: string };
 
 /** Every status a send may contain (suggestions never are; the server drops them). */
 const ANY_STATUS: DashboardFilters = { ...DEFAULT_FILTERS, status: "all" };
 
-/** The export query of a scope: the filters, or `status=all&numbers=…` for a selection / one issue. */
+/** The export query of a scope: the filters, a screen's open issues, or `status=all&numbers=…` for a selection / one issue. */
 export function scopeSearch(scope: SendScope, numbers?: readonly number[]): string {
   if (scope.kind === "filters") return exportSearch(scope.filters, numbers);
+  if (scope.kind === "screen") return `${exportSearch(DEFAULT_FILTERS, numbers)}&screen=${encodeURIComponent(scope.key)}`;
   const list = numbers ?? (scope.kind === "issue" ? [scope.number] : scope.numbers);
   return exportSearch(ANY_STATUS, list);
 }
@@ -29,9 +32,14 @@ export function sendApiPath(slug: string, scope: SendScope, template: SendTempla
  * keeps meaning the same issues), else none (the filters say it). Lists over the API limit fall back to the filters.
  */
 export function linkNumbers(scope: SendScope, onlyNew: boolean, numbers: readonly number[]): number[] | undefined {
-  if (scope.kind === "filters" && !onlyNew) return undefined;
+  if ((scope.kind === "filters" || scope.kind === "screen") && !onlyNew) return undefined;
   if (numbers.length === 0 || numbers.length > LIMITS.numbersPerRequest) return undefined;
   return [...numbers];
+}
+
+/** B17: Fix in Cursor → Download for several issues: `tasks.md` + one card per issue. */
+export function cursorZipPath(slug: string, numbers: readonly number[]): string {
+  return `/api/p/${slug}/cursor.zip${exportSearch(ANY_STATUS, numbers)}`;
 }
 
 /** "Copy link": the filtered data-only export URL for the template's data (report and tasks → Markdown report; claude → the live link). */

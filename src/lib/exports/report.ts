@@ -3,6 +3,7 @@ import { designNotesBlock, sharedComponentNotes, sharedNotesSection, sharedNotes
 import { elementMarkdown } from "@shared/element";
 import { firstLine } from "@/lib/issues/rules";
 import {
+  hiddenScreensSection,
   elementOrName,
   featureText,
   countsLine,
@@ -18,12 +19,13 @@ import {
   snagId,
   utcStamp,
   whereText,
+  expectedLabel,
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@8" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@9" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@8";
+export const REPORT_FORMAT = "snag-report@9";
 
 function quote(text: string): string {
   return text
@@ -54,7 +56,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
     ...(i.feature ? [`- **Feature:** ${featureText(i.feature)}`] : []),
     `- **Where:** ${whereText(i)}`,
   ];
-  if (i.expected) lines.push(`- **Expected (design specs):** ${i.expected}`);
+  if (i.expected) lines.push(`- **${expectedLabel(i)}:** ${i.expected}`);
   if (i.measured) lines.push(`- **Measured:** ${i.measured}`);
   if (screen?.designContext?.items.length) {
     lines.push(...(notesAt === null ? designNotesBlock(screen.designContext, { compact: true, shared }) : [`- **Design notes:** see ${snagId(notesAt)}`]));
@@ -84,6 +86,7 @@ export function renderReport(d: ExportDataset): string {
     `<!-- ${REPORT_FORMAT} -->`,
     "",
   ];
+  out.push(...hiddenScreensSection(d));
   const shared = sharedComponentNotes(d.screens);
   out.push(...sharedNotesSection(sharedNotesUsed(shared, d.issues.map((i) => i.screenKey)), { compact: true }));
   const groups = groupByCategory(d);

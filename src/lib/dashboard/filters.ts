@@ -21,13 +21,17 @@ export const GROUP_LABEL: Record<DashboardGroup, string> = {
   new: "New this round",
 };
 
-/** B13 triage views (SPEC §8.4): open P1/P2 with an unconfirmed severity, or open issues not handed off yet. */
-export const DASHBOARD_TRIAGE = ["unconfirmed", "not_sent"] as const;
+/**
+ * B13 triage views (SPEC §8.4): open P1/P2 with an unconfirmed severity, or open issues not handed off yet.
+ * B17: issues with unconfirmed auto data (Expected / feature attached automatically before B17).
+ */
+export const DASHBOARD_TRIAGE = ["unconfirmed", "not_sent", "auto"] as const;
 export type DashboardTriage = (typeof DASHBOARD_TRIAGE)[number];
 
 export const TRIAGE_LABEL: Record<DashboardTriage, string> = {
   unconfirmed: "P1/P2 to confirm",
   not_sent: "Not handed off",
+  auto: "Unconfirmed auto data",
 };
 
 export interface DashboardFilters {
@@ -135,12 +139,14 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
     assignee: f.assignee ?? undefined,
     feature: f.feature ? [f.feature] : undefined,
     confirmed: f.triage === "unconfirmed" ? false : undefined,
+    autoData: f.triage === "auto" ? true : undefined,
   };
 }
 
 /** B13 triage view test on one issue (the API already narrowed `unconfirmed` to unconfirmed severities). */
-export function matchesTriage(i: Pick<IssueDto, "severity" | "severityConfirmed" | "jiraKey" | "lastSentTo">, t: DashboardTriage): boolean {
+export function matchesTriage(i: Pick<IssueDto, "severity" | "severityConfirmed" | "jiraKey" | "lastSentTo" | "autoData">, t: DashboardTriage): boolean {
   if (t === "unconfirmed") return !i.severityConfirmed && i.severity !== "P3";
+  if (t === "auto") return hasAutoData(i);
   return i.jiraKey === null && i.lastSentTo === null;
 }
 
@@ -182,4 +188,9 @@ export function applyDashboardFilters(
     const hay = [String(i.number), i.elementName, i.body, i.jiraKey ?? "", i.authorName, i.assignee ?? "", c?.screenName ?? "", c?.stateLabel ?? ""];
     return hay.some((h) => h.toLowerCase().includes(q));
   });
+}
+
+/** B17: the issue still has auto data a person hasn't confirmed or removed. */
+export function hasAutoData(i: Pick<IssueDto, "autoData">): boolean {
+  return !!i.autoData && (i.autoData.expected === true || i.autoData.feature === true);
 }

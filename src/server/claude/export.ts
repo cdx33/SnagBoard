@@ -109,7 +109,7 @@ export async function cardForIssue(project: Project, number: number, wanted: Pla
     const data = await loadExportData(
       project,
       { status: [...ISSUE_STATUSES], severity: null, type: null, category: null, round: null, source: null, hasJira: null, platform: null, assignee: null, feature: null, numbers: [number] },
-      { appUrl, specs: true },
+      { appUrl },
     );
     const i = data.issues[0];
     const screen = i ? data.screens.find((s) => s.key === i.screenKey) : undefined;

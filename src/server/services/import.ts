@@ -167,6 +167,7 @@ export async function registerScreens(projectId: string, items: RegisterScreen[]
     return {
       ...s,
       designContext: s.designContext ?? null,
+      imageHash: s.imageHash ?? null,
       projectId,
       categoryId: catId,
       position: p.position,
@@ -199,6 +200,7 @@ export async function registerScreens(projectId: string, items: RegisterScreen[]
         thumbH: excluded("thumb_h"),
         annotationsUrl: excluded("annotations_url"),
         designContext: excluded("design_context"),
+        imageHash: excluded("image_hash"),
         variantGroupKey: excluded("variant_group_key"),
         variantKind: excluded("variant_kind"),
         deletedAt: null,

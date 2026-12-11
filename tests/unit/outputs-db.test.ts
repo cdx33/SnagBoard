@@ -128,12 +128,12 @@ describe.skipIf(!hasDb)("outputs: suggestions, Jira keys, exports (database)", (
     expect(stats.counts.suggested).toBe(3);
     expect(stats.counts.open).toBe(2);
     const filter = parseExportFilter(new URLSearchParams("status=all"));
-    const data = await loadExportData(project, filter, { appUrl: "https://snag.test", specs: false });
+    const data = await loadExportData(project, filter, { appUrl: "https://snag.test" });
     expect(data.issues.map((i) => i.status)).toEqual(["open", "open"]);
     expect(data.counts.suggested).toBe(3);
     expect(renderReport(data)).not.toContain("Footer");
     expect(exportSchema.safeParse(buildExportJson(data)).success).toBe(true);
-    const onlySuggested = await loadExportData(project, parseExportFilter(new URLSearchParams("status=suggested")), { appUrl: "https://snag.test", specs: false });
+    const onlySuggested = await loadExportData(project, parseExportFilter(new URLSearchParams("status=suggested")), { appUrl: "https://snag.test" });
     expect(onlySuggested.issues).toEqual([]);
   }, 60_000);
 

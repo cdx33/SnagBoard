@@ -6,7 +6,7 @@ import { FEATURE_STATUSES } from "./features";
 
 /**
  * `data.json` of an Export for Claude ZIP and `GET /api/p/[slug]/claude.json` — format `snag-claude-export@1`
- * (SPEC §9.2, PACKAGE-FORMAT §5). Issues, screens and features are the `snag-export@7` shapes plus a few fields.
+ * (SPEC §9.2, PACKAGE-FORMAT §5). Issues, screens and features are the `snag-export@8` shapes plus a few fields.
  */
 export const CLAUDE_EXPORT_FORMAT = "snag-claude-export@1";
 
@@ -111,7 +111,7 @@ export const claudeExportSchema = z.object({
     lastClaudeExportAt: iso.nullable(),
   }),
   scope: z.object({
-    /** The issue filter (snag-export@7 `filter`). */
+    /** The issue filter (snag-export@8 `filter`). */
     filter: exportSchema.shape.filter,
     filterText: z.string(),
     mode: z.enum(["full", "compact", "since_last", "since", "live", "hub"]),

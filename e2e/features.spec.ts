@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { at, cleanup, NAME, passcode, rememberName, unlock, walkWizard } from "./helpers";
+import { at, cleanup, NAME, passcode, rememberName, unlock, walkWizard, nameElement } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -87,9 +87,15 @@ test("step: chips, F outlines, and a new issue inside the GWP box is linked to G
   const p = await at(page, "design", IN_GWP.x, IN_GWP.y);
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
+  // B17: the feature under the click is only suggested ("+ GWP?"); one click links it.
+  const suggestion = draft.getByTestId("draft-feature-suggestion");
+  await expect(suggestion).toContainText("GWP?");
+  await expect(draft.getByTestId("issue-feature")).not.toContainText("Feature: GWP");
+  await suggestion.click();
   await expect(draft.getByTestId("issue-feature")).toContainText("Feature: GWP");
-  await draft.getByLabel("Element", { exact: true }).fill("Gift cell");
-  await draft.getByLabel("What's wrong").fill("Gift price should be crossed out");
+  await expect(suggestion).toHaveCount(0);
+  await nameElement(draft, "Gift cell");
+  await draft.getByLabel("Describe the issue").fill("Gift price should be crossed out");
   await draft.getByRole("button", { name: /^Save/ }).click();
 
   // Works → Has issues automatically once the linked issue is saved.

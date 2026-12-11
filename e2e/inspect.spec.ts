@@ -142,7 +142,7 @@ test("overlay Align: nudges persist after reload, Reset clears them", async ({ p
   await page.keyboard.press("o");
 });
 
-test("Expected and Type chips on a new issue reach the exports", async ({ page }) => {
+test("Expected (clicked) and the detected type on a new issue reach the exports", async ({ page }) => {
   await rememberName(page);
   await page.goto(stepUrl());
   // Expected is read from the annotations at click time: wait until they are loaded.
@@ -151,12 +151,16 @@ test("Expected and Type chips on a new issue reach the exports", async ({ page }
   const p = await at(page, "design", PRICE.x, PRICE.y);
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
-  // With a design tree the element block (B16) replaces the Expected line: same specs, "From Figma".
-  await expect(draft.getByTestId("draft-element-spec")).toContainText("Gotham Medium 14/16 · ls 1");
-  await expect(draft.getByTestId("draft-element-spec")).toContainText("#FFFFFF");
-  await draft.getByLabel("Element", { exact: true }).fill("Price");
-  await draft.getByLabel("What's wrong").fill("Price is the wrong colour");
-  await draft.getByRole("button", { name: "Colour", exact: true }).click();
+  // B17: Expected is offered for the text element (font + colour) and attached only on click.
+  const suggestion = draft.getByTestId("draft-expected-suggestion");
+  await expect(suggestion).toContainText("Gotham Medium 14/16 · ls 1");
+  await expect(suggestion).toContainText("#FFFFFF");
+  await suggestion.click();
+  await expect(draft.getByTestId("draft-expected")).toContainText("Gotham Medium 14/16 · ls 1");
+  // The type is detected from the description ("colour").
+  await draft.getByLabel("Describe the issue").fill("Price is the wrong colour");
+  await expect(draft.getByTestId("draft-type")).toHaveAttribute("data-type", "colour");
+  await expect(draft.getByTestId("draft-type")).toHaveAttribute("data-auto", "true");
   // The list shows the issue before the save finishes: wait for the server's answer.
   const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/issues$/.test(new URL(r.url()).pathname) && r.ok());
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -166,7 +170,7 @@ test("Expected and Type chips on a new issue reach the exports", async ({ page }
 
   const md = await (await page.request.get(`/api/p/${slug}/export.md`)).text();
   expect(md).toContain("- **Type:** Colour");
-  expect(md).toContain("- **Expected (design specs):** Gotham Medium 14/16 · ls 1 · #FFFFFF");
+  expect(md).toContain("- **Expected (from Figma):** Gotham Medium 14/16 · ls 1 · #FFFFFF");
   const csv = await (await page.request.get(`/api/p/${slug}/export.csv`)).text();
   expect(csv).toContain(",Medium,Colour,");
   const md2 = await (await page.request.get(`/api/p/${slug}/export.md?type=font`)).text();

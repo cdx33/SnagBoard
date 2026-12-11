@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, cleanup, drag, importSample, NAME, passcode, pasteImage, rememberName, SAMPLE_KEYS } from "./helpers";
+import { at, cleanup, drag, importSample, NAME, passcode, pasteImage, rememberName, SAMPLE_KEYS, nameElement } from "./helpers";
 
 test.skip(!passcode, "TEAM_PASSCODE is not set");
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -27,20 +27,19 @@ test("import the sample", async ({ page }) => {
   slug = await importSample(page, `E2E issues ${Date.now()}`);
 });
 
-test("pin on the design: autocomplete, Cmd+Enter, name gate first time", async ({ page }) => {
+test("pin on the design: element chip, Cmd+Enter, name gate first time", async ({ page }) => {
   await page.goto(stepUrl(KEY));
+  // The element comes from the design tree / annotations at click time: wait until they are loaded.
+  await expect(page.getByRole("region", { name: "Fonts" }).first()).toBeVisible();
   const p = await at(page, "design", LOGO.x, LOGO.y);
   await page.mouse.click(p.x, p.y);
 
   const draft = page.getByRole("dialog", { name: "New comment" });
   await expect(draft).toBeVisible();
   await expect(draft.getByText("On Design")).toBeVisible();
-  // The text layer under the click is suggested first.
-  const logo = draft.getByRole("option", { name: /^Logo/ });
-  await expect(logo).toBeVisible();
-  await expect(draft.getByRole("option").first()).toHaveAccessibleName(/^Logo/);
-  await logo.click();
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("Logo");
+  // B17: the layer under the click is the element chip; the description field has focus.
+  await expect(draft.getByTestId("draft-element")).toContainText("Logo");
+  await expect(draft.getByLabel("Describe the issue")).toBeFocused();
   await page.keyboard.type("Logo is smaller than in the design");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -62,9 +61,9 @@ test("box on the design by dragging; Esc with text asks first", async ({ page })
   const p = await at(page, "design", 0.5, 0.2);
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
-  await draft.getByLabel("Element", { exact: true }).fill("Background");
-  await draft.getByLabel("What's wrong").fill("Too dark");
-  await draft.getByLabel("What's wrong").press("Escape");
+  await nameElement(draft, "Background");
+  await draft.getByLabel("Describe the issue").fill("Too dark");
+  await draft.getByLabel("Describe the issue").press("Escape");
   await expect(page.getByRole("heading", { name: "Discard this comment?" })).toBeVisible();
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(draft).toHaveCount(0);
@@ -73,8 +72,8 @@ test("box on the design by dragging; Esc with text asks first", async ({ page })
 
   await drag(page, await at(page, "design", 0.1, 0.6), await at(page, "design", 0.6, 0.75));
   await expect(draft).toBeVisible();
-  await draft.getByLabel("Element", { exact: true }).fill("Hero card");
-  await draft.getByLabel("What's wrong").fill("Corners should be 12 px");
+  await nameElement(draft, "Hero card");
+  await draft.getByLabel("Describe the issue").fill("Corners should be 12 px");
   await draft.getByRole("radio", { name: "P3" }).click();
   await draft.getByRole("button", { name: /Save/ }).click();
 
@@ -94,14 +93,14 @@ test("pin and box on a build shot", async ({ page }) => {
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
   await expect(draft.getByText("On Build")).toBeVisible();
-  await draft.getByLabel("Element", { exact: true }).fill("Status bar");
-  await draft.getByLabel("What's wrong").fill("Missing on the build");
+  await nameElement(draft, "Status bar");
+  await draft.getByLabel("Describe the issue").fill("Missing on the build");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("issue-layer-build").getByRole("button", { name: /^Issue #3:/ })).toBeVisible({ timeout: 15_000 });
 
   await drag(page, await at(page, "build", 0.2, 0.5), await at(page, "build", 0.7, 0.6));
-  await draft.getByLabel("Element", { exact: true }).fill("Banner");
-  await draft.getByLabel("What's wrong").fill("Wrong height");
+  await nameElement(draft, "Banner");
+  await draft.getByLabel("Describe the issue").fill("Wrong height");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("issue-layer-build").getByRole("button", { name: /^Issue #4:/ })).toBeVisible({ timeout: 15_000 });
 });
@@ -205,11 +204,11 @@ test("conflict: a stale edit shows the conflict toast and keeps its text", async
 
   // B starts editing first (stale version)…
   await thread(other, 1).getByRole("button", { name: "Edit" }).click();
-  await thread(other, 1).getByLabel("What's wrong").fill("Edited in B");
+  await thread(other, 1).getByLabel("Describe the issue").fill("Edited in B");
 
   // …A saves.
   await thread(page, 1).getByRole("button", { name: "Edit" }).click();
-  await thread(page, 1).getByLabel("What's wrong").fill("Edited in A");
+  await thread(page, 1).getByLabel("Describe the issue").fill("Edited in A");
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok());
   await thread(page, 1).getByRole("button", { name: "Save changes" }).click();
   await saved;
@@ -217,7 +216,7 @@ test("conflict: a stale edit shows the conflict toast and keeps its text", async
   // B's save conflicts: toast, latest row shown, B's text kept in the box.
   await thread(other, 1).getByRole("button", { name: "Save changes" }).click();
   await expect(other.getByText("Someone else changed this — updated to the latest")).toBeVisible();
-  await expect(thread(other, 1).getByLabel("What's wrong")).toHaveValue("Edited in B");
+  await expect(thread(other, 1).getByLabel("Describe the issue")).toHaveValue("Edited in B");
   // Saving again (now on the latest version) works.
   await thread(other, 1).getByRole("button", { name: "Save changes" }).click();
   await expect(thread(other, 1).getByTestId("issue-body")).toHaveText("Edited in B");

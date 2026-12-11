@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cleanup, createIssue, importSample, NAME, onScreen, passcode, pasteImage, rememberName, review, SAMPLE_KEYS } from "./helpers";
+import { cleanup, createIssue, importSample, NAME, onScreen, passcode, pasteImage, rememberName, review, SAMPLE_KEYS, gotoDashboard } from "./helpers";
 
 /** B09 (SPEC §5, §6.1, §6.2, §8, §9.1): iOS + Android in one project, and Send to… → Copy. */
 
@@ -140,7 +140,7 @@ test("Send to… → Copy: template + data; only-new skips what was already sent
   await rememberName(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await createIssue(page, slug, SAMPLE_KEYS[1], "Title", "Title is the wrong weight", "P2", "android");
-  await page.goto(dashboardUrl());
+  await gotoDashboard(page, dashboardUrl());
 
   await page.getByTestId("send-filters").click();
   const dialog = page.getByRole("dialog", { name: "Send to…" });
@@ -153,14 +153,14 @@ test("Send to… → Copy: template + data; only-new skips what was already sent
 
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("# Create Jira tickets");
-  expect(text).toContain("<!-- snag-report@8 -->");
+  expect(text).toContain("<!-- snag-report@9 -->");
   expect(text).toContain("SNAG-1");
   expect(text).toContain("SNAG-2");
   await expect.poll(async () => (await page.request.get(`/api/p/${slug}/issues/1`).then((r) => r.json())).issue.lastSentTo).toBe("create-jira");
 
   // Second time: nothing new for create-jira; a summary template still sends everything.
   await page.keyboard.press("Escape");
-  await page.reload();
+  await gotoDashboard(page, dashboardUrl());
   await page.getByTestId("send-filters").click();
   const again = page.getByRole("dialog", { name: "Send to…" });
   await again.getByRole("radio", { name: "Create Jira tickets" }).check();

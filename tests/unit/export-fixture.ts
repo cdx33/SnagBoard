@@ -79,6 +79,7 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   assignee: null,
   type: null,
   expectedSpecs: null,
+  autoData: null,
   element: null,
   visualFacts: null,
   measured: null,
@@ -92,6 +93,7 @@ const issue = (n: number, over: Partial<ExportIssue>): ExportIssue => ({
   updatedAt: "2026-12-01T09:00:00.000Z",
   replies: [],
   expected: null,
+  expectedConfirmed: false,
   ...over,
 });
 
@@ -108,6 +110,10 @@ export const issues: ExportIssue[] = [
     h: 0.1,
     roundCreated: 2,
     platforms: [on("ios", "open", null)],
+    // B17: an Expected attached automatically before B17, not confirmed yet.
+    expectedSpecs: { kind: "layer", nodeKind: "icon", nodeId: "I101:541;12:3", name: "Logo", box: { x: 120, y: 300, w: 24, h: 24 }, fill: { hex: "#542338", name: "Cherry Cocoa" } },
+    expected: "24×24 · fill #542338 (Cherry Cocoa)",
+    autoData: { expected: true },
     // B16: picked on the design tree (an icon inside an instance).
     element: {
       v: 1,
@@ -144,6 +150,7 @@ export const issues: ExportIssue[] = [
       styleName: null,
     },
     expected: "Gotham Medium 14/14 · #542338 (Cherry Cocoa)",
+    expectedConfirmed: true,
     replies: [
       { authorName: "Ben", body: "Checked on build 1.4.1", createdAt: "2026-12-02T11:00:00.000Z" },
       { authorName: "Anna", body: 'Still there on build 1.4.2\nSame as before', createdAt: "2026-12-03T08:00:00.000Z" },

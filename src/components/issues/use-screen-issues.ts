@@ -1,10 +1,12 @@
 "use client";
 
+import { nameFromDescription } from "@/lib/issues/element-name";
 import type { IssueElement } from "@shared/element";
+import type { ExpectedSpecs } from "@shared/expected-specs";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import useSWR, { preload } from "swr";
-import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
+import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type AutoDataField, type IssueStatus, type IssueType, type Platform, type Severity } from "@shared/constants";
 import { ApiRequestError, getJson, postJson, requestJson } from "@/lib/api-client";
 import { applyChange, movesPlace, type IssueChange } from "@/lib/issues/optimistic";
 import { entryOn, newEntry, statusOn } from "@/lib/issues/platforms";
@@ -142,7 +144,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         y: body.y,
         w: body.w ?? null,
         h: body.h ?? null,
-        elementName: body.elementName,
+        elementName: body.elementName ?? body.element?.name.slice(0, 60) ?? nameFromDescription(body.body),
         body: body.body,
         severity: body.severity,
         status: "open",
@@ -156,6 +158,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         element: body.element ?? null,
         visualFacts: null,
         featureId: body.featureId ?? null,
+        autoData: null,
         duplicateOf: null,
         duplicates: [],
         lastSentAt: null,
@@ -301,7 +304,39 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
 
   const edit = useCallback(
-    (issue: IssueDto, fields: { elementName: string; body: string; element?: IssueElement | null }) => patch(issue, fields),
+    (issue: IssueDto, fields: { elementName?: string; body?: string; element?: IssueElement | null; expectedSpecs?: ExpectedSpecs | null }) =>
+      patch(issue, fields),
+    [patch],
+  );
+
+  /** B17: attach / remove the Expected (Undo puts the old value back). */
+  const setExpected = useCallback(
+    async (issue: IssueDto, expectedSpecs: ExpectedSpecs | null) => {
+      const before = issue.expectedSpecs;
+      const row = await patch(issue, { expectedSpecs });
+      if (expectedSpecs === null && before) {
+        toast(`Expected removed from #${issue.number}`, {
+          duration: UNDO_TOAST_MS,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              const now = current(row.id);
+              if (now) void patch(now, { expectedSpecs: before }).catch(() => undefined);
+            },
+          },
+        });
+      }
+      return row;
+    },
+    [current, patch],
+  );
+  /** B17: a person keeps an auto-attached value (SPEC §6.2 Auto data). */
+  const confirmAuto = useCallback(
+    async (issue: IssueDto, field: AutoDataField) => {
+      const row = await patch(issue, { confirmAuto: field });
+      toast(field === "expected" ? `Expected confirmed on #${issue.number}` : `Feature link confirmed on #${issue.number}`);
+      return row;
+    },
     [patch],
   );
 
@@ -376,6 +411,8 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     setFeature,
     setType,
     edit,
+    setExpected,
+    confirmAuto,
     remove,
     accept,
     refreshRow,

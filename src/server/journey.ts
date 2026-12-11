@@ -8,6 +8,7 @@ import type { JourneyInput, JourneyPayload, JourneyPlatformInput } from "@/lib/j
 import { getDb } from "./db";
 import { buildShots, issues, projectFeatures, screens, type Project } from "./db/schema";
 import { loadStatsRows, statsFromRows, statsPlatforms, type StatsRows } from "./stats";
+import { visibleScreen } from "./services/visible-screen";
 
 /** Builds the journey's input from the database (SPEC §8.4); the rules themselves are pure (`src/lib/journey`). */
 
@@ -33,7 +34,7 @@ export async function loadJourneyInput(
       })
       .from(issues)
       .innerJoin(screens, eq(screens.id, issues.screenId))
-      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt), isNull(issues.duplicateOf))),
+      .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), visibleScreen(), isNull(issues.duplicateOf))),
     round === 1
       ? Promise.resolve([] as { screenId: string; platform: Platform }[])
       : db

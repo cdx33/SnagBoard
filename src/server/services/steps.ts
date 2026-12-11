@@ -14,6 +14,7 @@ import { requirePlatform } from "./platforms";
 import { listAssignees } from "./issues";
 import { getProjectBySlug } from "./projects";
 import { ownNotesCount } from "./design-notes";
+import { visibleScreen } from "./visible-screen";
 
 /** Step view data + writes (SPEC §6, B04). */
 
@@ -93,7 +94,7 @@ export async function requireWritableProject(slug: string): Promise<Project> {
   return project;
 }
 
-export async function listStepScreens(projectId: string): Promise<StepScreen[]> {
+export async function listStepScreens(projectId: string, opts: { hidden?: boolean } = {}): Promise<StepScreen[]> {
   const db = getDb();
   // The design notes stay out (they can be large); only their count travels (map badge, Notes tab).
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -102,7 +103,7 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
     db
       .select({ ...cols, notes: ownNotesCount })
       .from(screens)
-      .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt)))
+      .where(and(eq(screens.projectId, projectId), opts.hidden ? and(isNull(screens.deletedAt), isNotNull(screens.duplicateOf)) : visibleScreen()))
       .orderBy(asc(screens.position)),
     db
       .selectDistinctOn([buildShots.screenId, buildShots.platform], {
@@ -124,6 +125,13 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
       .orderBy(buildShots.screenId, buildShots.platform, desc(buildShots.createdAt)),
   ]);
   const shotBy = new Map(shots.map((s) => [`${s.screenId}:${s.platform}`, toStepShot(s)]));
+  // Hidden duplicates name their original (any screen of the project, by key).
+  const wanted = [...new Set(rows.flatMap((r) => (r.duplicateOf ? [r.duplicateOf] : [])))];
+  const nameByKey = new Map(
+    wanted.length
+      ? (await db.select({ key: screens.key, name: screens.displayName }).from(screens).where(and(eq(screens.projectId, projectId), inArray(screens.key, wanted)))).map((r) => [r.key, r.name])
+      : [],
+  );
   const shot = (id: string, p: Platform) => shotBy.get(`${id}:${p}`) ?? null;
   return rows.map((s) => ({
     id: s.id,
@@ -146,6 +154,17 @@ export async function listStepScreens(projectId: string): Promise<StepScreen[]> 
     notes: Number(s.notes),
     reviewed: { ios: reviewOf(s, "ios"), android: reviewOf(s, "android") },
     buildShots: { ios: shot(s.id, "ios"), android: shot(s.id, "android") },
+    ...(s.duplicateOf
+      ? {
+          duplicate: {
+            of: s.duplicateOf,
+            ofName: nameByKey.get(s.duplicateOf) ?? s.duplicateOf,
+            note: s.duplicateNote,
+            markedAt: s.duplicateMarkedAt ? s.duplicateMarkedAt.toISOString() : null,
+            markedBy: s.duplicateMarkedBy,
+          },
+        }
+      : {}),
   }));
 }
 
@@ -155,7 +174,7 @@ export async function loadDesignContexts(projectId: string, keys?: readonly stri
   const rows = await getDb()
     .select({ key: screens.key, ctx: screens.designContext })
     .from(screens)
-    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt), isNotNull(screens.designContext), keys ? inArray(screens.key, [...keys]) : undefined));
+    .where(and(eq(screens.projectId, projectId), visibleScreen(), isNotNull(screens.designContext), keys ? inArray(screens.key, [...keys]) : undefined));
   const out = new Map<string, DesignContext>();
   for (const r of rows) {
     const ctx = parseDesignContext(r.ctx);
@@ -169,24 +188,25 @@ export async function loadSharedNotes(projectId: string): Promise<SharedNote[]> 
   const rows = await getDb()
     .select({ key: screens.key, ctx: screens.designContext })
     .from(screens)
-    .where(and(eq(screens.projectId, projectId), isNull(screens.deletedAt), isNotNull(screens.designContext)))
+    .where(and(eq(screens.projectId, projectId), visibleScreen(), isNotNull(screens.designContext)))
     .orderBy(asc(screens.position));
   return sharedComponentNotes(rows.map((r) => ({ key: r.key, designContext: parseDesignContext(r.ctx) })));
 }
 
 export async function getStepData(project: Project): Promise<StepData> {
-  const [cats, list, assignees] = await Promise.all([
+  const [cats, list, hidden, assignees] = await Promise.all([
     getDb()
       .select({ id: categories.id, key: categories.key, name: categories.name })
       .from(categories)
       .where(eq(categories.projectId, project.id))
       .orderBy(asc(categories.position)),
     listStepScreens(project.id),
+    listStepScreens(project.id, { hidden: true }),
     listAssignees(project.id),
   ]);
   const used = new Set(list.map((s) => s.categoryId));
   const cs: StepCategory[] = cats.filter((c) => used.has(c.id));
-  return { project: toStepProject(project), categories: cs, screens: list, assignees };
+  return { project: toStepProject(project), categories: cs, screens: list, hidden, assignees };
 }
 
 /** Light entry data for `/p/[slug]`: screen keys + "reviewed on every enabled platform" in order. */
@@ -194,7 +214,7 @@ export async function listEntryScreens(project: Pick<Project, "id" | "platforms"
   const rows = await getDb()
     .select({ key: screens.key, open: sql<boolean>`coalesce(${notFullyReviewed(project.platforms)}, false)` })
     .from(screens)
-    .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)))
+    .where(and(eq(screens.projectId, project.id), visibleScreen()))
     .orderBy(asc(screens.position));
   return rows.map((r) => ({ key: r.key, reviewed: !r.open }));
 }
@@ -357,7 +377,7 @@ export async function maybeCompleteFirstPass(project: Project, by: string | null
   const [{ total, unreviewed } = { total: 0, unreviewed: 1 }] = await db
     .select({ total: count(), unreviewed: sql<number>`count(*) filter (where ${notFullyReviewed(project.platforms)})`.mapWith(Number) })
     .from(screens)
-    .where(and(eq(screens.projectId, project.id), isNull(screens.deletedAt)));
+    .where(and(eq(screens.projectId, project.id), visibleScreen()));
   if (total === 0 || unreviewed > 0) return null;
   const [done] = await db
     .update(projects)

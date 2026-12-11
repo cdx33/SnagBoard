@@ -77,13 +77,19 @@ export function customElement(name: string): IssueElement {
   return { v: 1, source: "custom", nodeId: null, name: cut(name.trim() || "Element", 200), path: null, type: null, kind: null, box: null, spec: null };
 }
 
-/** ExpectedSpecs from an element: the text spec for a text node, else `{kind: "layer"}`. Null without a node. */
-export function expectedFromElement(e: IssueElement | null | undefined): ExpectedSpecs | null {
-  if (!e || !e.nodeId || !e.box) return null;
+/**
+ * The Expected suggestion for an element (SPEC §6.2, B17), built from its spec **for its kind**: text → font + colour;
+ * icon / shape → size + fill + stroke; container → size, background, radius, padding / gap; image → size + radius.
+ * Text specs are never offered for a non-text element. Null without a node (custom / no tree) or a text without font.
+ */
+export function expectedSuggestion(e: IssueElement | null | undefined): ExpectedSpecs | null {
+  if (!e || !e.nodeId || !e.box || !e.kind) return null;
   const name = e.name.slice(0, 200);
-  const f = e.spec?.font;
-  if (e.kind === "text" && f) {
-    const color = e.spec?.color && /^#[0-9A-F]{6}$/.test(e.spec.color.hex) ? e.spec.color : null;
+  const s = e.spec ?? {};
+  if (e.kind === "text") {
+    const f = s.font;
+    if (!f) return null;
+    const color = s.color && /^#[0-9A-F]{6}/.test(s.color.hex) ? s.color : null;
     return {
       kind: "text",
       nodeId: e.nodeId,
@@ -97,12 +103,27 @@ export function expectedFromElement(e: IssueElement | null | undefined): Expecte
         lineHeightPx: f.lineHeightPx,
         letterSpacingPx: f.letterSpacingPx,
       },
-      color: color?.hex ?? null,
+      color: color ? color.hex.slice(0, 7) : null,
       colorName: color?.name ?? null,
-      styleName: e.spec?.styleName ?? null,
+      styleName: s.styleName ?? null,
     };
   }
-  return { kind: "layer", nodeId: e.nodeId, name, box: e.box };
+  const base = { kind: "layer" as const, nodeId: e.nodeId, name, box: e.box, nodeKind: e.kind };
+  const fill = s.fills?.[0] ?? null;
+  if (e.kind === "icon" || e.kind === "shape") {
+    return {
+      ...base,
+      ...(fill ? { fill } : {}),
+      ...(s.stroke ? { stroke: s.stroke } : {}),
+      ...(s.stroke && s.strokeWeight ? { strokeWeight: s.strokeWeight } : {}),
+    };
+  }
+  const radius = s.cornerRadius !== undefined ? { radius: typeof s.cornerRadius === "number" ? s.cornerRadius : ([...s.cornerRadius] as [number, number, number, number]) } : {};
+  if (e.kind === "container") {
+    const al = s.autoLayout;
+    return { ...base, ...(fill ? { background: fill } : {}), ...radius, ...(al ? { padding: al.padding, gap: al.gap } : {}) };
+  }
+  return { ...base, ...radius };
 }
 
 /** The element's expected colour: text colour, else the first fill of an icon or shape (`#RRGGBB`). */
@@ -213,7 +234,7 @@ export function elementFacts(e: IssueElement | null | undefined, fileKey: string
 }
 
 /**
- * Markdown bullets (snag-report@8, snag-tasks@6, issues.md, hub):
+ * Markdown bullets (snag-report@9, snag-tasks@7, issues.md, hub):
  * `- **Element:** Header › Actions › Close icon (icon · 24×24) · node `I1:2;3:4` · [Figma node](…)`,
  * `- **Element spec (from Figma):** …`, `- **Parent (from Figma):** …`. Empty without a node.
  */

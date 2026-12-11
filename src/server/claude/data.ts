@@ -90,7 +90,7 @@ export async function loadClaudeData(
   const [starts, rows, features] = await Promise.all([roundStarts(project), loadStatsRows(project), listProjectFeatures(project)]);
   const { since, note } = opts.live ? { since: null, note: null } : resolveSince(options, { lastClaudeExportAt: project.lastClaudeExportAt, roundStarts: starts });
   const only = opts.hub?.only ?? (since ? new Set(await changedNumbersSince(project.id, new Date(since.at))) : null);
-  const data = await loadExportData(project, filter, { appUrl: opts.appUrl, specs: true, only, preloaded: { rows, features } });
+  const data = await loadExportData(project, filter, { appUrl: opts.appUrl, only, preloaded: { rows, features } });
   const stats = statsFromRows(project, rows);
 
   const activitySince = opts.hub

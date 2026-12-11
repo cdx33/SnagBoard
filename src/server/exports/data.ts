@@ -1,10 +1,9 @@
 import "server-only";
 import { and, asc, inArray, isNull } from "drizzle-orm";
 import type { Platform } from "@shared/constants";
-import type { Annotations } from "@shared/package-schema";
 import { figmaFrameUrl } from "@/lib/step/types";
+import type { HiddenScreen } from "@/lib/step/duplicates";
 import { sortExportIssues } from "@/lib/exports/format";
-import { expectedSpecs } from "@/lib/exports/specs";
 import { specLine } from "@shared/expected-specs";
 import { factsLine } from "@shared/visual-facts";
 import type {
@@ -13,17 +12,18 @@ import type {
   ExportFeature,
   ExportFeatureRef,
   ExportFilter,
+  ExportHiddenScreen,
   ExportIssue,
   ExportReply,
   ExportScreen,
 } from "@/lib/exports/types";
 import { checkedStates, compareFeatures, statusOn } from "@shared/features";
 import type { ProjectFeaturesData } from "@/lib/features/types";
-import { fetchManyAnnotations } from "../annotations";
 import { getDb } from "../db";
 import { replies, type Project } from "../db/schema";
 import { listProjectFeatures } from "../services/features";
 import { listIssues } from "../services/issues";
+import { listHiddenScreens } from "../services/screen-duplicates";
 import { listStepScreens, loadDesignContexts, orderedPlatforms } from "../services/steps";
 import { loadStatsRows, statsFromRows } from "../stats";
 import { toListQuery } from "./query";
@@ -40,18 +40,18 @@ export async function loadExportData(
    */
   opts: {
     appUrl: string;
-    specs: boolean;
     skip?: ReadonlySet<number> | null;
     only?: ReadonlySet<number> | null;
     preloaded?: { rows: Awaited<ReturnType<typeof loadStatsRows>>; features: ProjectFeaturesData };
   },
 ): Promise<ExportDataset> {
-  const [rows, stepScreens, contexts, listed, featureData] = await Promise.all([
+  const [rows, stepScreens, contexts, listed, featureData, hidden] = await Promise.all([
     opts.preloaded?.rows ?? loadStatsRows(project),
     listStepScreens(project.id),
     loadDesignContexts(project.id),
     filter.status.length === 0 || opts.only?.size === 0 ? Promise.resolve([]) : listIssues(project, toListQuery(filter)),
     opts.preloaded?.features ?? listProjectFeatures(project),
+    listHiddenScreens(project.id),
   ]);
   const { skip, only } = opts;
   const issueList = listed.filter((i) => !skip?.has(i.number) && (!only || only.has(i.number)));
@@ -78,7 +78,6 @@ export async function loadExportData(
     buildShots: s.buildShots,
     designContext: contexts.get(s.key) ?? null,
   }));
-  const screenByKey = new Map(screens.map((s) => [s.key, s]));
   const sorted = sortExportIssues(issueList, screens, rows.categories);
 
   const repliesByIssue = new Map<string, ExportReply[]>();
@@ -93,37 +92,24 @@ export async function loadExportData(
     }
   }
 
-  // "Expected (design specs)" needs the annotations of the screens that have issues.
-  const annotations = new Map<string, Annotations | null>();
-  if (opts.specs) {
-    const keys = [...new Set(sorted.map((i) => i.screenKey))];
-    const got = await fetchManyAnnotations(keys.map((key) => screenByKey.get(key)?.annotationsUrl ?? null));
-    keys.forEach((key, n) => annotations.set(key, got[n] ?? null));
-  }
-
   const featureRefs = new Map<string, ExportFeatureRef>(
     [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
   );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@7 stays as it is).
+    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@8 stays as it is).
     const { id, version, replyCount, featureId, severityConfirmed, progress, ...i } = dto;
     void version;
     void replyCount;
     void severityConfirmed;
     void progress;
-    const screen = screenByKey.get(i.screenKey);
-    const current = i.buildPlatform ? (screen?.buildShots[i.buildPlatform] ?? null) : null;
-    const shot = i.target === "build" ? (current?.id === i.buildShotId ? current : null) : null;
     return {
       ...i,
       feature: featureId ? (featureRefs.get(featureId) ?? null) : null,
       replies: repliesByIssue.get(id) ?? [],
-      // Stored at creation (B10); older issues: the text layer under the pin, from the annotations.
-      expected: i.expectedSpecs
-        ? specLine(i.expectedSpecs)
-        : opts.specs && (i.target === "design" || shot)
-          ? expectedSpecs(i, annotations.get(i.screenKey) ?? null, shot)
-          : null,
+      // B17 (SPEC §9): only the stored Expected — attached by a person, or auto data (labelled "unconfirmed").
+      expected: i.expectedSpecs ? specLine(i.expectedSpecs) : null,
+      expectedConfirmed: i.expectedSpecs ? !i.autoData?.expected : false,
+      autoData: i.autoData && Object.keys(i.autoData).length > 0 ? i.autoData : null,
       measured: factsLine(i.visualFacts),
     };
   });
@@ -162,7 +148,15 @@ export async function loadExportData(
     screens,
     issues,
     features: exportFeatures(featureData, orderedPlatforms(project.platforms)),
+    hiddenScreens: hidden.map(exportHidden),
   };
+}
+
+function exportHidden(h: HiddenScreen): ExportHiddenScreen {
+  const { thumbUrl, issueCount, ...rest } = h;
+  void thumbUrl;
+  void issueCount;
+  return rest;
 }
 
 /** Project features for exports (SPEC §9): kind order, then name; platforms = the enabled ones. */
@@ -191,8 +185,13 @@ export function exportFeatures(data: ProjectFeaturesData, platforms: readonly Pl
 export async function loadFeaturesExport(
   project: Project,
   appUrl: string,
-): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features">> {
-  const [stepScreens, contexts, featureData] = await Promise.all([listStepScreens(project.id), loadDesignContexts(project.id), listProjectFeatures(project)]);
+): Promise<Pick<ExportDataset, "project" | "exportedAt" | "appUrl" | "screens" | "features" | "hiddenScreens">> {
+  const [stepScreens, contexts, featureData, hidden] = await Promise.all([
+    listStepScreens(project.id),
+    loadDesignContexts(project.id),
+    listProjectFeatures(project),
+    listHiddenScreens(project.id),
+  ]);
   const platforms = orderedPlatforms(project.platforms);
   return {
     exportedAt: new Date(),
@@ -230,5 +229,6 @@ export async function loadFeaturesExport(
       designContext: contexts.get(s.key) ?? null,
     })),
     features: exportFeatures(featureData, platforms),
+    hiddenScreens: hidden.map(exportHidden),
   };
 }

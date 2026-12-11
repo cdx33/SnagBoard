@@ -3,11 +3,11 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EventType } from "@shared/constants";
 import { renderReport } from "@/lib/exports/report";
 import { renderFeatures } from "@/lib/exports/features";
-import { renderTasks } from "@/lib/exports/tasks";
+import { renderTasks, type TaskOptions } from "@/lib/exports/tasks";
 import { buildExportJson } from "@/lib/exports/json";
 import type { ExportDataset, ExportFilter } from "@/lib/exports/types";
 import { renderLiveMarkdown } from "@/lib/claude/bundle";
-import { sendText, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
+import { sendText, splitSteps, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
 import { loadClaudeData } from "../claude/data";
 import { getDb } from "../db";
 import { events, issues, type Project } from "../db/schema";
@@ -41,18 +41,29 @@ export async function unchangedSince(projectId: string, template: SendTemplateId
 }
 
 /** The data of an export-dataset template (`claude` data is built by `buildSend` from the live link instead). */
-export function renderSendData(template: Pick<SendTemplate, "data">, d: ExportDataset): string {
+export function renderSendData(template: Pick<SendTemplate, "data">, d: ExportDataset, opts: TaskOptions = {}): string {
   switch (template.data) {
     case "claude":
     case "report":
       return renderReport(d);
     case "tasks":
-      return renderTasks(d);
+      return renderTasks(d, opts);
     case "json":
       return `\`\`\`json\n${JSON.stringify(buildExportJson(d), null, 2)}\n\`\`\``;
     case "features":
       return renderFeatures(d);
   }
+}
+
+/**
+ * B17 (SPEC §9.1): the Fix in Cursor text. One issue carries "Steps for you" inside its task; a batch states them once,
+ * in the template above the data.
+ */
+export function tasksText(template: Pick<SendTemplate, "body">, data: ExportDataset, hubIssueUrl: ((n: number) => string) | null, opts: { groupByFeature?: boolean } = {}): string {
+  const { intro, steps } = splitSteps(template.body);
+  const single = data.issues.length === 1;
+  const text = renderTasks(data, { steps: single ? steps : null, hubIssueUrl });
+  return sendText(single ? { body: intro } : template, text, opts);
 }
 
 export interface SendPayload {
@@ -67,7 +78,7 @@ export async function buildSend(
   filter: ExportFilter & { screen?: string },
   onlyNew: boolean,
   appUrl: string,
-  opts: { groupByFeature?: boolean } = {},
+  opts: { groupByFeature?: boolean; hubIssueUrl?: ((n: number) => string) | null } = {},
 ): Promise<SendPayload> {
   // The feature checklist covers every project feature: no issue scope, nothing to record (SPEC §9.1).
   if (template.data === "features") return { text: sendText(template, renderFeatures(await loadFeaturesExport(project, appUrl))), numbers: [] };
@@ -77,11 +88,13 @@ export async function buildSend(
     return { text: sendText(template, renderLiveMarkdown(c)), numbers: c.data.issues.map((i) => i.number) };
   }
   const skip = onlyNew ? await unchangedSince(project.id, template.id) : null;
-  const loaded = await loadExportData(project, filter, { appUrl, specs: true, skip });
+  const loaded = await loadExportData(project, filter, { appUrl, skip });
   // Handoffs leave duplicates out (SPEC §9.1): one ticket / task per real problem.
   const data = template.track ? { ...loaded, issues: loaded.issues.filter((i) => i.duplicateOf === null) } : loaded;
   const groupByFeature = template.groupByFeature && opts.groupByFeature === true;
-  return { text: sendText(template, renderSendData(template, data), { groupByFeature }), numbers: data.issues.map((i) => i.number) };
+  const numbers = data.issues.map((i) => i.number);
+  if (template.data === "tasks") return { text: tasksText(template, data, opts.hubIssueUrl ?? null, { groupByFeature }), numbers };
+  return { text: sendText(template, renderSendData(template, data), { groupByFeature }), numbers };
 }
 
 /**

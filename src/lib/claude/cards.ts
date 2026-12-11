@@ -20,7 +20,7 @@ export interface CardSpec {
 export function cardCaption(i: ExportIssue, screen: Pick<ExportScreen, "displayName"> | undefined, platform: Platform | null, shot: ExportShot | null): string[] {
   const statuses = i.platforms.map((p) => `${PLATFORM_LABEL[p.platform]} ${STATUS_WORD[p.status]}`).join(" · ");
   const lines = [[snagId(i.number), i.severity, statuses, `${screen?.displayName ?? "Unknown screen"} › ${i.elementName}`].filter(Boolean).join(" · ")];
-  if (i.expected) lines.push(`Expected: ${i.expected}`);
+  if (i.expected) lines.push(`${i.expectedConfirmed ? "Expected" : "Expected (unconfirmed)"}: ${i.expected}`);
   if (platform && !shot) lines.push(`No ${PLATFORM_LABEL[platform]} build shot — design only`);
   if (i.duplicateOf !== null) lines.push(`Duplicate of ${snagId(i.duplicateOf)}`);
   return lines;

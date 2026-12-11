@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import type { Platform } from "@shared/constants";
 
 export const FIXTURE = path.join(__dirname, "fixtures", "sample.snagpkg.zip");
@@ -122,6 +122,15 @@ export async function createIssue(
   expect(res.status()).toBe(201);
 }
 
+/** B17 comment form: types an element name through the element chip's "Custom…" (Enter commits it). */
+export async function nameElement(draft: Locator, name: string) {
+  await draft.getByRole("button", { name: "Custom…" }).click();
+  const input = draft.getByLabel("Element name");
+  await input.fill(name);
+  await input.press("Enter");
+  await expect(draft.getByTestId("draft-element-name")).toContainText(name);
+}
+
 /** Marks a screen reviewed through the API (on `platform`; needed when the project checks both). */
 export async function review(page: Page, slug: string, screenKey: string, platform?: Platform) {
   const res = await page.request.post(`/api/p/${slug}/s/${screenKey}/reviewed`, { headers: { origin: ORIGIN }, data: { reviewed: true, platform } });
@@ -163,6 +172,16 @@ export async function pasteImage(page: Page, width: number, height: number, fill
 export async function download(page: Page, testId: string) {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId(testId).click()]);
   return { name: dl.suggestedFilename(), text: await readFile(await dl.path(), "utf8") };
+}
+
+/**
+ * Opens a project dashboard and waits until it has hydrated (its journey card fetches `/journey` on mount): a click
+ * right after the server render can be lost while React hydrates the page.
+ */
+export async function gotoDashboard(page: Page, url: string) {
+  const mounted = page.waitForResponse((r) => /\/api\/p\/[^/]+\/journey$/.test(new URL(r.url()).pathname));
+  await page.goto(url);
+  await mounted;
 }
 
 /** Waits until the step view shows this screen (the URL changes a moment before the screen renders). */

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { sendTemplateIdSchema } from "@/lib/send/types";
+import { getTeam } from "@/server/auth/team";
 import { ApiError, handle } from "@/server/http";
 import { parseExportFilter } from "@/server/exports/query";
 import { appOrigin } from "@/server/exports/response";
 import { slugParam } from "@/server/route-params";
 import { buildSend } from "@/server/send/sends";
 import { getSendTemplate, templateInfo } from "@/server/send/templates";
+import { hubIssueLinker } from "@/server/services/claude-hub";
 import { requireViewableProject } from "@/server/services/steps";
 
 /**
@@ -23,6 +25,9 @@ export const GET = handle(async (req: Request, { params }: RouteContext<"/api/p/
   const onlyNew = raw === null || raw === "" ? template.onlyNew : raw === "true";
   const filter = parseExportFilter(search);
   const groupByFeature = search.get("groupByFeature") === "true";
-  const { text, numbers } = await buildSend(project, template, filter, onlyNew, appOrigin(req), { groupByFeature });
+  const appUrl = appOrigin(req);
+  // B17: Fix in Cursor tasks link the hub issue page for the team while the hub is on (the key is team-only).
+  const hubIssueUrl = template.data === "tasks" ? await hubIssueLinker(project, appUrl, await getTeam()) : null;
+  const { text, numbers } = await buildSend(project, template, filter, onlyNew, appUrl, { groupByFeature, hubIssueUrl });
   return NextResponse.json({ template: templateInfo(template), onlyNew, text, numbers }, { headers: { "cache-control": "no-store" } });
 });

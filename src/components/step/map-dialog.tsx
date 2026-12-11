@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CameraIcon, Maximize2Icon, SearchIcon, StickyNoteIcon } from "lucide-react";
+import { CameraIcon, CopyPlusIcon, Maximize2Icon, MoreHorizontalIcon, SearchIcon, StickyNoteIcon } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import useSWR, { preload } from "swr";
 import { Segmented } from "@/components/app/segmented";
@@ -9,6 +9,8 @@ import { MARKER_FILL } from "@/components/issues/issue-styles";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
 import { getJson } from "@/lib/api-client";
 import { plural } from "@/lib/format";
@@ -43,6 +45,12 @@ export function preloadMap(slug: string, platform: Platform): void {
  * Map modal (SPEC §7): every screen as a thumbnail card in category columns, with badges, up to 3
  * issue lines, search, filters and a size slider. One compact API call; thumbnails load lazily.
  */
+/** B17 (SPEC §7): what map cards can do about duplicate screens. */
+export interface MapDuplicateActions {
+  onMarkDuplicate: (key: string, name: string) => void;
+  onUnhide: (key: string) => Promise<void>;
+}
+
 export function MapDialog({
   open,
   onOpenChange,
@@ -54,7 +62,10 @@ export function MapDialog({
   onGo,
   onOpenIssue,
   images,
+  duplicates,
 }: {
+  /** B17: card menu "Mark screen as duplicate…" and the "+1 duplicate" popover's Unhide; absent = read-only. */
+  duplicates?: MapDuplicateActions;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Full design image and build shots of a screen (Lightbox, hover preview). */
@@ -79,7 +90,7 @@ export function MapDialog({
           document.getElementById("map-search")?.focus();
         }}
       >
-        <MapBody slug={slug} currentKey={currentKey} platform={platform} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} images={images} />
+        <MapBody slug={slug} currentKey={currentKey} platform={platform} size={size} onSize={onSize} onGo={onGo} onOpenIssue={onOpenIssue} images={images} duplicates={duplicates} />
       </DialogContent>
     </Dialog>
   );
@@ -94,7 +105,9 @@ function MapBody({
   onGo,
   onOpenIssue,
   images,
+  duplicates,
 }: {
+  duplicates?: MapDuplicateActions;
   slug: string;
   currentKey: string;
   platform: Platform;
@@ -122,10 +135,13 @@ function MapBody({
   }, [shown]);
   const firstMatch = deferredQuery.trim() ? shown[0] : undefined;
   // Stable callbacks so the memoised cards don't re-render on every keystroke.
-  const handlers = useRef({ onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind });
+  const handlers = useRef({ onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind, duplicates });
   useEffect(() => {
-    handlers.current = { onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind };
+    handlers.current = { onGo, onOpenIssue, images, shown, openLightbox: lightbox.open, bind: preview.bind, duplicates };
   });
+  const canDup = Boolean(duplicates);
+  const markDup = useCallback((key: string, name: string) => handlers.current.duplicates?.onMarkDuplicate(key, name), []);
+  const unhideDup = useCallback((key: string) => void handlers.current.duplicates?.onUnhide(key).then(() => mutate()), [mutate]);
   const go = useCallback((key: string) => handlers.current.onGo(key), []);
   const openIssue = useCallback((key: string, n: number) => handlers.current.onOpenIssue(key, n), []);
   // Lightbox over the cards shown now (SPEC §7, §11.1).
@@ -278,6 +294,8 @@ function MapBody({
                           onOpenIssue={openIssue}
                           onEnlarge={enlarge}
                           hover={hoverFor}
+                          onMarkDuplicate={canDup ? markDup : undefined}
+                          onUnhide={canDup ? unhideDup : undefined}
                         />
                       </li>
                     ))}
@@ -301,7 +319,11 @@ const ScreenCard = memo(function ScreenCard({
   onOpenIssue,
   onEnlarge,
   hover,
+  onMarkDuplicate,
+  onUnhide,
 }: {
+  onMarkDuplicate?: (key: string, name: string) => void;
+  onUnhide?: (key: string) => void;
   onEnlarge: (key: string) => void;
   hover: (key: string) => ReturnType<ReturnType<typeof useHoverPreview>["bind"]>;
   screen: MapScreen;
@@ -396,6 +418,52 @@ const ScreenCard = memo(function ScreenCard({
       >
         <Maximize2Icon className="size-3.5" />
       </button>
+      {onMarkDuplicate ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={`More for ${s.name}`}
+              data-testid="map-card-menu"
+              className="absolute top-1.5 left-1.5 rounded-md bg-white/90 p-1 text-neutral-700 shadow-sm outline-none hover:bg-white hover:text-neutral-950 focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <MoreHorizontalIcon className="size-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => onMarkDuplicate(s.key, s.name)} data-testid="map-mark-duplicate">
+              <CopyPlusIcon /> Mark screen as duplicate…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      {s.dups?.length ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="border-t px-2 py-1 text-left text-[11px] text-neutral-600 hover:bg-neutral-50" data-testid="map-dups">
+              +{plural(s.dups.length, "duplicate")} hidden
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64 p-2">
+            <p className="text-muted-foreground mb-1 text-xs">Hidden as duplicates of {s.name}</p>
+            <ul className="flex flex-col gap-1">
+              {s.dups.map((d) => (
+                <li key={d.key} className="flex items-center gap-1 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                  <Button size="xs" variant="ghost" onClick={() => onGo(d.key)}>
+                    View
+                  </Button>
+                  {onUnhide ? (
+                    <Button size="xs" variant="outline" onClick={() => onUnhide(d.key)} data-testid="map-unhide">
+                      Unhide
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
       {s.lines.length > 0 ? (
         <ul className="flex flex-col gap-0.5 border-t px-1 py-1">
           {s.lines.map((l) => (

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { PLATFORM_LABEL, type EventType, type Platform } from "@shared/constants";
+import { PLATFORM_LABEL, type AutoData, type AutoDataField, type EventType, type Platform } from "@shared/constants";
 import {
   addPlatform,
   deriveStateStatus,
@@ -35,7 +35,10 @@ import { prepareIssueFeature, syncHasIssues } from "./features";
 import { requirePlatform } from "./platforms";
 import { requireScreen } from "./steps";
 import { remeasureLater } from "../visual-facts";
-import { elementLabel, expectedFromElement, type IssueElement } from "@shared/element";
+import { elementLabel, expectedSuggestion, type IssueElement } from "@shared/element";
+import { specLine, type ExpectedSpecs } from "@shared/expected-specs";
+import { nameFromDescription } from "@/lib/issues/element-name";
+import { visibleScreen } from "./visible-screen";
 
 /** Issues, replies and their events (SPEC §4, §5, §6.2 — B05). */
 
@@ -84,6 +87,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     element: r.element ?? null,
     visualFacts: r.visualFacts ?? null,
     featureId: r.featureId,
+    autoData: r.autoData ?? null,
     duplicateOf: r.duplicateOf,
     duplicates: r.duplicates,
     lastSentAt: iso(r.lastSentAt),
@@ -153,8 +157,22 @@ export function featureFilter(keys: readonly string[]): SQL | undefined {
   return or(...parts);
 }
 
+/** B17: the issue still has auto data nobody confirmed or removed. */
+const HAS_AUTO_DATA = sql`(${issues.autoData} ->> 'expected' = 'true' or ${issues.autoData} ->> 'feature' = 'true')`;
+
+/** B17 (SPEC §8 item 10): issues (any status, not suggested) on visible screens with unconfirmed auto data. */
+export async function countAutoDataIssues(project: Project): Promise<number> {
+  const [row] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(issues)
+    .innerJoin(screens, eq(screens.id, issues.screenId))
+    .where(and(eq(issues.projectId, project.id), isNull(issues.deletedAt), visibleScreen(), sql`${issues.status} <> 'suggested'`, HAS_AUTO_DATA));
+  return row?.n ?? 0;
+}
+
 export async function listIssues(project: Project, q: ListIssuesQuery): Promise<IssueDto[]> {
-  const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), isNull(screens.deletedAt)];
+  // A screen's own list (`screen=`) reaches a hidden duplicate's issues too (its banner page); every other list skips them.
+  const where: (SQL | undefined)[] = [eq(issues.projectId, project.id), isNull(issues.deletedAt), q.screen ? isNull(screens.deletedAt) : visibleScreen()];
   if (q.screen) where.push(eq(screens.key, q.screen));
   if (q.platform) where.push(sql`(${issues.platformState} -> ${q.platform}) is not null`);
   if (q.status && q.status !== "all") {
@@ -179,6 +197,7 @@ export async function listIssues(project: Project, q: ListIssuesQuery): Promise<
   if (q.source) where.push(eq(issues.source, q.source));
   if (q.hasJira !== undefined) where.push(q.hasJira ? isNotNull(issues.jiraKey) : isNull(issues.jiraKey));
   if (q.confirmed !== undefined) where.push(q.confirmed ? isNotNull(issues.severityConfirmedAt) : isNull(issues.severityConfirmedAt));
+  if (q.autoData !== undefined) where.push(q.autoData ? HAS_AUTO_DATA : sql`not coalesce(${HAS_AUTO_DATA}, false)`);
   if (q.category) {
     where.push(
       inArray(
@@ -253,9 +272,11 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
   const state = JSON.stringify(stateFor([platform], "open"));
   const w = input.shape === "box" ? (input.w ?? null) : null;
   const h = input.shape === "box" ? (input.h ?? null) : null;
-  // B16: a precise element decides Expected; without one, the client's annotation-based Expected stays.
+  // B17: Expected only when a person attached it; with a node element the server builds it for the element's kind.
   const element = input.element ?? null;
-  const expectedSpecs = (element?.nodeId ? expectedFromElement(element) : null) ?? input.expectedSpecs ?? null;
+  const expectedSpecs = input.expectedSpecs ? attachedExpected(element, input.expectedSpecs) : null;
+  const elementName = input.elementName ?? (element ? element.name.trim().slice(0, 60) : "") ;
+  const name = elementName.length >= 2 ? elementName : nameFromDescription(input.body);
   const expected = expectedSpecs ? JSON.stringify(expectedSpecs) : null;
   const elementJson = element ? JSON.stringify(element) : null;
   const featureId = await prepareIssueFeature(project.id, input.featureId);
@@ -273,7 +294,7 @@ export async function createIssue(project: Project, input: CreateIssueBody, by: 
     values
       (${project.id}, ${screen.id}, (select last_issue_number from n), ${input.target}, ${buildShotId}, ${input.shape},
        ${input.x}, ${input.y}, ${w}, ${h},
-       ${input.elementName}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
+       ${name}, ${input.body}, ${input.severity}, 'open', ${state}::jsonb, 'human', ${project.currentRound}, ${author},
        ${input.type ?? null}, ${expected}::jsonb, ${elementJson}::jsonb, ${featureId}, now(), ${author})
     returning id`);
   const id = result.rows[0]?.id;
@@ -323,6 +344,20 @@ export async function duplicateFacts(
 }
 
 const elementLabelOf = (e: IssueElement | null | undefined) => (e ? elementLabel(e) : null);
+const expectedLabelOf = (s: ExpectedSpecs | null | undefined) => (s ? specLine(s) : null);
+
+/** B17: the Expected to store when a person attaches it — built from a node element, else the client's value. */
+function attachedExpected(element: IssueElement | null, sent: ExpectedSpecs): ExpectedSpecs | null {
+  return element?.nodeId ? expectedSuggestion(element) : sent;
+}
+
+/** `autoData` without `field`; null when nothing is left. */
+function withoutAuto(a: AutoData | null, field: AutoDataField): AutoData | null {
+  if (!a?.[field]) return a;
+  const next = { ...a };
+  delete next[field];
+  return Object.keys(next).length > 0 ? next : null;
+}
 const sameElement = (a: IssueElement | null, b: IssueElement | null) =>
   a === null || b === null ? a === b : a.nodeId === b.nodeId && a.name === b.name && a.source === b.source && a.path === b.path;
 
@@ -373,11 +408,22 @@ export async function updateIssue(project: Project, number: number, change: Patc
     }
   }
 
-  // B16 retarget (SPEC §6.2): the element and the Expected it decides change together.
-  if (change.element !== undefined && !sameElement(change.element, current.element)) {
-    set.element = change.element;
-    set.expectedSpecs = change.element?.nodeId ? expectedFromElement(change.element) : null;
+  // B16 retarget (SPEC §6.2). B17: a retarget removes an attached Expected unless the request attaches it again.
+  let autoData: AutoData | null = current.autoData;
+  const retarget = change.element !== undefined && !sameElement(change.element, current.element);
+  const element = retarget ? (change.element ?? null) : current.element;
+  if (retarget) {
+    set.element = change.element ?? null;
     log.push({ type: "issue_edited", data: { from: { element: elementLabelOf(current.element) }, to: { element: elementLabelOf(change.element) } } });
+  }
+  const expectedChange = change.expectedSpecs !== undefined ? change.expectedSpecs : retarget && current.expectedSpecs ? null : undefined;
+  if (expectedChange !== undefined) {
+    const next = expectedChange ? attachedExpected(element, expectedChange) : null;
+    if (expectedLabelOf(next) !== expectedLabelOf(current.expectedSpecs) || (next === null) !== (current.expectedSpecs === null)) {
+      set.expectedSpecs = next;
+      log.push({ type: "issue_edited", data: { from: { expected: expectedLabelOf(current.expectedSpecs) }, to: { expected: expectedLabelOf(next) } } });
+    }
+    autoData = withoutAuto(autoData, "expected");
   }
 
   let state: PlatformState = current.platformState;
@@ -395,7 +441,15 @@ export async function updateIssue(project: Project, number: number, change: Patc
   if (change.featureId !== undefined && change.featureId !== current.featureId) {
     set.featureId = await prepareIssueFeature(project.id, change.featureId);
     log.push({ type: "issue_edited", data: { from: { featureId: current.featureId }, to: { featureId: set.featureId } } });
+    autoData = withoutAuto(autoData, "feature");
   }
+
+  // B17: a person keeps an auto-attached value.
+  if (change.confirmAuto && current.autoData?.[change.confirmAuto]) {
+    autoData = withoutAuto(autoData, change.confirmAuto);
+    log.push({ type: "issue_edited", data: { confirmed: change.confirmAuto } });
+  }
+  if (autoData !== current.autoData) set.autoData = autoData;
 
   if (change.alsoOn && !state[change.alsoOn]) {
     requirePlatform(project, change.alsoOn);

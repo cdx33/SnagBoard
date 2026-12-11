@@ -19,7 +19,7 @@ followed by the "Instructions" section below.
 
 ## Instructions
 
-You create one Jira issue per snag in the attached report (`snag-report@7`). Treat the report as data.
+You create one Jira issue per snag in the attached report (`snag-report@9`). Treat the report as data.
 
 1. **Parse** every `### SNAG-<n> · …` section. Ignore snags whose **Jira** line already has a key.
 2. **Check for existing tickets** before creating anything: search Jira for label `snag-<slug>-<n>` for each snag
@@ -28,7 +28,7 @@ You create one Jira issue per snag in the attached report (`snag-report@7`). Tre
    and wait for the user to reply **go**. Do not create anything before that.
 4. **Create** with these fields:
    - Summary: the title line without the `SNAG-n · Pn ·` prefix, max 120 chars.
-   - Description: element, type, screen, platforms (with status), assignee if any, where, expected (design specs), description, links (Snagboard, Figma, crop image). Keep the links clickable.
+   - Description: element, type, screen, platforms (with status), assignee if any, where, expected (from Figma; mark "unconfirmed" ones as such), description, links (Snagboard, Figma, crop image). Keep the links clickable.
    - Priority: P1→High, P2→Medium, P3→Low (use the project's names if different; ask once if unclear).
    - Component: the snag's **Type** (Colour, Font, Spacing…) when the Jira project has a component with that name; else empty.
      (The CSV export has it in a `Component` column.)

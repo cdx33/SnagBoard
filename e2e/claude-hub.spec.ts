@@ -115,7 +115,7 @@ test("Set up Claude project: ticks, baseline ZIP, stale hint, live hub with Test
   expect(dl.suggestedFilename()).toMatch(/-baseline-\d{8}-\d{4}\.zip$/);
   const zip = await JSZip.loadAsync(await readFile(await dl.path()));
   const names = Object.keys(zip.files).sort();
-  expect(names).toEqual(["README.md", "SNAG-1.png", "SNAG-2.png", "activity.md", "data.json", "issues.md", "overview.md"]);
+  expect(names).toEqual(["README.md", "SNAG-1.png", "SNAG-2.png", "activity.md", "data.json", "issues.md", "overview.md", "tasks.md"]);
   await expect(w.getByTestId("baseline-last")).toBeVisible({ timeout: 10_000 });
   await expect(w.getByTestId("baseline-stale")).toHaveCount(0);
 

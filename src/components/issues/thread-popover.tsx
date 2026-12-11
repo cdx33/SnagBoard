@@ -2,7 +2,7 @@
 
 import { DuplicateControl } from "./duplicate-control";
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, ImageIcon, Maximize2Icon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, ImageIcon, Maximize2Icon, PencilIcon, PlusIcon, RotateCcwIcon, SendIcon, Share2Icon, Trash2Icon, WrenchIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -17,12 +17,13 @@ import { getJson, postJson, requestJson } from "@/lib/api-client";
 import { formatAgo, formatDateTime } from "@/lib/format";
 import { entryOn, isOnPlatform } from "@/lib/issues/platforms";
 import { STATUS_LABEL } from "@/lib/issues/rules";
-import { elementNameSchema, issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
+import { issueBodySchema, replyTextSchema } from "@/lib/issues/schemas";
+import { nameFromDescription } from "@/lib/issues/element-name";
 import { issuePath, type IssueDto, type IssueWithReplies, type ReplyDto } from "@/lib/issues/types";
 import { figmaNodeUrl } from "@shared/design-context";
 import type { DesignNode } from "@shared/design-tree";
-import { elementFromNode, parentText, specText, type IssueElement } from "@shared/element";
-import { specLine } from "@shared/expected-specs";
+import { expectedSuggestion, parentText, specText, type IssueElement } from "@shared/element";
+import { specLine, type ExpectedSpecs } from "@shared/expected-specs";
 import { figmaFrameUrl } from "@/lib/step/types";
 import { ElementBreadcrumb } from "./element-breadcrumb";
 import { platformFactsText } from "@shared/visual-facts";
@@ -30,6 +31,7 @@ import { copyImage } from "@/lib/clipboard";
 import { Lightbox, useLightbox } from "@/components/images/lightbox";
 import { AnchoredPopover } from "./draft-popover";
 import { FeatureSelect, type FeatureChoice } from "./feature-select";
+import { AutoDataChip, ElementChip, ExpectedChip, nodeElement } from "./issue-form";
 import { TypeChip, TypeChips } from "./issue-type";
 import { IssueTimeline } from "./issue-timeline";
 import { JIRA_CHIP, SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
@@ -37,6 +39,14 @@ import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
 import { jiraUrl } from "@/lib/jira";
 import { templateTitle } from "@/lib/send/titles";
 import type { ScreenIssues } from "./use-screen-issues";
+
+type EditState = {
+  elementName: string;
+  body: string;
+  element: IssueElement | null;
+  expectedSpecs: ExpectedSpecs | null;
+  error: string | null;
+};
 
 const cmdEnter = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -76,6 +86,7 @@ export function ThreadPopover({
   assignees,
   features,
   onSend,
+  onFixInCursor,
   nodes = null,
   figma = null,
 }: {
@@ -100,12 +111,14 @@ export function ThreadPopover({
   /** Features the issue can be linked to (empty: no picker). */
   features: readonly FeatureChoice[];
   onSend: (issue: IssueDto) => void;
+  /** B17: opens Fix in Cursor for this issue. */
+  onFixInCursor?: (issue: IssueDto) => void;
   /** The screen's design tree (B16): retarget from the breadcrumb while editing. */
   nodes?: readonly DesignNode[] | null;
   /** "Open in Figma": the project's file and the screen's frame. */
   figma?: { fileKey: string; frameNodeId: string | null } | null;
 }) {
-  const ids = { element: useId(), body: useId(), reply: useId(), assignee: useId(), list: useId() };
+  const ids = { body: useId(), reply: useId(), assignee: useId(), list: useId() };
   const cardView = useLightbox();
   const [assignee, setAssignee] = useState(issue.assignee ?? "");
   const [seenAssignee, setSeenAssignee] = useState(issue.assignee);
@@ -126,7 +139,7 @@ export function ThreadPopover({
   const multi = platforms.length > 1;
   const here = entryOn(issue, platform);
   const others = platforms.filter((p) => p !== platform);
-  const [editing, setEditing] = useState<{ elementName: string; body: string; element: IssueElement | null; error: string | null } | null>(null);
+  const [editing, setEditing] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
@@ -141,7 +154,8 @@ export function ThreadPopover({
 
   const dirty =
     reply.trim() !== "" ||
-    (editing !== null && (editing.elementName !== issue.elementName || editing.body !== issue.body || editing.element !== issue.element));
+    (editing !== null &&
+      (editing.elementName !== issue.elementName || editing.body !== issue.body || editing.element !== issue.element || editing.expectedSpecs !== issue.expectedSpecs));
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -154,18 +168,28 @@ export function ThreadPopover({
     if (fresh && fresh.version > issue.version) refreshRow(fresh);
   }, [fresh, issue.version, refreshRow]);
 
+  const startEdit = () =>
+    setEditing({ elementName: issue.elementName, body: issue.body, element: issue.element, expectedSpecs: issue.expectedSpecs, error: null });
+
   const saveEdit = () => {
     if (!editing || saving) return;
-    const element = elementNameSchema.safeParse(editing.elementName);
     const body = issueBodySchema.safeParse(editing.body);
-    if (!element.success || !body.success) {
-      const message = (!element.success ? element.error : body.error)?.issues[0]?.message ?? "Check the fields";
-      setEditing({ ...editing, error: message });
+    if (!body.success) {
+      setEditing({ ...editing, error: body.error.issues[0]?.message ?? "Describe the issue" });
       return;
     }
+    // B17: the stored name follows the element chip — the node's / typed name, else the description's first words.
+    const element = editing.element;
+    const name = element ? element.name.trim().slice(0, LIMITS.elementName.max) : editing.elementName.trim() || nameFromDescription(body.data);
+    const elementName = name.length >= LIMITS.elementName.min ? name : nameFromDescription(body.data);
     setSaving(true);
     actions
-      .edit(issue, { elementName: element.data, body: body.data, ...(editing.element !== issue.element ? { element: editing.element } : {}) })
+      .edit(issue, {
+        elementName,
+        body: body.data,
+        ...(element !== issue.element ? { element } : {}),
+        ...(editing.expectedSpecs !== issue.expectedSpecs ? { expectedSpecs: editing.expectedSpecs } : {}),
+      })
       .then(() => setEditing(null))
       // On a conflict the row is already refreshed; the typed text stays in the form.
       .catch(() => undefined)
@@ -302,37 +326,38 @@ export function ThreadPopover({
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
           {editing ? (
-            <div className="flex flex-col gap-2" onKeyDown={cmdEnter(saveEdit)}>
-              <Label htmlFor={ids.element}>Element</Label>
-              <Input
-                id={ids.element}
-                autoFocus
-                maxLength={60}
-                value={editing.elementName}
-                onChange={(e) => setEditing({ ...editing, elementName: e.target.value, error: null })}
+            <div className="flex flex-col gap-2" onKeyDown={cmdEnter(saveEdit)} data-testid="issue-edit">
+              <ElementChip
+                element={editing.element}
+                name={editing.element ? "" : editing.elementName}
+                nodes={nodes}
+                suggestions={[]}
+                testId="edit-element"
+                onRetarget={(i) => {
+                  if (!nodes) return;
+                  setEditing({ ...editing, element: nodeElement(nodes, i, editing.element), expectedSpecs: null, error: null });
+                }}
+                onPick={(pick) => setEditing({ ...editing, element: pick.element, elementName: pick.name, expectedSpecs: null, error: null })}
               />
-              {editing.element?.nodeId ? (
-                <ElementBreadcrumb
-                  element={editing.element}
-                  nodes={nodes}
-                  testId="edit-element"
-                  onPick={(i) => {
-                    if (!nodes) return;
-                    const next = elementFromNode(nodes, i, "picker", editing.element?.approx ?? false);
-                    const untouched = editing.elementName === (editing.element?.name.slice(0, 60) ?? "");
-                    setEditing({ ...editing, element: next, elementName: untouched ? next.name.slice(0, 60) : editing.elementName, error: null });
-                  }}
-                />
-              ) : null}
-              <Label htmlFor={ids.body}>What&apos;s wrong</Label>
+              <Label htmlFor={ids.body}>Describe the issue</Label>
               <Textarea
                 id={ids.body}
+                autoFocus
                 rows={4}
                 maxLength={2000}
                 value={editing.body}
                 onChange={(e) => setEditing({ ...editing, body: e.target.value, error: null })}
                 className="max-h-56 resize-y"
               />
+              <div className="flex flex-wrap gap-1.5">
+                <ExpectedChip
+                  attached={editing.expectedSpecs}
+                  suggestion={expectedSuggestion(editing.element)}
+                  onAttach={() => setEditing({ ...editing, expectedSpecs: expectedSuggestion(editing.element) })}
+                  onRemove={() => setEditing({ ...editing, expectedSpecs: null })}
+                  testId="edit-expected"
+                />
+              </div>
               {editing.error ? (
                 <p role="alert" className="text-destructive text-xs">
                   {editing.error}
@@ -359,7 +384,7 @@ export function ThreadPopover({
                     size="icon-xs"
                     className="ml-auto shrink-0"
                     aria-label="Edit"
-                    onClick={() => setEditing({ elementName: issue.elementName, body: issue.body, element: issue.element, error: null })}
+                    onClick={startEdit}
                   >
                     <PencilIcon />
                   </Button>
@@ -369,11 +394,30 @@ export function ThreadPopover({
                 {issue.body}
               </p>
               {issue.element?.nodeId ? <ElementFacts element={issue.element} figma={figma} /> : null}
-              {issue.expectedSpecs && !issue.element?.nodeId ? (
-                <p className="text-muted-foreground text-xs" data-testid="issue-expected">
-                  <span className="font-medium text-neutral-700">Expected:</span> {specLine(issue.expectedSpecs)}
-                </p>
-              ) : null}
+              {issue.expectedSpecs && issue.autoData?.expected ? (
+                <AutoDataChip
+                  label="Expected"
+                  value={specLine(issue.expectedSpecs)}
+                  readOnly={readOnly}
+                  testId="issue-expected-auto"
+                  onConfirm={() => quiet(actions.confirmAuto(issue, "expected"))}
+                  onRemove={() => quiet(actions.setExpected(issue, null))}
+                />
+              ) : (
+                <div className="flex flex-wrap" data-testid="issue-expected-wrap">
+                  <ExpectedChip
+                    attached={issue.expectedSpecs}
+                    suggestion={issue.status === "suggested" ? null : expectedSuggestion(issue.element)}
+                    disabled={readOnly}
+                    onAttach={() => {
+                      const next = expectedSuggestion(issue.element);
+                      if (next) quiet(actions.setExpected(issue, next));
+                    }}
+                    onRemove={() => quiet(actions.setExpected(issue, null))}
+                    testId="issue-expected"
+                  />
+                </div>
+              )}
               <MeasuredFacts issue={issue} platforms={platforms} />
               <p className="text-muted-foreground text-xs">{meta.join(" · ")}</p>
               {multi ? (
@@ -415,7 +459,16 @@ export function ThreadPopover({
           )}
 
           <DuplicateControl slug={slug} issue={issue} readOnly={readOnly} onMark={(to) => actions.markDuplicate(issue, to)} />
-          {issue.status !== "suggested" ? (
+          {issue.status !== "suggested" && issue.featureId && issue.autoData?.feature ? (
+            <AutoDataChip
+              label="Feature"
+              value={features.find((f) => f.id === issue.featureId)?.name ?? "a feature"}
+              readOnly={readOnly}
+              testId="issue-feature-auto"
+              onConfirm={() => quiet(actions.confirmAuto(issue, "feature"))}
+              onRemove={() => quiet(actions.setFeature(issue, null))}
+            />
+          ) : issue.status !== "suggested" ? (
             <FeatureSelect
               value={issue.featureId}
               choices={features}
@@ -543,6 +596,13 @@ export function ThreadPopover({
                 {issue.status !== "suggested" && issue.number !== 0 ? (
                   <Button size="xs" variant="outline" onClick={() => onSend(issue)} className="shrink-0">
                     <Share2Icon /> Send to…
+                  </Button>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                {issue.status !== "suggested" && issue.number !== 0 && onFixInCursor ? (
+                  <Button size="xs" variant="outline" onClick={() => onFixInCursor(issue)} data-testid="fix-in-cursor">
+                    <WrenchIcon /> Fix in Cursor…
                   </Button>
                 ) : null}
               </div>

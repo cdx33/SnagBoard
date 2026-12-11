@@ -1,7 +1,7 @@
 import { elementPlain } from "@shared/element";
 import { ISSUE_TYPE_LABEL, PLATFORM_LABEL, SEVERITY_TO_JIRA_PRIORITY } from "@shared/constants";
 import { isOnPlatform } from "@/lib/issues/platforms";
-import { cropUrl, featureLabel, featureText, issueTitle, issueUrl, jiraLabel, linkPlatform, platformsText, snagId, whereText } from "./format";
+import { cropUrl, expectedLabel, featureLabel, featureText, issueTitle, issueUrl, jiraLabel, linkPlatform, platformsText, snagId, whereText } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
 /** `export.csv` — Jira CSV import (SPEC §9). UTF-8 with BOM, RFC 4180 quoting, CRLF line ends. */
@@ -47,7 +47,7 @@ function description(d: ExportDataset, i: ExportIssue, screen: ExportScreen | un
   const lines = [...(element.length ? element : [`Element: ${i.elementName}`]), `Platforms: ${platformsText(i)}`, `Where: ${whereText(i)}`];
   if (i.assignee) lines.push(`Assignee: ${i.assignee}`);
   if (i.feature) lines.push(`Feature: ${featureText(i.feature)}`);
-  if (i.expected) lines.push(`Expected (design specs): ${i.expected}`);
+  if (i.expected) lines.push(`${expectedLabel(i)}: ${i.expected}`);
   if (i.measured) lines.push(`Measured: ${i.measured}`);
   lines.push(`Severity: ${i.severity} · Round created: ${i.roundCreated}`, "", i.body.trim(), "", `Snagboard: ${issueUrl(d, i.screenKey, i.number, p)}`);
   if (screen) lines.push(`Figma: ${screen.figmaLink}`);

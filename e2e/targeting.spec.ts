@@ -101,7 +101,7 @@ test("Ctrl+click goes one level deeper, Alt+click to the parent, Esc cancels", a
   await page.mouse.click(p.x, p.y);
   await page.keyboard.up("Alt");
   await expect(draft.getByTestId("draft-element")).toContainText("Add button");
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("Add button");
+  await expect(draft.getByTestId("draft-element").locator('[aria-current="true"]')).toHaveText("Add button");
   await page.keyboard.press("Escape");
   await expect(draft).toHaveCount(0);
 });
@@ -111,19 +111,22 @@ test("comment on the icon inside the button: the thread shows the element and Op
   const p = await onIcon(page);
   await page.mouse.click(p.x, p.y);
   const draft = page.getByRole("dialog", { name: "New comment" });
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("ic_heart");
+  await expect(draft.getByTestId("draft-element").locator('[aria-current="true"]')).toHaveText("ic_heart");
   await expect(draft.getByTestId("draft-element")).toContainText("(icon · 24×24)");
-  await expect(draft.getByTestId("draft-element-spec")).toContainText("fill #FFFFFF");
-  // The breadcrumb retargets to an ancestor (the pre-filled name follows).
+  // B17: the spec is only offered ("+ Expected: …", per kind — an icon gets size + colour, never a font).
+  await expect(draft.getByTestId("draft-expected-suggestion")).toContainText("24×24 · fill #FFFFFF");
+  await expect(draft.getByTestId("draft-expected")).toHaveCount(0);
+  // The breadcrumb retargets to an ancestor.
   await draft.getByRole("button", { name: "Add button" }).click();
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("Add button");
+  await expect(draft.getByTestId("draft-element").locator('[aria-current="true"]')).toHaveText("Add button");
   await expect(draft.getByTestId("draft-element")).toContainText("(container · 200×48)");
+  await expect(draft.getByTestId("draft-expected-suggestion")).toContainText("200×48 · background #542338");
   await page.keyboard.press("Escape");
   await expect(draft).toHaveCount(0);
   const again = await onIcon(page);
   await page.mouse.click(again.x, again.y);
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("ic_heart");
-  await draft.getByLabel("What's wrong").fill("Heart icon is grey in the app; design is white");
+  await expect(draft.getByTestId("draft-element").locator('[aria-current="true"]')).toHaveText("ic_heart");
+  await draft.getByLabel("Describe the issue").fill("Heart icon is grey in the app; design is white");
   await draft.getByRole("button", { name: /^Save/ }).click();
 
   await expect(page.locator('[data-issue-marker="1"]')).toBeVisible({ timeout: 15_000 });
@@ -187,7 +190,7 @@ test("on the build shot: approximate without alignment, via alignment once align
   await expect(page.getByTestId("build-target-outline").getByTestId("inspect-label")).toContainText("via alignment");
   await page.mouse.click(q.x, q.y);
   await expect(draft.getByTestId("draft-element")).toContainText("via alignment");
-  await expect(draft.getByLabel("Element", { exact: true })).toHaveValue("ic_heart");
+  await expect(draft.getByTestId("draft-element").locator('[aria-current="true"]')).toHaveText("ic_heart");
   await page.keyboard.press("Escape");
 });
 

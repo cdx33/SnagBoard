@@ -6,12 +6,13 @@ import { visualFactsSchema } from "./visual-facts";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@7` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * Machine-readable export — `snag-export@8` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
  * @4 = issue `feature` + project `features[]`, B11;
  * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14;
- * @7 = issue `element` + `links.figmaNode`, B16). Served by `GET /api/p/[slug]/export.json`.
+ * @7 = issue `element` + `links.figmaNode`, B16;
+ * @8 = issue `expectedConfirmed` + `autoData`, `hiddenScreens[]`, B17). Served by `GET /api/p/[slug]/export.json`.
  */
-export const EXPORT_FORMAT = "snag-export@7";
+export const EXPORT_FORMAT = "snag-export@8";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -89,10 +90,14 @@ export const exportIssueSchema = z.object({
   source: z.enum(ISSUE_SOURCES),
   elementName: z.string(),
   body: z.string(),
-  /** Intended font and colour of the text layer under the pin/box, when there is one. */
+  /** The attached Expected as one line (B17: only when attached; no computed fallback). */
   expected: z.string().nullable(),
-  /** B10: the annotated element the issue was created over (frame px), when stored. */
+  /** B17: false while `expected` is auto data, not confirmed by a person ("Expected (unconfirmed)"). */
+  expectedConfirmed: z.boolean(),
+  /** B10: the attached Expected specs (frame px). B17: per element kind; attached only by a person's click. */
   expectedSpecs: expectedSpecsSchema.nullable(),
+  /** B17: fields attached automatically before B17 and not confirmed yet; null = none. */
+  autoData: z.object({ expected: z.literal(true).optional(), feature: z.literal(true).optional() }).nullable(),
   /** B16: the design node the issue is about, with its spec "from Figma"; null = none (older issues, typed names). */
   element: issueElementSchema.nullable(),
   /** B14: measured on the build shot (SPEC §9.4); null = design-side or not measured yet. */
@@ -209,6 +214,20 @@ export const exportSchema = z.object({
   issues: z.array(exportIssueSchema),
   /** B11: every project feature (not narrowed by the filter). */
   features: z.array(exportFeatureSchema),
+  /** B17: screens hidden as duplicates (SPEC §6.3) — not in `screens`, counts or `issues`. */
+  hiddenScreens: z.array(
+    z.object({
+      key: z.string(),
+      displayName: z.string(),
+      stateLabel: z.string().nullable(),
+      duplicateOf: z.string(),
+      duplicateOfName: z.string(),
+      note: z.string().nullable(),
+      markedAt: isoOrNull,
+      markedBy: z.string().nullable(),
+      stepUrl: z.string(),
+    }),
+  ),
 });
 
 export type SnagExport = z.infer<typeof exportSchema>;

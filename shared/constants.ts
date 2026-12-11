@@ -68,8 +68,15 @@ export const EVENT_TYPES = [
   "changes_applied",
   "journey_marked",
   "project_copied",
+  "screen_duplicate_marked",
+  "screen_duplicate_cleared",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/** B17: auto data on an issue (SPEC §4 `autoData`): `true` = attached automatically, not confirmed yet. */
+export const AUTO_DATA_FIELDS = ["expected", "feature"] as const;
+export type AutoDataField = (typeof AUTO_DATA_FIELDS)[number];
+export type AutoData = Partial<Record<AutoDataField, true>>;
 
 /** SPEC §5: allowed status transitions. Anything else → 409. (Reject of a suggestion = soft delete, not a status.) */
 export const ALLOWED_TRANSITIONS: Readonly<Record<IssueStatus, readonly IssueStatus[]>> = {
@@ -95,6 +102,8 @@ export const LIMITS = {
   assignee: { min: 2, max: 40 },
   /** Max issue numbers in one `numbers=` filter or one send. */
   numbersPerRequest: 1000,
+  /** B17: issues in one Fix in Cursor download ZIP (one card image each). */
+  cursorZipIssues: 50,
   elementName: { min: 2, max: 60 },
   issueBody: { min: 3, max: 2000 },
   replyBody: { min: 1, max: 2000 },

@@ -15,7 +15,7 @@ export interface TimelineEvent {
   round: number;
 }
 
-export type TimelineKind = "logged" | "accepted" | "sent" | "jira" | "confirmed" | "fixed" | "verified" | "wont_fix" | "reopened" | "still_there";
+export type TimelineKind = "logged" | "accepted" | "sent" | "jira" | "confirmed" | "fixed" | "verified" | "wont_fix" | "reopened" | "still_there" | "moved";
 
 export interface TimelineStep {
   kind: TimelineKind;
@@ -51,6 +51,11 @@ export function buildTimeline(issue: { number: number; roundCreated: number }, l
         if (d.recheck === "still_there") push("still_there", `Still there${on} in round ${e.round}`);
         const to = d.to && typeof d.to === "object" ? (d.to as Record<string, unknown>) : {};
         if (to.severityConfirmed === true) push("confirmed", "Severity confirmed");
+        break;
+      }
+      case "issue_moved": {
+        const fromScreen = d.fromScreen && typeof d.fromScreen === "object" ? (d.fromScreen as Record<string, unknown>) : null;
+        if (fromScreen) push("moved", `Moved from ${typeof fromScreen.name === "string" ? fromScreen.name : "another screen"}`);
         break;
       }
       case "status_changed": {
