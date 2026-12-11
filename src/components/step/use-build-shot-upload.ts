@@ -3,20 +3,24 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mutate } from "swr";
-import { LIMITS, type Platform } from "@shared/constants";
+import type { Platform } from "@shared/constants";
 import { useDisplayName } from "@/hooks/use-display-name";
 import { postJson } from "@/lib/api-client";
 import { withRetry } from "@/lib/retry";
 import { uploadToStorage } from "@/lib/storage-upload";
 import { ASPECT_WARNING, hasAspectWarning } from "@/lib/step/aspect";
-import { buildShotPartPath, buildShotPath, isBuildShotType, type BuildShotType } from "@/lib/step/build-shot";
+import { buildShotPartPath, buildShotPath, type BuildShotType } from "@/lib/step/build-shot";
+import { decodeImage } from "@/lib/stitch/decode";
+import { StitchError } from "@/lib/stitch/errors";
+import { checkImageFile } from "@/lib/stitch/file-gate";
 import type { BuildShotStitch, StitchPart } from "@/lib/stitch/types";
 import type { StepBuildShot, StepScreen } from "@/lib/step/types";
 
+/** The file's pixel size, read by really decoding it (with the stitch decoder's fallbacks). Throws a message naming the file. */
 async function imageSize(file: File): Promise<{ width: number; height: number }> {
-  const bitmap = await createImageBitmap(file);
-  const size = { width: bitmap.width, height: bitmap.height };
-  bitmap.close();
+  const image = await decodeImage(file, { name: file.name, label: file.name || "That file" });
+  const size = { width: image.width, height: image.height };
+  image.dispose();
   return size;
 }
 
@@ -56,23 +60,22 @@ export function useBuildShotUpload({
 
   const run = useCallback(
     async (job: Job, screen: StepScreen, platform: Platform): Promise<boolean> => {
-      const file = job.kind === "file" ? job.file : null;
-      if (file && !isBuildShotType(file.type)) {
-        toast.error("Use a PNG, JPG or WebP image.");
-        return false;
-      }
-      if (file && file.size > LIMITS.buildShotMaxBytes) {
-        toast.error("That image is larger than 15 MB. Use a smaller screenshot.");
-        return false;
+      let file: File | null = null;
+      if (job.kind === "file") {
+        // By content, not by `file.type`: HEIC gets its own message, and a PNG with an empty type is a PNG.
+        const checked = await checkImageFile(job.file);
+        if ("problem" in checked) {
+          toast.error(checked.problem);
+          return false;
+        }
+        file = checked.file;
       }
       setUploading(screen.key);
       try {
         const now = Date.now();
         let body: { url: string; width: number; height: number; stitch?: BuildShotStitch };
         if (file) {
-          const size = await imageSize(file).catch(() => {
-            throw new Error("That file isn't an image we can read.");
-          });
+          const size = await imageSize(file);
           body = { url: await put(buildShotPath(projectId, screen.key, platform, file.type as BuildShotType, now), file, file.type), ...size };
         } else {
           const { upload } = job as Extract<Job, { kind: "stitch" }>;
@@ -101,6 +104,7 @@ export function useBuildShotUpload({
         }
         return true;
       } catch (err) {
+        if (err instanceof StitchError) console.error("[stitch] upload stopped", err);
         toast.error(err instanceof Error && err.message ? err.message : "The upload failed. Try again.");
         return false;
       } finally {

@@ -35,6 +35,12 @@ async function main() {
     const text = await get.text();
     if (!get.ok || text !== body.toString()) throw new Error(`public GET → ${get.status}`);
     console.log("public GET: ok");
+    // A browser reads stored screenshots onto a canvas (re-stitch, colour picker) in CORS mode: the bucket must answer a
+    // cross-origin GET with Access-Control-Allow-Origin (docs/r2-cors.json). Without it a re-stitch can't load its parts.
+    const cors = await fetch(storage.publicUrl(key), { headers: { origin: "https://snagboard.example" } });
+    const allow = cors.headers.get("access-control-allow-origin");
+    console.log(allow ? `CORS GET: ok (access-control-allow-origin: ${allow})` : "CORS GET: MISSING access-control-allow-origin — apply docs/r2-cors.json (npm run storage:cors)");
+    await cors.arrayBuffer();
   } finally {
     const n = await storage.deletePrefix(prefix).catch((e: unknown) => {
       console.error("delete failed:", e instanceof Error ? `${e.name}: ${e.message} ${JSON.stringify((e as { $metadata?: unknown }).$metadata ?? {})}` : e);

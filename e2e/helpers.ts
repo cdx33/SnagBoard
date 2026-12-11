@@ -33,7 +33,13 @@ export async function cleanup(request: APIRequestContext) {
 
 export async function unlock(page: Page) {
   await page.goto("/");
-  await page.getByLabel("Team passcode").fill(passcode);
+  // A fill before hydration (cold dev server, WebKit) is lost and leaves Unlock disabled, and React ignores a refill of the same
+  // value: clear, then fill again until the button is enabled.
+  await expect(async () => {
+    await page.getByLabel("Team passcode").fill("");
+    await page.getByLabel("Team passcode").fill(passcode);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 }
