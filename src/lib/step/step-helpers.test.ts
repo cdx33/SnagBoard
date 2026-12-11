@@ -102,6 +102,9 @@ describe("fit screen zoom", () => {
     expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 1300 }, 932, 32)).toBeCloseTo(0.5);
     // Long screen (> 1.5× the viewport, B18): fit width, scroll vertically.
     expect(fitScreenZoom({ width: 494, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBeCloseTo(1);
+    expect(fitScreenZoom({ width: 300, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBeCloseTo(236 / 430);
+    // … up to 100 % (a wide pane or Overlay doesn't blow the phone up).
+    expect(fitScreenZoom({ width: 1000, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBe(1);
     expect(isLongScreen(1398, 932)).toBe(false);
     expect(isLongScreen(1399, 932)).toBe(true);
     // Small phone in a big pane: scales up (no tiny phone in grey).

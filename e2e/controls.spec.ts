@@ -389,10 +389,13 @@ test("toolbar Zoom: Fit screen by default, − / + / menu, keys + − 0, Fit wid
   expect(932 * short).toBeLessThanOrEqual(pane!.height);
   expect(932 * short).toBeGreaterThan(pane!.height * 0.6);
 
-  // B18: on a long screen (2000 px > 1.5 × 932) Fit fits the width and the design scrolls.
+  // B18: on a long screen (2000 px > 1.5 × 932) Fit fits the width (up to 100 %) and the design scrolls.
   await open(page, PDP);
   await expect(zoomBtn).toContainText("Fit");
-  await expect.poll(async () => 430 * (await zoomOf())).toBeGreaterThan(pane!.width - 64 - 20);
+  const designPane = page.locator('[data-pane="design"]');
+  await expect
+    .poll(async () => (await zoomOf()) - Math.min(1, ((await designPane.evaluate((el) => el.clientWidth)) - 64) / 430))
+    .toBeCloseTo(0, 2);
   const fit = await zoomOf();
   await tool(page, "Zoom in").click();
   await expect.poll(zoomOf).toBeGreaterThan(fit);

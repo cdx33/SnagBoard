@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { mutate } from "swr";
 import { LIMITS, type Platform } from "@shared/constants";
 import { useDisplayName } from "@/hooks/use-display-name";
 import { postJson } from "@/lib/api-client";
@@ -91,6 +92,8 @@ export function useBuildShotUpload({
         }
         const { buildShot } = await postJson<{ buildShot: StepBuildShot }>(`/api/p/${slug}/s/${screen.key}/build-shots`, { ...body, platform });
         onUploaded(screen.key, buildShot);
+        // The History list caches this platform's shots; refetch it (SWR would dedupe a reopen within 2 s).
+        void mutate(`/api/p/${slug}/s/${screen.key}/build-shots?platform=${platform}`);
         if (hasAspectWarning({ width: screen.frameW, height: screen.frameH }, body)) {
           toast.warning(`${ASPECT_WARNING}. Added anyway.`);
         } else {

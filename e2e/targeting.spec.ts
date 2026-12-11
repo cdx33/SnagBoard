@@ -224,9 +224,12 @@ test("an older package (no tree) shows the banner and falls back to named layers
   const banner = page.getByTestId("precise-targeting-banner");
   await expect(banner).toContainText("Re-make the package and Refresh design data for precise element targeting");
   await expect(banner.getByRole("button", { name: "Refresh design data" })).toBeVisible();
-  // Hover falls back to texts and named layers: no tree label.
-  await hover(page, "design", 100 / W, 824 / H);
-  await expect(page.getByTestId("inspect-outline")).toBeVisible();
+  // Hover falls back to texts and named layers: no tree label. (The long screen fits the width, so scroll there first.)
+  await expect(async () => {
+    await scrollToCard(page);
+    await hover(page, "design", 100 / W, 824 / H);
+    await expect(page.getByTestId("inspect-outline")).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByTestId("inspect-label")).toHaveCount(0);
   await banner.getByRole("button", { name: "Hide this tip" }).click();
   await expect(banner).toHaveCount(0);

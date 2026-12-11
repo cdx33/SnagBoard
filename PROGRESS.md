@@ -587,7 +587,10 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   toggle never loses manual seam changes; the saved `stitch` holds the active set.
 - 2026-12-11 · B18 · **Fit on long screens** (user decision): the default Fit (key `0`) fits the width on a screen taller than 1.5× the
   viewport (`isLongScreen`), Fit screen otherwise; a picked zoom still sticks. Sync scroll is unchanged (relative position) and works with
-  stitched shots.
+  stitched shots. Two follow-ups found by the e2e run: long-screen Fit is **capped at 100 %** (Overlay's full-width pane gave 203 %), and
+  the canvas now remembers the scroll position as a fraction and restores it when panes remount (Overlay ↔ side by side, narrow switch,
+  first build shot) or a fit zoom changes with the pane size; before, the build pane came back at the top after Overlay. History is
+  revalidated after a build shot is saved (SWR's 2 s dedupe could show the old list).
 - 2026-12-11 · B18 · **Order**: files of one drop / choice are sorted by name (natural order, `IMG_9` before `IMG_10`), then appended in
   arrival order (paste one after another). A batch that would take the tray over 6 is refused whole ("Stitch up to 6 screenshots").
   1 file without an open tray = a normal upload, as before.
@@ -719,3 +722,8 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   menu, map card; moves issues with shot copy; Undo; map "+n duplicate hidden", dashboard card, banner; hidden from counts,
   navigation, journey, exports with a "Hidden duplicate screens" list). 727 unit + e2e 129 passed (4 opt-in skipped; new
   comment-form, cursor, duplicate-screen specs; dashboard clicks now wait for hydration) on local Postgres; lint + typecheck green.
+- 2026-12-11 · B18 · PR #25 · Stitch 2–6 overlapping screenshots into one long build shot: tray (drop / choose / paste, reorder, remove),
+  in-browser analysis (worker; fixed bars + row-matched overlaps with confidence), preview dialog (seam handles, ↑/↓, Keep sticky bars,
+  low-confidence seams amber), parts + seams saved in `build_shots.stitch` (migration 0014), History "Stitched from N screenshots" +
+  Re-stitch, Duplicate project copies parts; Fit = fit width (≤ 100 %) on long screens, scroll kept across Overlay. Unit + DB tests and
+  e2e (new stitch spec; zoom, targeting specs adapted) on local Postgres; lint + typecheck green.

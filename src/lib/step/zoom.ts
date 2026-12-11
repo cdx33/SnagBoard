@@ -17,7 +17,7 @@ export function fitZoom(paneWidth: number, frameWidth: number, padding: number):
 /**
  * "Fit screen" (default): the first screen-height of the frame (the device viewport for long screens) fits the
  * pane's width and height, so a phone screen uses the space instead of sitting small in grey. A long screen (B18) fits
- * the width and scrolls vertically.
+ * the width, up to 100 %, and scrolls vertically.
  */
 export function fitScreenZoom(
   pane: { width: number; height: number },
@@ -26,7 +26,8 @@ export function fitScreenZoom(
   padding: number,
 ): number {
   const w = Math.max(1, pane.width - padding * 2) / frame.width;
-  if (pane.height <= 0 || isLongScreen(frame.height, viewportHeight)) return clampZoom(w);
+  if (isLongScreen(frame.height, viewportHeight)) return clampZoom(Math.min(w, 1));
+  if (pane.height <= 0) return clampZoom(w);
   const h = Math.max(1, pane.height - padding * 2) / Math.min(frame.height, viewportHeight > 0 ? viewportHeight : frame.height);
   return clampZoom(Math.min(w, h));
 }
