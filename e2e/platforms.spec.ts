@@ -153,7 +153,7 @@ test("Send to… → Copy: template + data; only-new skips what was already sent
 
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("# Create Jira tickets");
-  expect(text).toContain("<!-- snag-report@9 -->");
+  expect(text).toContain("<!-- snag-report@10 -->");
   expect(text).toContain("SNAG-1");
   expect(text).toContain("SNAG-2");
   await expect.poll(async () => (await page.request.get(`/api/p/${slug}/issues/1`).then((r) => r.json())).issue.lastSentTo).toBe("create-jira");

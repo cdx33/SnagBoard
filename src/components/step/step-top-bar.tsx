@@ -109,7 +109,7 @@ export function StepTopBar({
   onSetupClaude,
   onDeleteScreen,
   onMarkDuplicate,
-  onFixInCursor,
+  onFixWithVenn,
   readOnly,
   recheck,
   platform,
@@ -150,8 +150,8 @@ export function StepTopBar({
   onDeleteScreen?: () => void;
   /** B17 (SPEC §6.3): any link holder; absent when read-only or the screen is hidden. */
   onMarkDuplicate?: () => void;
-  /** B17: Fix in Cursor — this screen's open issues. */
-  onFixInCursor: () => void;
+  /** B17: Fix with Venn proposal — this screen's open issues. */
+  onFixWithVenn: () => void;
   readOnly: boolean;
   /** Re-check mode (SPEC §8): progress, own navigation limits, exit. Replaces the Reviewed button. */
   recheck?: { done: number | null; total: number | null; canPrev: boolean; canNext: boolean; onExit: () => void };
@@ -195,8 +195,8 @@ export function StepTopBar({
                 <CopyPlusIcon /> Mark screen as duplicate… <DropdownMenuShortcut>⇧D</DropdownMenuShortcut>
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onSelect={onFixInCursor} data-testid="screen-menu-cursor">
-              <WrenchIcon /> Fix in Cursor — this screen…
+            <DropdownMenuItem onSelect={onFixWithVenn} data-testid="screen-menu-venn">
+              <WrenchIcon /> Fix with Venn proposal — this screen…
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <a href={figmaFrameUrl(project.figmaFileKey, screen.figmaNodeId)} target="_blank" rel="noreferrer">
@@ -307,8 +307,8 @@ export function StepTopBar({
             <DropdownMenuItem onSelect={onExportClaude}>
               <PackageIcon /> Export for Claude…
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onFixInCursor} data-testid="menu-fix-in-cursor">
-              <WrenchIcon /> Fix in Cursor — this screen…
+            <DropdownMenuItem onSelect={onFixWithVenn} data-testid="menu-fix-with-venn">
+              <WrenchIcon /> Fix with Venn proposal — this screen…
             </DropdownMenuItem>
             {onMarkDuplicate ? (
               <DropdownMenuItem onSelect={onMarkDuplicate} data-testid="menu-mark-duplicate">

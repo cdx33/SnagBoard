@@ -29,6 +29,7 @@ export async function loadJourneyInput(
         severity: issues.severity,
         severityConfirmedAt: issues.severityConfirmedAt,
         jiraKey: issues.jiraKey,
+        proposalUrl: issues.proposalUrl,
         lastSentTo: issues.lastSentTo,
         createdAt: issues.createdAt,
       })
@@ -98,7 +99,7 @@ export async function loadJourneyInput(
       openP1P2: openP1P2.length,
       unconfirmedP1P2: openP1P2.filter((i) => i.severityConfirmedAt === null).length,
       notHandedOff: open.filter(
-        (i) => i.jiraKey === null && i.lastSentTo === null && (handedOffAt === null || i.createdAt.getTime() > handedOffAt),
+        (i) => i.jiraKey === null && i.proposalUrl === null && i.lastSentTo === null && (handedOffAt === null || i.createdAt.getTime() > handedOffAt),
       ).length,
     },
     features: {

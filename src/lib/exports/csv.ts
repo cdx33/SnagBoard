@@ -26,6 +26,7 @@ export const CSV_COLUMNS = [
   "Figma link",
   "Snag link",
   "Image link",
+  "Proposal link",
 ] as const;
 const SUMMARY_MAX = 255; // Jira's limit
 
@@ -77,6 +78,7 @@ export function renderCsv(d: ExportDataset): string {
       screen?.figmaLink ?? "",
       issueUrl(d, i.screenKey, i.number, p),
       cropUrl(d, i.number, p),
+      i.proposalUrl ?? "",
     ];
   });
   const lines = [CSV_COLUMNS as readonly string[], ...rows].map((r) => r.map(csvCell).join(","));

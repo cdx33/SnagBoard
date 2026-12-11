@@ -11,6 +11,7 @@ import { SendDialog } from "@/components/send/send-dialog";
 import { Button } from "@/components/ui/button";
 import type { Platform } from "@shared/constants";
 import { PlatformsDialog } from "./platforms-dialog";
+import { VennStoreDialog } from "./venn-store-dialog";
 import type { DashboardFilters } from "@/lib/dashboard/filters";
 import { exportLinks } from "@/lib/exports/links";
 import { copyText } from "@/lib/clipboard";
@@ -31,8 +32,8 @@ export function OutputsActions({
   slug: string;
   filters: DashboardFilters;
   isTeam: boolean;
-  /** For the team's Platforms setting. */
-  project: { id: string; version: number; platforms: Platform[] };
+  /** For the team's Platforms and Venn store settings. */
+  project: { id: string; version: number; platforms: Platform[]; vennStoreKey: string | null; vennCompareStores: string[] };
   /** Archived project: exports only, no pasting. */
   readOnly?: boolean;
   /** For the Export for Claude dialog. */
@@ -43,6 +44,7 @@ export function OutputsActions({
   const [paste, setPaste] = useState<"any" | "jira" | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const [platformsOpen, setPlatformsOpen] = useState(false);
+  const [vennOpen, setVennOpen] = useState(false);
 
   return (
     <>
@@ -95,6 +97,11 @@ export function OutputsActions({
               Platforms
             </Button>
           ) : null}
+          {isTeam ? (
+            <Button variant="outline" onClick={() => setVennOpen(true)} data-testid="venn-store-button">
+              Venn store{project.vennStoreKey ? `: ${project.vennStoreKey}` : ""}
+            </Button>
+          ) : null}
         </div>
       )}
       <PasteFromClaudeDialog
@@ -107,6 +114,16 @@ export function OutputsActions({
       />
       {isTeam ? (
         <PlatformsDialog projectId={project.id} version={project.version} platforms={project.platforms} open={platformsOpen} onOpenChange={setPlatformsOpen} />
+      ) : null}
+      {isTeam ? (
+        <VennStoreDialog
+          projectId={project.id}
+          version={project.version}
+          store={project.vennStoreKey}
+          compareStores={project.vennCompareStores}
+          open={vennOpen}
+          onOpenChange={setVennOpen}
+        />
       ) : null}
     </>
   );

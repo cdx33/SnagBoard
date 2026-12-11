@@ -1,13 +1,14 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { EventType } from "@shared/constants";
+import type { EventType, IssueStatus, Platform } from "@shared/constants";
 import { renderReport } from "@/lib/exports/report";
 import { renderFeatures } from "@/lib/exports/features";
-import { renderTasks, type TaskOptions } from "@/lib/exports/tasks";
+import { parseVennWording, renderTasks, type TaskOptions } from "@/lib/exports/tasks";
 import { buildExportJson } from "@/lib/exports/json";
 import type { ExportDataset, ExportFilter } from "@/lib/exports/types";
 import { renderLiveMarkdown } from "@/lib/claude/bundle";
-import { sendText, splitSteps, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
+import { sendText, type SendTemplate, type SendTemplateId } from "@/lib/send/types";
+import { DEFAULT_VENN_OPTIONS, type VennOptions } from "@/lib/send/venn-options";
 import { loadClaudeData } from "../claude/data";
 import { getDb } from "../db";
 import { events, issues, type Project } from "../db/schema";
@@ -56,19 +57,26 @@ export function renderSendData(template: Pick<SendTemplate, "data">, d: ExportDa
 }
 
 /**
- * B17 (SPEC §9.1): the Fix in Cursor text. One issue carries "Steps for you" inside its task; a batch states them once,
- * in the template above the data.
+ * B19 (SPEC §9.1): the Fix with Venn proposal text — the task(s) only, built with the template's wording and the dialog's
+ * options (the template's intro is documentation, not copied). No links unless chosen.
  */
-export function tasksText(template: Pick<SendTemplate, "body">, data: ExportDataset, hubIssueUrl: ((n: number) => string) | null, opts: { groupByFeature?: boolean } = {}): string {
-  const { intro, steps } = splitSteps(template.body);
-  const single = data.issues.length === 1;
-  const text = renderTasks(data, { steps: single ? steps : null, hubIssueUrl });
-  return sendText(single ? { body: intro } : template, text, opts);
+export function tasksText(template: Pick<SendTemplate, "body">, data: ExportDataset, venn: VennOptions = DEFAULT_VENN_OPTIONS): string {
+  return renderTasks(data, {
+    wording: parseVennWording(template.body),
+    store: venn.store ?? data.project.vennStoreKey ?? null,
+    platform: venn.platform,
+    figmaLink: venn.figmaLink,
+    issueLink: venn.issueLink,
+    compare: venn.compare,
+    submit: venn.submit,
+  });
 }
 
 export interface SendPayload {
   text: string;
   numbers: number[];
+  /** B19: Fix with Venn proposal — each issue's platforms and statuses (the dialog preselects the platform from them). */
+  platforms?: { number: number; platforms: { platform: Platform; status: IssueStatus }[] }[];
 }
 
 /** The Copy text for a template + filter (+ only-new). */
@@ -78,7 +86,7 @@ export async function buildSend(
   filter: ExportFilter & { screen?: string },
   onlyNew: boolean,
   appUrl: string,
-  opts: { groupByFeature?: boolean; hubIssueUrl?: ((n: number) => string) | null } = {},
+  opts: { groupByFeature?: boolean; venn?: VennOptions } = {},
 ): Promise<SendPayload> {
   // The feature checklist covers every project feature: no issue scope, nothing to record (SPEC §9.1).
   if (template.data === "features") return { text: sendText(template, renderFeatures(await loadFeaturesExport(project, appUrl))), numbers: [] };
@@ -93,7 +101,10 @@ export async function buildSend(
   const data = template.track ? { ...loaded, issues: loaded.issues.filter((i) => i.duplicateOf === null) } : loaded;
   const groupByFeature = template.groupByFeature && opts.groupByFeature === true;
   const numbers = data.issues.map((i) => i.number);
-  if (template.data === "tasks") return { text: tasksText(template, data, opts.hubIssueUrl ?? null, { groupByFeature }), numbers };
+  if (template.data === "tasks") {
+    const platforms = data.issues.map((i) => ({ number: i.number, platforms: i.platforms.map((p) => ({ platform: p.platform, status: p.status })) }));
+    return { text: tasksText(template, data, opts.venn), numbers, platforms };
+  }
   return { text: sendText(template, renderSendData(template, data), { groupByFeature }), numbers };
 }
 

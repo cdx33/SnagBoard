@@ -36,14 +36,17 @@ describe("ZIP contents", () => {
     expect(b.files.filter((f) => f.kind === "card").map((f) => f.path)).toEqual([3, 12, 14, 20, 21].map((n) => `images/issues/SNAG-${n}.png`));
   });
 
-  it("tasks.md is data-only Fix in Cursor tasks (B17): no steps, duplicates left out", () => {
+  it("tasks.md is data-only Fix with Venn proposal tasks (B19): no Task steps, duplicates left out", () => {
     const c = claudeDataset();
     const tasks = claudeBundle(c).texts.get("tasks.md")!;
-    expect(tasks).toContain("<!-- snag-tasks@7 -->");
-    expect(tasks).not.toContain("Steps for you");
+    expect(tasks).toContain("<!-- snag-tasks@8 -->");
+    expect(tasks).toContain("Store: not set");
+    expect(tasks).not.toContain("Task, for each issue:");
+    expect(tasks).not.toContain("Write back");
+    expect(tasks).toMatch(/^ {2}Snagboard issue: https:/m);
     for (const i of c.data.issues) {
-      if (i.duplicateOf === null) expect(tasks).toContain(`### SNAG-${i.number} — `);
-      else expect(tasks).not.toContain(`### SNAG-${i.number} — `);
+      if (i.duplicateOf === null) expect(tasks).toContain(`- SNAG-${i.number} · `);
+      else expect(tasks).not.toContain(`- SNAG-${i.number} · `);
     }
   });
 

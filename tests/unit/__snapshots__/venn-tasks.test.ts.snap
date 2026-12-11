@@ -1,0 +1,1121 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=0 compare=0 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=0 compare=0 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=0 compare=1 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=0 compare=1 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=1 compare=0 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=1 compare=0 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=1 compare=1 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=0 issue=1 compare=1 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=0 compare=0 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=0 compare=0 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=0 compare=1 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=0 compare=1 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=1 compare=0 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=1 compare=0 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=1 compare=1 submit=0 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`batch (snag-tasks@8) > snapshot · figma=1 issue=1 compare=1 submit=1 1`] = `
+"# Fix with Venn proposal — Sample app — App Design
+Store: sculpted-uat (Venn MCP)
+Issues: 4 · grouped by screen · Platform: as reported (each issue's open platforms)
+
+Task, for each issue:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — on the platform(s) named in each issue where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+Make one proposal per screen or theme change rather than per issue when the same setting fixes several issues, and say which SNAGs it covers.
+Write back one line per issue: SNAG-n → proposal <review URL>
+
+<!-- snag-tasks@8 -->
+
+## SPLASH · step 1
+
+- SNAG-3 · P3 · iOS · SPLASH › Logo
+  Problem: Logo is 20 px too low. Not reported on Android.
+  Expected (unconfirmed): 24×24 · fill #542338 (Cherry Cocoa)
+  Element: Header › Logo (icon · 24×24)
+  Figma layer: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
+  Done when: Logo on SPLASH matches 24×24 · fill #542338 (Cherry Cocoa) on iOS.
+
+## PDP - DEFAULT (Default) · step 2
+
+- SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+  Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+  Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+  Element: Price
+  Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+  Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+
+- SNAG-14 · P1 · iOS · PDP - DEFAULT (Default) › Title, "Hero"
+  Problem: Title is too big, and the "quote" must be escaped. =SUM(1+1) is not a formula. Not reported on Android.
+  Element: Title, "Hero"
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
+  Done when: Title, "Hero" on PDP - DEFAULT (Default) matches the design and the problem is gone on iOS.
+
+## CART · step 3
+
+- SNAG-20 · P1 · iOS + Android · CART › Checkout button
+  Problem: Button label is missing.
+  Element: Checkout button
+  Figma frame: https://www.figma.com/design/FILE/?node-id=101-3
+  Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-3?issue=20
+  Done when: Checkout button on CART matches the design and the problem is gone on iOS and Android.
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=0 compare=0 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=0 compare=0 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=0 compare=1 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=0 compare=1 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=1 compare=0 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=1 compare=0 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=1 compare=1 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=0 issue=1 compare=1 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=0 compare=0 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=0 compare=0 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=0 compare=1 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=0 compare=1 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=1 compare=0 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=1 compare=0 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=1 compare=1 submit=0 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Create a draft and wait for my OK.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;
+
+exports[`single task (snag-tasks@8) > snapshot · figma=1 issue=1 compare=1 submit=1 1`] = `
+"SNAG-12 · P2 · iOS · PDP - DEFAULT (Default) › Price
+Store: sculpted-uat (Venn MCP)
+
+Problem [Colour]: Price shows in black in the app; design uses Cherry Cocoa. Android is fine.
+Expected (from Figma): Gotham Medium 14/14 · #542338 (Cherry Cocoa)
+Element: Price
+Measured (iOS): colour #3A3A3A vs expected #542338 · ΔE 18.2 ✗
+Figma frame: https://www.figma.com/design/FILE/?node-id=101-2
+Snagboard issue: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
+
+Task:
+1. Investigate read-only where this comes from in the sculpted-uat store config: theme, layouts, modules, custom pages — iOS settings where the config is platform-specific.
+2. If config can fix it, create a DRAFT UAT proposal (create_proposal) with the minimal change and show before → after. Then submit_proposal and give me the review URL.
+3. If it isn't config-fixable, make no proposal — explain why and what code change is needed.
+Before proposing, check how other-uat, third-uat configure this (compare_stores/get_document) and follow their pattern.
+
+Done when: Price on PDP - DEFAULT (Default) matches Gotham Medium 14/14 · #542338 (Cherry Cocoa) on iOS.
+Write back: SNAG-12 → proposal <review URL>
+"
+`;

@@ -234,7 +234,7 @@ export function elementFacts(e: IssueElement | null | undefined, fileKey: string
 }
 
 /**
- * Markdown bullets (snag-report@9, snag-tasks@7, issues.md, hub):
+ * Markdown bullets (snag-report@10, issues.md, hub):
  * `- **Element:** Header › Actions › Close icon (icon · 24×24) · node `I1:2;3:4` · [Figma node](…)`,
  * `- **Element spec (from Figma):** …`, `- **Parent (from Figma):** …`. Empty without a node.
  */

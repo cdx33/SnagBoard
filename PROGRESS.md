@@ -30,6 +30,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | *(chat prompt)* B18 | Stitch 2–6 screenshots into one long build shot (tray, seams, sticky bars, re-stitch); Fit width on long screens | B17 merged, migration 0014 | Opus 5.5 | high | **on** |
 | [x] | *(chat prompt)* B18.2 | Stitch fix: "One of the files isn't an image we can read" — decode fallbacks, sRGB canvas, named errors, worker + main-thread fallback, WebKit e2e | B18 | Sonnet 5.5 | medium | **on** |
 | [x] | *(chat prompt)* B18.3 | Stitch fix: "A requested file or directory could not be found" — files from paste / drop / picker are read into memory inside the event; test-DB safety rule | B18.2 | Sonnet 5.5 | medium | off |
+| [x] | *(chat prompt)* B19 | Fix with Venn proposal (replaces Fix in Cursor): Venn store setting, concise `snag-tasks@8` tasks with platform + options, Venn Cursor rules, proposal-link write-back | B18.3, migration 0015 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -781,3 +782,25 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
 - 2026-12-11 · B18.3 · e2e: `e2e/stitch-temp-files.spec.ts` (Chromium + WebKit): mocked paste / drop events whose files become unreadable as soon
   as the event ends (reverting the fix makes it fail with the same NotFoundError), single and stitched, unreadable-at-add-time files, and the
   normal file picker. Unit: `snapshot.test.ts`, `db-guard.test.ts`.
+- 2026-12-11 · B19 · **Fix with Venn proposal replaces Fix in Cursor** (SPEC §9.1 rewritten first). Template id `fix-with-venn-proposal`
+  (`prompts/send/fix-with-venn-proposal.md`, `git mv` from `fix-in-cursor.md`); `snag-tasks@8` (`src/lib/exports/tasks.ts` rewritten).
+  Old sends keep the label "Fix in Cursor" (`LEGACY_TITLE` in `src/lib/send/titles.ts`) and still count as handed off; no data migration.
+  `cursor.zip` → `venn.zip` (`src/server/venn/zip.ts`, file tracing in `next.config.ts`). Formats: `snag-report@10` (Proposal line),
+  `snag-export@9` (`proposalUrl`), CSV gains a last column `Proposal link`.
+- 2026-12-11 · B19 · Migration **0015_venn** (additive, `IF NOT EXISTS`): `projects.venn_store_key`, `projects.venn_compare_stores text[]`,
+  `issues.proposal_url`, enum value `proposals_linked`. Applied to the local test DB only; production gets it via `vercel-build` after merge.
+- 2026-12-11 · B19 · **Missing store** (user decision): the task is still made, with `Store: not set — ask me which UAT store before reading
+  config (Venn MCP)`. The store can be typed in the dialog (kept per browser + project in `localStorage["snag:venn:<slug>"]`; the team
+  also gets **Save to project**) and set in Dashboard → Outputs → **Venn store** (team; UAT key + up to 10 comparison stores).
+- 2026-12-11 · B19 · **Proposal links** (user decision): anyone with the link can paste them (Paste from Claude detects `SNAG-n → proposal <url>`
+  lines before Jira lines; `POST /api/p/<slug>/proposal-links`); removing one (× on the thread chip, PATCH `proposalUrl: null`) is team only.
+  A proposal link counts as handed off in the journey. Timeline: "Proposal created" (link) / "Proposal link removed".
+- 2026-12-11 · B19 · Task details: Problem = the description only (≤ 300 chars, no replies) + the platform difference; Expected = attached
+  specs, else `Reference (Figma spec)` from the picked node, else no line; Measured per chosen platform; a platform the issue isn't on falls
+  back to the issue's own. **Compare**: turning it on ticks all of the project's comparison stores (untick per browser). **Copy image** with
+  Both = the card of the first platform where it is still open; Download gives `.md` + both cards. The hub link is no longer added to Copy
+  (no links unless chosen). Data-only pages (hub `tasks.md` / `task/<n>.md`, Export-for-Claude `tasks.md`) always include the Figma and
+  Snagboard links and have no Task steps. Batch tasks group by screen only (no feature level).
+- 2026-12-11 · B19 · Tests: `tests/unit/venn-tasks.test.ts` (16 option combinations × single + batch snapshots, preselection, platform text,
+  write-back parsing, rules file), `tests/unit/venn-db.test.ts` (local DB), `e2e/venn-proposal.spec.ts` (replaces `e2e/cursor.spec.ts`).
+  All tests ran on the local Postgres; nothing was written to `DATABASE_URL`.

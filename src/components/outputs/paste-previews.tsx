@@ -4,6 +4,7 @@ import { SeverityChip } from "@/components/issues/thread-popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { rowCanApply, type ChangePreviewRow } from "@/lib/changes/types";
 import { whereText } from "@/lib/exports/format";
+import type { ParsedProposalLinks } from "@shared/venn";
 import type { ParsedJiraKeys } from "@/lib/jira";
 import type { IssueDto } from "@/lib/issues/types";
 import { firstLine } from "@/lib/issues/rules";
@@ -196,6 +197,53 @@ export function JiraTable({ parsed, issues, byNumber }: { parsed: ParsedJiraKeys
                     <td className={td}>{issue ? `${issue.elementName} — ${firstLine(issue.body, 50)}` : issues ? <span className="text-destructive">No issue with this number</span> : "…"}</td>
                     <td className={td}>{issue?.jiraKey ?? "—"}</td>
                     <td className={cn(td, "font-medium")}>{r.key ?? "(clear)"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** B19: proposal links preview — issue, element, current link → new link. Unknown numbers are marked and skipped. */
+export function ProposalsTable({ parsed, issues, byNumber }: { parsed: ParsedProposalLinks; issues: IssueDto[] | null; byNumber: ReadonlyMap<number, IssueDto> }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {parsed.errors.length > 0 ? (
+        <ul aria-label="Lines that can't be used" className="text-destructive flex flex-col gap-0.5 text-sm">
+          {parsed.errors.map((e, i) => (
+            <li key={i}>
+              <code className="text-xs">{e.line}</code> — {e.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {parsed.ignored > 0 ? <p className="text-muted-foreground text-xs">{parsed.ignored} other {parsed.ignored === 1 ? "line" : "lines"} ignored.</p> : null}
+      {parsed.links.length > 0 ? (
+        <div className="max-h-64 overflow-auto rounded-lg border">
+          <table className="w-full text-left text-xs" aria-label="Proposal links preview">
+            <thead className="text-muted-foreground sticky top-0 bg-neutral-50">
+              <tr>
+                <th className={th}>Issue</th>
+                <th className={th}>Element</th>
+                <th className={th}>Now</th>
+                <th className={th}>Proposal link</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {parsed.links.map((r) => {
+                const issue = byNumber.get(r.number) ?? null;
+                return (
+                  <tr key={r.number} className={cn(issues && !issue && "bg-red-50")}>
+                    <td className={cn(td, "font-medium tabular-nums")}>#{r.number}</td>
+                    <td className={td}>{issue ? `${issue.elementName} — ${firstLine(issue.body, 50)}` : issues ? <span className="text-destructive">No issue with this number</span> : "…"}</td>
+                    <td className={cn(td, "max-w-48 truncate")}>{issue?.proposalUrl ?? "—"}</td>
+                    <td className={cn(td, "max-w-64 truncate font-medium")} title={r.url}>
+                      {issue?.proposalUrl === r.url ? "(unchanged)" : r.url}
+                    </td>
                   </tr>
                 );
               })}

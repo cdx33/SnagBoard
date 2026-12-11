@@ -7,7 +7,7 @@ import { events, issues, type Project } from "./db/schema";
 import { ApiError } from "./http";
 import { roundAt, roundStarts } from "./stats";
 
-/** One issue's progress (SPEC §6.2): its own events + project events that name it (sends, bulk Jira keys). */
+/** One issue's progress (SPEC §6.2): its own events + project events that name it (sends, bulk Jira keys, bulk proposal links). */
 export async function getIssueTimeline(project: Project, number: number): Promise<TimelineStep[]> {
   const db = getDb();
   const [issue] = await db
@@ -28,6 +28,7 @@ export async function getIssueTimeline(project: Project, number: number): Promis
             eq(events.issueId, issue.id),
             and(eq(events.type, "issues_sent"), sql`${events.data}->'numbers' @> ${JSON.stringify([number])}::jsonb`),
             and(eq(events.type, "jira_keys_set"), isNull(events.issueId), sql`${events.data}->'keys' ? ${String(number)}`),
+            and(eq(events.type, "proposals_linked"), isNull(events.issueId), sql`${events.data}->'urls' ? ${String(number)}`),
           ),
         ),
       )

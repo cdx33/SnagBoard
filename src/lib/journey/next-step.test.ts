@@ -85,7 +85,7 @@ describe("nextStep — one rule per branch (SPEC §8.4)", () => {
       name: "issues not handed off",
       input: journeyInput({ ...settled, issues: { open: 2, openP1P2: 1, notHandedOff: 2 } }),
       rule: "hand-off",
-      sentence: "2 open issues haven't been sent to Jira or Cursor.",
+      sentence: "2 open issues haven't been sent to Jira or a Venn proposal.",
       primary: "Send to…",
       secondary: "Mark handed off",
     },

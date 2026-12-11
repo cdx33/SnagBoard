@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, WrenchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
+import { FixWithVennDialog } from "@/components/venn/fix-with-venn-dialog";
 import { ProgressChips } from "@/components/issues/progress-chips";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -62,7 +62,7 @@ export function FeatureRow({
   hover: ReturnType<typeof useHoverPreview>["bind"];
 }) {
   const [open, setOpen] = useState(false);
-  const [cursorOpen, setCursorOpen] = useState(false);
+  const [vennOpen, setVennOpen] = useState(false);
   const lightbox = useLightbox();
   const multi = platforms.length > 1;
   const keys = featureScreens(data.occurrences, feature.id);
@@ -150,8 +150,8 @@ export function FeatureRow({
               <Link href={`/p/${slug}/dashboard?feature=${feature.key}#issues`} className="font-medium text-amber-800 underline-offset-2 hover:underline">
                 {openAll.length} open {openAll.length === 1 ? "issue" : "issues"}
               </Link>
-              <Button variant="ghost" size="xs" onClick={() => setCursorOpen(true)} data-testid="feature-fix-in-cursor">
-                <WrenchIcon /> Fix in Cursor
+              <Button variant="ghost" size="xs" onClick={() => setVennOpen(true)} data-testid="feature-fix-with-venn">
+                <WrenchIcon /> Fix with Venn proposal
               </Button>
             </>
           ) : (
@@ -249,13 +249,13 @@ export function FeatureRow({
           })}
         />
       ) : null}
-      {cursorOpen ? (
-        <FixInCursorDialog
+      {vennOpen ? (
+        <FixWithVennDialog
           slug={slug}
           scope={{ kind: "selection", numbers: openAll.map((i) => i.number) }}
           title={`Open issues of ${feature.name}`}
           open
-          onOpenChange={setCursorOpen}
+          onOpenChange={setVennOpen}
           readOnly={readOnly}
         />
       ) : null}

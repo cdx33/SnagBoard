@@ -57,7 +57,7 @@ export function hubPages(b: HubBase): { page: string; use: string; url: string }
     { page: "Overview", use: "Numbers: open / resolved per platform, severity, type, category, round, assignee, feature", url: hubUrl(b, "overview") },
     { page: "Issues", use: "One line per issue; filter with platform, severity, status, type, feature, category, round, screen, assignee, hasJira, since", url: hubUrl(b, "issues") },
     { page: "Issue", use: "Everything about one issue: description, specs, measured colours/sizes, replies, timeline, card URL", url: hubUrl(b, "issue/<n>") },
-    { page: "Tasks", use: "Fix-in-Cursor developer tasks (data only), grouped by screen then feature; same filters as Issues", url: hubUrl(b, "tasks") },
+    { page: "Tasks", use: "Fix with Venn proposal tasks (data only), grouped by screen; same filters as Issues", url: hubUrl(b, "tasks") },
     { page: "Task", use: "One issue as a developer task: Summary, Where, Reported, Expected, Measured, Acceptance criteria", url: hubUrl(b, "task/<n>") },
     { page: "Screen", use: "One screen: review status and build shots per platform, every issue on it", url: hubUrl(b, "screen/<screen key>") },
     { page: "Shared notes", use: "Component descriptions shared by several screens, once (screen pages link here)", url: hubUrl(b, "notes") },
@@ -188,6 +188,7 @@ export function issueLine(b: HubBase, i: ExportIssue, screen: Pick<ExportScreen,
     i.feature ? i.feature.name : null,
     i.assignee ? `@${i.assignee}` : null,
     i.jiraKey,
+    i.proposalUrl ? `proposal ${i.proposalUrl}` : null,
     i.duplicateOf !== null ? `duplicate of ${snagId(i.duplicateOf)}` : null,
     hubUrl(b, `issue/${i.number}`),
   ];
@@ -246,6 +247,7 @@ export function renderIssuesPage(x: IssuesPageInput): HubPage {
         feature: i.feature?.key ?? null,
         assignee: i.assignee,
         jiraKey: i.jiraKey,
+        proposalUrl: i.proposalUrl,
         duplicateOf: i.duplicateOf,
         url: hubUrl(b, `issue/${i.number}`),
         cardUrl: cardUrl(d, i.number, cardPlatform(d, i)),
@@ -257,7 +259,7 @@ export function renderIssuesPage(x: IssuesPageInput): HubPage {
 
 // ---------- tasks ----------
 
-/** `tasks.md` (B17): `snag-tasks@7` data-only tasks for the filtered issues, grouped by screen then feature, paged. */
+/** `tasks.md` (B17, B19): `snag-tasks@8` data-only Fix with Venn proposal tasks for the filtered issues, grouped by screen, paged. */
 export function renderTasksPage(x: IssuesPageInput): HubPage {
   const { base: b, c } = x;
   const d = c.data;
@@ -270,7 +272,7 @@ export function renderTasksPage(x: IssuesPageInput): HubPage {
   const lines = [
     ...hubHeader(b, "tasks", "Tasks", [
       scope,
-      `Tasks: ${d.issues.length} · Page ${n} of ${pages.length} · Format: ${TASKS_FORMAT} (data only) · Order: screen, feature, number`,
+      `Tasks: ${d.issues.length} · Page ${n} of ${pages.length} · Format: ${TASKS_FORMAT} (data only) · Order: screen, number`,
     ]),
     ...(d.issues.length === 0 ? ["No issues match this filter."] : pages[n - 1]!.flatMap((t, k) => (k > 0 ? ["", t] : [t]))),
     ...(pages.length > 1 ? footer.lines : []),

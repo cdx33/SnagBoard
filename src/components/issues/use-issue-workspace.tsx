@@ -8,7 +8,7 @@ import { hitTest, specsOf, type AnnotatedElement } from "@shared/expected-specs"
 import { featureAt, type PlacedFeature } from "@shared/feature-match";
 import type { Annotations } from "@shared/package-schema";
 import { NameGate } from "@/components/app/name-gate";
-import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
+import { FixWithVennDialog } from "@/components/venn/fix-with-venn-dialog";
 import { Segmented } from "@/components/app/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -74,6 +74,7 @@ export function useIssueWorkspace({
   onSend,
   targeting,
   figmaFileKey,
+  isTeam = false,
 }: {
   slug: string;
   /** Null when the URL's screen doesn't exist (nothing to show). */
@@ -92,6 +93,8 @@ export function useIssueWorkspace({
   go: (key: string) => void;
   /** The platform shown (SPEC §6.1 toggle). */
   platform: Platform;
+  /** B19: team browser (may remove proposal links). */
+  isTeam?: boolean;
   /** The project's platforms (UI order). */
   platforms: readonly Platform[];
   /** Switches the shown platform (opening an issue that isn't on the shown one). */
@@ -119,8 +122,8 @@ export function useIssueWorkspace({
   const draftValues = useRef<DraftValues>(EMPTY_DRAFT);
   const [openNumber, setOpenNumber] = useState<number | null>(null);
   const [discard, setDiscard] = useState<{ then: () => void; what: "comment" | "changes" } | null>(null);
-  // B17: Fix in Cursor for one issue (thread button).
-  const [cursorFor, setCursorFor] = useState<number | null>(null);
+  // B17/B19: Fix with Venn proposal for one issue (thread button).
+  const [vennFor, setVennFor] = useState<number | null>(null);
   /** The open thread has unsaved edit/reply text. */
   const threadDirty = useRef(false);
   /** Element to give focus back to when a keyboard-opened thread closes. */
@@ -546,7 +549,8 @@ export function useIssueWorkspace({
             assignees={assignees}
             features={features.choices}
             onSend={onSend}
-            onFixInCursor={(i) => setCursorFor(i.number)}
+            onFixWithVenn={(i) => setVennFor(i.number)}
+            canRemoveProposal={isTeam}
             nodes={targeting?.nodes ?? null}
             figma={{ fileKey: figmaFileKey, frameNodeId: screen?.figmaNodeId ?? null }}
             autoFocus={focusThread}
@@ -589,16 +593,17 @@ export function useIssueWorkspace({
   const dialogs = (
     <>
       <NameGate open={gate.open} onOpenChange={gate.onOpenChange} onDone={gate.onDone} />
-      {cursorFor !== null ? (
-        <FixInCursorDialog
+      {vennFor !== null ? (
+        <FixWithVennDialog
           slug={slug}
-          scope={{ kind: "issue", number: cursorFor }}
-          title={`SNAG-${cursorFor}`}
+          scope={{ kind: "issue", number: vennFor }}
+          title={`SNAG-${vennFor}`}
           open
           onOpenChange={(o) => {
-            if (!o) setCursorFor(null);
+            if (!o) setVennFor(null);
           }}
           readOnly={readOnly}
+          shownPlatform={platform}
         />
       ) : null}
       <Dialog open={discard !== null} onOpenChange={(o) => !o && setDiscard(null)}>

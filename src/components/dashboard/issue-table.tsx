@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PLATFORM_LABEL, type Platform } from "@shared/constants";
-import { JIRA_CHIP } from "@/components/issues/issue-styles";
+import { JIRA_CHIP, PROPOSAL_CHIP } from "@/components/issues/issue-styles";
 import { SeverityChip, StatusChip } from "@/components/issues/thread-popover";
 import { TypeChip } from "@/components/issues/issue-type";
 import { IssueProgressChips } from "@/components/issues/progress-chips";
-import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
+import { FixWithVennDialog } from "@/components/venn/fix-with-venn-dialog";
 import { SendDialog } from "@/components/send/send-dialog";
 import { postJson } from "@/lib/api-client";
 import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
@@ -92,7 +92,7 @@ export function IssueTable({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [cursorOpen, setCursorOpen] = useState(false);
+  const [vennOpen, setVennOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const thumbs = useThumbSize("dashboard");
   const preview = useHoverPreview();
@@ -205,6 +205,11 @@ export function IssueTable({
               <span className={JIRA_CHIP}>{i.jiraKey}</span>
             )
           ) : null}
+          {i.proposalUrl ? (
+            <a href={i.proposalUrl} target="_blank" rel="noreferrer" className={`${PROPOSAL_CHIP} hover:underline`} title={i.proposalUrl} data-testid="row-proposal">
+              Proposal
+            </a>
+          ) : null}
           {split && i.status !== "suggested" ? (
             <span className="flex flex-col items-end gap-0.5" data-testid="row-platforms">
               {i.platforms.map((p) => (
@@ -249,8 +254,8 @@ export function IssueTable({
                 <CheckIcon /> Confirm severity ({toConfirm.length})
               </Button>
             ) : null}
-            <Button variant="outline" size="sm" onClick={() => setCursorOpen(true)} data-testid="cursor-selection">
-              <WrenchIcon /> Fix in Cursor ({selected.length})
+            <Button variant="outline" size="sm" onClick={() => setVennOpen(true)} data-testid="venn-selection">
+              <WrenchIcon /> Fix with Venn proposal ({selected.length})
             </Button>
             <Button size="sm" onClick={() => setSendOpen(true)} data-testid="send-selection">
               <SendIcon /> Send to… ({selected.length})
@@ -292,13 +297,13 @@ export function IssueTable({
       {selectable ? (
         <SendDialog slug={slug} scope={{ kind: "selection", numbers: selected }} open={sendOpen} onOpenChange={setSendOpen} readOnly={readOnly} />
       ) : null}
-      {selectable && cursorOpen ? (
-        <FixInCursorDialog
+      {selectable && vennOpen ? (
+        <FixWithVennDialog
           slug={slug}
           scope={{ kind: "selection", numbers: selected }}
           title={plural(selected.length, "selected issue")}
           open
-          onOpenChange={setCursorOpen}
+          onOpenChange={setVennOpen}
           readOnly={readOnly}
         />
       ) : null}

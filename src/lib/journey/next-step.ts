@@ -98,7 +98,7 @@ export function nextStep(input: JourneyInput): NextStep & { id: NextStepRule } {
   if (notHandedOff > 0) {
     return {
       id: "hand-off",
-      sentence: `${notHandedOff} open issue${s(notHandedOff)} ${notHandedOff === 1 ? "hasn't" : "haven't"} been sent to Jira or Cursor.`,
+      sentence: `${notHandedOff} open issue${s(notHandedOff)} ${notHandedOff === 1 ? "hasn't" : "haven't"} been sent to Jira or a Venn proposal.`,
       primary: { kind: "dialog", label: "Send to…", dialog: "send", template: "create-jira" },
       secondary: { kind: "mark", label: "Mark handed off", mark: "handed_off" },
     };

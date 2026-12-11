@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ISSUE_TYPES, LIMITS, SEVERITIES } from "./constants";
 import { SUGGESTIONS_FORMAT, stripCodeFence, suggestionSchema, type Suggestion } from "./suggestions-schema";
+import { looksLikeProposalLinks } from "./venn";
 
 /** Changes from Claude — `snag-changes@1` (docs/PACKAGE-FORMAT.md §6, SPEC §9 Paste from Claude). */
 export const CHANGES_FORMAT = "snag-changes@1";
@@ -88,8 +89,8 @@ export function parseChanges(input: unknown): ParsedChanges {
   return { ok: true, project: o.project, note, rows };
 }
 
-/** What a Paste from Claude text is (SPEC §9): changes, suggestions or Jira keys. */
-export type PasteFormat = "changes" | "suggestions" | "jira" | "unknown";
+/** What a Paste from Claude text is (SPEC §9): changes, suggestions, Jira keys or proposal links (B19). */
+export type PasteFormat = "changes" | "suggestions" | "jira" | "proposals" | "unknown";
 
 /**
  * `jiraFirst` (the dialog opened as "Paste Jira keys"): text that isn't JSON counts as Jira keys when any line looks
@@ -98,6 +99,7 @@ export type PasteFormat = "changes" | "suggestions" | "jira" | "unknown";
 export function detectPasteFormat(text: string, opts: { jiraFirst?: boolean } = {}): PasteFormat {
   const found = detectStrict(text);
   if (found !== "unknown" || !opts.jiraFirst) return found;
+  // (proposal lines were already found by detectStrict)
   const body = stripCodeFence(text);
   return !body.startsWith("{") && body.split(/\r?\n/).some((l) => /^\s*(#|SNAG-)?\d+\b/i.test(l)) ? "jira" : "unknown";
 }
@@ -121,6 +123,8 @@ function detectStrict(text: string): PasteFormat {
     }
     return "unknown";
   }
+  // B19: `SNAG-12 → proposal <url>` lines anywhere in Claude's answer (checked before Jira keys: both start with a number).
+  if (looksLikeProposalLinks(body)) return "proposals";
   const lines = body.split(/\r?\n/).filter((l) => l.trim() !== "");
   if (lines.length > 0 && lines.every((l) => /^\s*(#|SNAG-)?\d+\b/i.test(l))) return "jira";
   return "unknown";

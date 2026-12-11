@@ -85,6 +85,9 @@ export function activityText(e: Pick<ClaudeActivity, "type" | "data" | "screenNa
     case "jira_keys_set":
       if (typeof d.number === "number") return d.to ? `Jira key ${String(d.to)}` : "Jira key removed";
       return `Jira keys set on ${str(d.count) ?? "?"} issues`;
+    case "proposals_linked":
+      if (typeof d.number === "number") return d.to ? `proposal created: ${String(d.to)}` : "proposal link removed";
+      return `proposal links set on ${str(d.count) ?? "?"} issues`;
     case "issues_sent":
       return `sent ${str(d.count) ?? "?"} issues to ${str(d.template) ?? "?"}`;
     case "changes_applied": {

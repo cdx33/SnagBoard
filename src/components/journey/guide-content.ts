@@ -39,7 +39,7 @@ export const GUIDE_STAGES: Readonly<
     picture: [ColumnsIcon, MapPinIcon],
   },
   triage: {
-    text: "Accept or reject Claude's suggestions, confirm P1/P2 severities, then Send the issues to Jira or Cursor (or Mark handed off).",
+    text: "Accept or reject Claude's suggestions, confirm P1/P2 severities, then Send the issues to Jira or a Venn proposal (or Mark handed off).",
     picture: [SparklesIcon, CheckCheckIcon, SendIcon],
   },
   fixing: {

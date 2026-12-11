@@ -8,7 +8,7 @@ export type SendScope =
   | { kind: "filters"; filters: DashboardFilters }
   | { kind: "selection"; numbers: readonly number[] }
   | { kind: "issue"; number: number }
-  /** B17: the open issues of one screen (Fix in Cursor — this screen). */
+  /** B17: the open issues of one screen (Fix with Venn proposal — this screen). */
   | { kind: "screen"; key: string };
 
 /** Every status a send may contain (suggestions never are; the server drops them). */
@@ -23,8 +23,8 @@ export function scopeSearch(scope: SendScope, numbers?: readonly number[]): stri
 }
 
 /** `GET /api/p/<slug>/send` for the dialog's preview and Copy text. */
-export function sendApiPath(slug: string, scope: SendScope, template: SendTemplateId, onlyNew: boolean, groupByFeature = false): string {
-  return `/api/p/${slug}/send${scopeSearch(scope)}&template=${template}&onlyNew=${onlyNew}${groupByFeature ? "&groupByFeature=true" : ""}`;
+export function sendApiPath(slug: string, scope: SendScope, template: SendTemplateId, onlyNew: boolean, groupByFeature = false, venn = ""): string {
+  return `/api/p/${slug}/send${scopeSearch(scope)}&template=${template}&onlyNew=${onlyNew}${groupByFeature ? "&groupByFeature=true" : ""}${venn}`;
 }
 
 /**
@@ -37,9 +37,9 @@ export function linkNumbers(scope: SendScope, onlyNew: boolean, numbers: readonl
   return [...numbers];
 }
 
-/** B17: Fix in Cursor → Download for several issues: `tasks.md` + one card per issue. */
-export function cursorZipPath(slug: string, numbers: readonly number[]): string {
-  return `/api/p/${slug}/cursor.zip${exportSearch(ANY_STATUS, numbers)}`;
+/** B19: Fix with Venn proposal → Download for several issues: `tasks.md` + the cards; `venn` = `vennSearch(options)`. */
+export function vennZipPath(slug: string, numbers: readonly number[], venn = ""): string {
+  return `/api/p/${slug}/venn.zip${exportSearch(ANY_STATUS, numbers)}${venn}`;
 }
 
 /** "Copy link": the filtered data-only export URL for the template's data (report and tasks → Markdown report; claude → the live link). */

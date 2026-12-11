@@ -114,18 +114,18 @@ describe("hub pages", () => {
     expect(last.md).toContain(`Page ${pages} of ${pages}`);
   });
 
-  it("tasks.md: data-only snag-tasks@7 tasks grouped by screen › feature, paged; task/<n>.md one task (B17)", () => {
+  it("tasks.md: data-only snag-tasks@8 tasks grouped by screen, paged; task/<n>.md one task (B19)", () => {
     const { data } = bigDataset();
     const first = renderTasksPage({ base, c: { data }, params: {}, since: null, page: 1 });
     const pages = (first.json.data as { pages: number }).pages;
     expect(pages).toBeGreaterThan(1);
     expect(first.md).toContain("<!-- snag-hub@1 page=tasks -->");
-    expect(first.md).toContain("Format: snag-tasks@7 (data only)");
-    expect(first.md).toMatch(/^## .+ · step \d+ › .+$/m);
-    expect(first.md).toMatch(/^### SNAG-\d+ — /m);
-    expect(first.md).toContain("#### Acceptance criteria");
-    expect(first.md).not.toContain("Steps for you");
-    expect(first.md).toContain(`[Hub issue page](${base.appUrl}/c/${base.key}/issue/`);
+    expect(first.md).toContain("Format: snag-tasks@8 (data only)");
+    expect(first.md).toMatch(/^## .+ · step \d+$/m);
+    expect(first.md).toMatch(/^- SNAG-\d+ · P\d · /m);
+    expect(first.md).toMatch(/^ {2}Done when: /m);
+    expect(first.md).not.toContain("Write back");
+    expect(first.md).toContain(`  Hub issue page: ${base.appUrl}/c/${base.key}/issue/`);
     expect(first.md).toContain(`Next: ${base.appUrl}/c/${base.key}/tasks.md?page=2`);
     const seen: number[] = [];
     for (let p = 1; p <= pages; p += 1) {
@@ -139,10 +139,10 @@ describe("hub pages", () => {
     const one = claudeDataset({ data: { issues: c.data.issues.filter((i) => i.number === 12) } });
     const task = renderTaskPage(base, one);
     expect(task.md).toContain("<!-- snag-hub@1 page=task -->");
-    expect(task.md).toMatch(/^## SNAG-12 — /m);
-    expect(task.md).toContain("### Reported");
-    expect(task.md).not.toContain("Steps for you");
-    expect(task.json.data).toMatchObject({ format: "snag-tasks@7", number: 12, issueUrl: `${base.appUrl}/c/${base.key}/issue/12.md` });
+    expect(task.md).toMatch(/^## SNAG-12 · P2 · iOS · .+ › Price$/m);
+    expect(task.md).toContain("Problem [Colour]: ");
+    expect(task.md).not.toContain("Task:");
+    expect(task.json.data).toMatchObject({ format: "snag-tasks@8", number: 12, issueUrl: `${base.appUrl}/c/${base.key}/issue/12.md` });
     expect(hubPages(base).map((p) => p.page)).toEqual(expect.arrayContaining(["Tasks", "Task"]));
   });
 

@@ -23,9 +23,9 @@ import {
 } from "./format";
 import type { ExportDataset, ExportIssue, ExportScreen } from "./types";
 
-/** `export.md` — the "snag-report@9" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
+/** `export.md` — the "snag-report@10" format of docs/PACKAGE-FORMAT.md §2. Stable ordering; absolute URLs. */
 
-export const REPORT_FORMAT = "snag-report@9";
+export const REPORT_FORMAT = "snag-report@10";
 
 function quote(text: string): string {
   return text
@@ -69,6 +69,7 @@ function issueBlock(d: ExportDataset, i: ExportIssue, screen: ExportScreen | und
   if (i.duplicateOf !== null) lines.push(`- **Duplicate of:** ${snagId(i.duplicateOf)}`);
   if (i.duplicates.length > 0) lines.push(`- **Duplicates:** ${i.duplicates.map(snagId).join(", ")}`);
   lines.push(`- **Jira:** ${i.jiraKey ?? "—"}`);
+  if (i.proposalUrl) lines.push(`- **Proposal:** ${i.proposalUrl}`);
   lines.push(`- **Replies:** ${repliesLine(i)}`);
   return lines;
 }

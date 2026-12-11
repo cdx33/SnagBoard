@@ -144,10 +144,10 @@ export function toApiQuery(f: DashboardFilters): ListIssuesQuery {
 }
 
 /** B13 triage view test on one issue (the API already narrowed `unconfirmed` to unconfirmed severities). */
-export function matchesTriage(i: Pick<IssueDto, "severity" | "severityConfirmed" | "jiraKey" | "lastSentTo" | "autoData">, t: DashboardTriage): boolean {
+export function matchesTriage(i: Pick<IssueDto, "severity" | "severityConfirmed" | "jiraKey" | "proposalUrl" | "lastSentTo" | "autoData">, t: DashboardTriage): boolean {
   if (t === "unconfirmed") return !i.severityConfirmed && i.severity !== "P3";
   if (t === "auto") return hasAutoData(i);
-  return i.jiraKey === null && i.lastSentTo === null;
+  return i.jiraKey === null && i.proposalUrl === null && i.lastSentTo === null;
 }
 
 export interface IssueRowContext {

@@ -81,6 +81,7 @@ export function toIssueDto(r: IssueRow): IssueDto {
     source: r.source,
     roundCreated: r.roundCreated,
     jiraKey: r.jiraKey,
+    proposalUrl: r.proposalUrl ?? null,
     assignee: r.assignee,
     type: r.type,
     expectedSpecs: r.expectedSpecs,
@@ -539,9 +540,15 @@ export async function updateIssue(project: Project, number: number, change: Patc
     log.push({ type: "jira_keys_set", data: { number: current.number, from: current.jiraKey, to: change.jiraKey } });
   }
 
+  // B19: anyone with the link sets it; removing (`null`) is team only (the route checks).
+  if (change.proposalUrl !== undefined && change.proposalUrl !== current.proposalUrl) {
+    set.proposalUrl = change.proposalUrl;
+    log.push({ type: "proposals_linked", data: { number: current.number, from: current.proposalUrl, to: change.proposalUrl } });
+  }
+
   if (log.length === 0) return toIssueDto(current);
 
-  // Without a `version` (a request that only sets `jiraKey`) the write is not conditional.
+  // Without a `version` (a request that only sets `jiraKey` / `proposalUrl`) the write is not conditional.
   const [row] = await getDb()
     .update(issues)
     .set({ ...set, version: sql`${issues.version} + 1` })
@@ -625,6 +632,48 @@ export async function setJiraKeys(
     });
   }
   return { updated, missing };
+}
+
+/**
+ * B19: write-back of proposal links (Paste from Claude `SNAG-n → proposal <url>`): sets `proposalUrl` on live issues and
+ * logs one `proposals_linked` event `{count, urls}`. Unchanged links are skipped. Not an edit of the issue's content, but
+ * it bumps `version` like a Jira key. Unknown numbers come back in `missing`.
+ */
+export async function setProposalLinks(
+  project: Project,
+  links: Record<string, string>,
+  by: string | null,
+): Promise<{ updated: { number: number; proposalUrl: string }[]; unchanged: number[]; missing: number[] }> {
+  const wanted = Object.entries(links).map(([n, url]) => ({ number: Number(n), url }));
+  const payload = JSON.stringify(Object.fromEntries(wanted.map((w) => [String(w.number), w.url])));
+  const live = await getDb().execute<{ number: number; proposal_url: string | null }>(sql`
+    select ${issues.number} as number, ${issues.proposalUrl} as proposal_url from ${issues}
+    where ${issues.projectId} = ${project.id} and ${issues.deletedAt} is null
+      and ${issues.number} in (select key::int from jsonb_each_text(${payload}::jsonb))
+      and exists (select 1 from ${screens} where ${screens.id} = ${issues.screenId} and ${screens.deletedAt} is null)`);
+  const found = new Map(live.rows.map((r) => [Number(r.number), r.proposal_url]));
+  const unchanged = wanted.filter((w) => found.has(w.number) && found.get(w.number) === w.url).map((w) => w.number);
+  const todo = wanted.filter((w) => found.has(w.number) && found.get(w.number) !== w.url);
+  const missing = wanted.filter((w) => !found.has(w.number)).map((w) => w.number);
+  let updated: { number: number; proposalUrl: string }[] = [];
+  if (todo.length > 0) {
+    const set = JSON.stringify(Object.fromEntries(todo.map((w) => [String(w.number), w.url])));
+    const result = await getDb().execute<{ number: number; proposal_url: string }>(sql`
+      update ${issues} set proposal_url = v.value, version = ${issues.version} + 1, updated_at = now()
+      from jsonb_each_text(${set}::jsonb) as v(key, value)
+      where ${issues.projectId} = ${project.id} and ${issues.deletedAt} is null and ${issues.number} = v.key::int
+      returning ${issues.number} as number, ${issues.proposalUrl} as proposal_url`);
+    updated = result.rows.map((r) => ({ number: Number(r.number), proposalUrl: r.proposal_url })).sort((a, b) => a.number - b.number);
+  }
+  if (updated.length > 0) {
+    await getDb().insert(events).values({
+      projectId: project.id,
+      type: "proposals_linked",
+      by,
+      data: { count: updated.length, urls: Object.fromEntries(updated.map((u) => [String(u.number), u.proposalUrl])) },
+    });
+  }
+  return { updated, unchanged: unchanged.sort((a, b) => a - b), missing: missing.sort((a, b) => a - b) };
 }
 
 /** Soft delete (SPEC §2): undo = PATCH `{ restore: true }` with the returned version. */

@@ -28,7 +28,8 @@ const nextConfig: NextConfig = {
     "/api/p/*/sends": ["./prompts/send/*.md"],
     // B17: the Cursor rules file (SPEC §9.5).
     "/api/p/*/cursor-rules.mdc": ["./prompts/cursor/*.mdc"],
-    "/api/p/*/cursor.zip": ["./prompts/send/*.md"],
+    // B19: Fix with Venn proposal → Download ZIP (tasks.md wording from the template).
+    "/api/p/*/venn.zip": ["./prompts/send/*.md"],
     "/p/*/cursor-rules": ["./prompts/cursor/*.mdc"],
     // The guide links the Claude Project instructions (SPEC §8.5).
     "/docs/claude-project.md": ["./docs/CLAUDE-PROJECT.md"],

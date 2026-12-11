@@ -184,7 +184,7 @@ describe("deriveJourney — reasons and actions", () => {
 
   it("Triage hand-off offers Send to… and Mark handed off", () => {
     const s = stage(journeyInput({ firstPassDone: true, platforms: [reviewed()], issues: { open: 3, notHandedOff: 3 } }), "triage");
-    expect(s.reason).toBe("3 open issues not sent to Jira or Cursor yet");
+    expect(s.reason).toBe("3 open issues not sent to Jira or a Venn proposal yet");
     expect(s.actions.map((a) => a.label)).toEqual(["Send to…", "Mark handed off"]);
   });
 

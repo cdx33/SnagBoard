@@ -152,6 +152,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
         source: "human",
         roundCreated: 0,
         jiraKey: null,
+        proposalUrl: null,
         assignee: null,
         type: body.type ?? null,
         expectedSpecs: body.expectedSpecs ?? null,
@@ -303,6 +304,28 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
   const setType = useCallback((issue: IssueDto, type: IssueType | null) => patch(issue, { type }), [patch]);
   const setFeature = useCallback((issue: IssueDto, featureId: string | null) => patch(issue, { featureId }), [patch]);
 
+  /** B19 (team): removes the proposal link; Undo puts it back. */
+  const removeProposal = useCallback(
+    async (issue: IssueDto) => {
+      const before = issue.proposalUrl;
+      const row = await patch(issue, { proposalUrl: null });
+      if (before) {
+        toast(`Proposal link removed from #${issue.number}`, {
+          duration: UNDO_TOAST_MS,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              const now = current(row.id);
+              if (now) void patch(now, { proposalUrl: before }).catch(() => undefined);
+            },
+          },
+        });
+      }
+      return row;
+    },
+    [current, patch],
+  );
+
   const edit = useCallback(
     (issue: IssueDto, fields: { elementName?: string; body?: string; element?: IssueElement | null; expectedSpecs?: ExpectedSpecs | null }) =>
       patch(issue, fields),
@@ -409,6 +432,7 @@ export function useScreenIssues(slug: string, screenKey: string | null, fallback
     confirmSeverity,
     markDuplicate,
     setFeature,
+    removeProposal,
     setType,
     edit,
     setExpected,

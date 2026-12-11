@@ -62,6 +62,7 @@ export function fullBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportIssu
   if (i.duplicateOf !== null) lines.push(`- **Duplicate of:** ${snagId(i.duplicateOf)}`);
   if (i.duplicates.length > 0) lines.push(`- **Duplicates:** ${i.duplicates.map(snagId).join(", ")}`);
   if (i.jiraKey) lines.push(`- **Jira:** ${i.jiraKey}`);
+  if (i.proposalUrl) lines.push(`- **Proposal:** ${i.proposalUrl}`);
   lines.push("- **Description:**", quote(i.body));
   const reply = latestReply(i);
   if (reply) lines.push(`- **Latest reply:** ${reply}`);
@@ -81,6 +82,7 @@ export function compactBlock(c: Pick<ClaudeDataset, "data" | "live">, i: ExportI
     i.duplicateOf !== null ? `duplicate of ${snagId(i.duplicateOf)}` : null,
     i.duplicates.length > 0 ? `duplicates: ${i.duplicates.map(snagId).join(", ")}` : null,
     i.jiraKey ? `Jira ${i.jiraKey}` : null,
+    i.proposalUrl ? `Proposal ${i.proposalUrl}` : null,
     i.replies.length > 0 ? `${i.replies.length} repl${i.replies.length === 1 ? "y" : "ies"}` : null,
   ].filter((v): v is string => Boolean(v));
   const lines = [issueHeading(i), `- **Card:** ${cardText(card, c.live)}`, `- ${facts.join(" · ")}`];

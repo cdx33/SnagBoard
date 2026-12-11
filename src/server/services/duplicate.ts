@@ -55,6 +55,7 @@ const ISSUE_EVENTS: ReadonlySet<EventType> = new Set([
   "reply_added",
   "suggestions_imported",
   "jira_keys_set",
+  "proposals_linked",
   "issues_sent",
   "changes_applied",
 ]);
@@ -264,6 +265,8 @@ export async function startDuplicate(sourceId: string, body: DuplicateBody, by: 
     status: "importing" as const,
     currentRound: round(source.currentRound),
     platforms: source.platforms,
+    vennStoreKey: source.vennStoreKey,
+    vennCompareStores: source.vennCompareStores,
     lastIssueNumber: options.issues ? source.lastIssueNumber : 0,
     firstPassCompletedAt: options.progress ? source.firstPassCompletedAt : null,
     featureDetection: options.progress ? source.featureDetection : null,

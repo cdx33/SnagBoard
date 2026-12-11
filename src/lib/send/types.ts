@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const SEND_TEMPLATE_IDS = [
   "create-jira",
-  "fix-in-cursor",
+  "fix-with-venn-proposal",
   "dev-handoff",
   "duplicates",
   "standup-summary",
@@ -90,17 +90,6 @@ export const GROUP_BY_FEATURE_LINE =
   "- **Group by feature instead of by screen**: one section per **Feature** line value (feature name), issues without a feature last under \"Other\"; keep the platform split and the order inside each group.";
 
 /** "Copy" text: the template's instructions, then the data. */
-/**
- * B17: a template's `## Steps for you` section (Fix in Cursor), split off so a single task can carry the steps
- * inside it (SPEC §9.1). `steps` is null when the template has none.
- */
-export function splitSteps(body: string): { intro: string; steps: string | null } {
-  const m = /^## Steps for you\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(body);
-  if (!m) return { intro: body, steps: null };
-  const intro = `${body.slice(0, m.index)}${body.slice(m.index + m[0].length)}`.trim();
-  return { intro, steps: m[1]!.trim() };
-}
-
 export function sendText(template: Pick<SendTemplate, "body">, data: string, opts: { groupByFeature?: boolean } = {}): string {
   const body = opts.groupByFeature ? `${template.body}\n${GROUP_BY_FEATURE_LINE}` : template.body;
   return `${body}\n\n---\n\n${data.trimEnd()}\n`;

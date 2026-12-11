@@ -76,7 +76,7 @@ export async function getProjectById(id: string) {
 /** Rename and/or archive/restore with optimistic concurrency (409 + latest on version mismatch). */
 export async function updateProject(
   id: string,
-  change: { version: number; name?: string; archived?: boolean; platforms?: Platform[] },
+  change: { version: number; name?: string; archived?: boolean; platforms?: Platform[]; vennStoreKey?: string | null; vennCompareStores?: string[] },
   by: string | null = null,
 ): Promise<ProjectSummary> {
   const current = await getProjectById(id);
@@ -93,7 +93,14 @@ export async function updateProject(
   }
   const [row] = await getDb()
     .update(projects)
-    .set({ name: change.name ?? current.name, status, platforms: change.platforms ?? current.platforms, version: sql`${projects.version} + 1` })
+    .set({
+      name: change.name ?? current.name,
+      status,
+      platforms: change.platforms ?? current.platforms,
+      vennStoreKey: change.vennStoreKey === undefined ? current.vennStoreKey : change.vennStoreKey,
+      vennCompareStores: change.vennCompareStores ?? current.vennCompareStores,
+      version: sql`${projects.version} + 1`,
+    })
     .where(and(eq(projects.id, id), eq(projects.version, change.version)))
     .returning();
   if (!row) {
@@ -126,6 +133,9 @@ export interface ProjectSummary {
   status: (typeof projects.$inferSelect)["status"];
   platforms: Platform[];
   firstPassCompletedAt: string | null;
+  /** B19: Venn store (SPEC §4). */
+  vennStoreKey: string | null;
+  vennCompareStores: string[];
   version: number;
 }
 
@@ -137,6 +147,8 @@ function summary(p: typeof projects.$inferSelect): ProjectSummary {
     status: p.status,
     platforms: PLATFORMS.filter((x) => p.platforms.includes(x)),
     firstPassCompletedAt: p.firstPassCompletedAt?.toISOString() ?? null,
+    vennStoreKey: p.vennStoreKey,
+    vennCompareStores: p.vennCompareStores,
     version: p.version,
   };
 }

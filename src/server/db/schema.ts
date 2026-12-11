@@ -126,6 +126,13 @@ export const projects = pgTable(
     journey: jsonb().$type<JourneyMarks>(),
     /** B15.2: set on a duplicate (SPEC §10.1); null = not a copy. */
     copiedFrom: jsonb().$type<CopiedFrom>(),
+    /** B19: the Venn store key for UAT (SPEC §4), e.g. `sculpted-uat`; null = not set. */
+    vennStoreKey: text(),
+    /** B19: store keys to compare with in Fix with Venn proposal tasks (≤ 10). */
+    vennCompareStores: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -267,6 +274,8 @@ export const issues = pgTable(
     /** @deprecated B09: moved into `platformState.<p>.lastConfirmedRound`. Not read or written; dropped later. */
     lastConfirmedRound: integer(),
     jiraKey: text(),
+    /** B19: review URL of the Venn proposal made for this issue (SPEC §4); written back with Paste from Claude. */
+    proposalUrl: text(),
     assignee: text(),
     /** Optional issue type (SPEC §1). */
     type: issueTypeEnum(),

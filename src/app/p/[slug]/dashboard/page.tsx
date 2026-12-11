@@ -321,7 +321,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
               filters={filters}
               isTeam={isTeam}
               readOnly={archived}
-              project={{ id: project.id, version: project.version, platforms }}
+              project={{ id: project.id, version: project.version, platforms, vennStoreKey: project.vennStoreKey, vennCompareStores: project.vennCompareStores }}
               claude={claude}
             />
           </div>

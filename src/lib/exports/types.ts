@@ -123,6 +123,10 @@ export interface ExportDataset {
     figmaFileKey: string;
     figmaFileName: string;
     device: { width: number; viewportHeight: number };
+    /** B19: the Venn store key for UAT (SPEC §4); absent/null = not set. */
+    vennStoreKey?: string | null;
+    /** B19: comparison store keys. */
+    vennCompareStores?: string[];
   };
   counts: ExportCounts;
   /** In project order; only categories that still have screens. */

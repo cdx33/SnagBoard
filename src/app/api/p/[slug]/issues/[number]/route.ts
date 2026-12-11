@@ -25,14 +25,14 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
 
 /**
  * Edit / move / status change / restore — `version` required, 409 + `latest` on conflict.
- * Scripts may send `x-snag-passcode` (SPEC §9). `jiraKey` is team only (passcode or team cookie) and is the
- * one change that may leave out `version`.
+ * Scripts may send `x-snag-passcode` (SPEC §9). `jiraKey` is team only (passcode or team cookie); `proposalUrl` may be
+ * set by anyone with the link and removed (`null`) by the team (B19). They are the changes that may leave out `version`.
  */
 export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   await requireWriter(req);
   const { project, number } = await target(ctx, true);
   const body = await parseJson(req, patchIssueBodySchema);
-  if (body.jiraKey !== undefined && !hasPasscodeHeader(req)) await requireTeam(req);
+  if ((body.jiraKey !== undefined || body.proposalUrl === null) && !hasPasscodeHeader(req)) await requireTeam(req);
   const by = (await getDisplayName()) ?? (hasPasscodeHeader(req) ? "api" : null);
   return NextResponse.json({ issue: await updateIssue(project, number, body, by) });
 });

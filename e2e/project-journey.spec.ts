@@ -119,7 +119,7 @@ test("the journey follows the project from import to sign-off", async ({ page })
 
   // ---- Triage 3/3: nothing handed off yet → Mark handed off (secondary link).
   await page.goto(dashboard());
-  await expect(next(page)).toContainText("3 open issues haven't been sent to Jira or Cursor.");
+  await expect(next(page)).toContainText("3 open issues haven't been sent to Jira or a Venn proposal.");
   await next(page).getByRole("button", { name: "Mark handed off" }).click();
   await expectStage(page, "triage", "done");
 
