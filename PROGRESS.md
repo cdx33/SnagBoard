@@ -727,3 +727,7 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   low-confidence seams amber), parts + seams saved in `build_shots.stitch` (migration 0014), History "Stitched from N screenshots" +
   Re-stitch, Duplicate project copies parts; Fit = fit width (≤ 100 %) on long screens, scroll kept across Overlay. 749 unit (incl. DB)
   + e2e 133 passed (4 opt-in skipped; new stitch spec; zoom, targeting specs adapted) on local Postgres; lint + typecheck green.
+- 2026-12-11 · B18.1 · Bug fix (no spec change): `POST /api/p/[slug]/design-data` (Refresh design data) threw
+  `Invalid storage key: projects/<id>/` because it passed the folder prefix to `storage.publicUrl()`, which only takes keys.
+  It now checks uploaded URLs with `isProjectFileUrl` (`src/server/storage/project-files.ts`, `keyFromUrl` + prefix, as
+  `duplicate.ts` does); unit test `tests/unit/project-files.test.ts`. DB suites not run here (cloud `DATABASE_URL` is stale).
