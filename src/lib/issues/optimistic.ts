@@ -29,6 +29,8 @@ export interface IssueChange {
   type?: IssueType | null;
   featureId?: string | null;
   duplicateOf?: number | null;
+  /** B19: the Venn proposal link (`null` removes it; team). */
+  proposalUrl?: string | null;
   /** B13: a person confirms the severity (sent with every severity change from the UI). */
   severityConfirmed?: true;
   /** B16 retarget. B17: removes an attached Expected unless `expectedSpecs` is sent too. */

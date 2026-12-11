@@ -40,6 +40,7 @@ const issue = (over: Partial<IssueDto> = {}): IssueDto => ({
   source: "human",
   roundCreated: 1,
   jiraKey: null,
+  proposalUrl: null,
   assignee: null,
   type: null,
   expectedSpecs: null,

@@ -96,7 +96,7 @@ export async function loadExportData(
     [...featureData.features, ...featureData.options].map((f) => [f.id, { key: f.key, name: f.name, kind: f.kind }]),
   );
   const issues: ExportIssue[] = sorted.map((dto) => {
-    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@8 stays as it is).
+    // The export has no row ids, versions, reply counts or B13 UI-only fields (snag-export@9 stays as it is).
     const { id, version, replyCount, featureId, severityConfirmed, progress, ...i } = dto;
     void version;
     void replyCount;
@@ -142,6 +142,8 @@ export async function loadExportData(
       figmaFileKey: project.figmaFileKey,
       figmaFileName: project.figmaFileName,
       device: project.device,
+      vennStoreKey: project.vennStoreKey,
+      vennCompareStores: project.vennCompareStores,
     },
     counts,
     categories: rows.categories.filter((c) => screens.some((s) => s.categoryKey === c.key)).map((c) => ({ key: c.key, name: c.name })),

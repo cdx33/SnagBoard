@@ -32,6 +32,7 @@ const issue = (over: Partial<IssueDto>): IssueDto => ({
   roundCreated: 1,
   platforms: [on("ios")],
   jiraKey: null,
+  proposalUrl: null,
   assignee: null,
   type: null,
   expectedSpecs: null,

@@ -14,7 +14,7 @@ import { DEFAULT_FILTERS } from "@/lib/dashboard/filters";
 import { parseExportFilter } from "@/server/exports/query";
 import { dataset, issues } from "./export-fixture";
 
-describe("export.md (snag-report@9)", () => {
+describe("export.md (snag-report@10)", () => {
   it("matches the snapshot on a fixed dataset", () => {
     expect(renderReport(dataset())).toMatchSnapshot();
   });
@@ -24,7 +24,7 @@ describe("export.md (snag-report@9)", () => {
     const sorted = sortExportIssues([...issues].reverse(), d.screens, d.categories);
     expect(sorted.map((i) => i.number)).toEqual([3, 12, 14, 20, 21]);
     const md = renderReport({ ...d, issues: sorted });
-    expect(md).toContain("<!-- snag-report@9 -->");
+    expect(md).toContain("<!-- snag-report@10 -->");
     const order = [...md.matchAll(/^### SNAG-(\d+)/gm)].map((m) => Number(m[1]));
     expect(order).toEqual([3, 12, 14, 20, 21]);
     expect(md.indexOf("## onboarding")).toBeLessThan(md.indexOf("## pdp (product display page)"));
@@ -121,6 +121,7 @@ describe("export.csv (Jira)", () => {
       "Figma link",
       "Snag link",
       "Image link",
+      "Proposal link",
     ]);
     expect(csv).toContain(",High,,snag-abc234defghj-14,ios,,,SNAG-14,iOS,,");
     expect(csv).toContain(',Medium,Colour,snag-abc234defghj-12,ios,android,feature-sale-price,SNAG-12,"iOS, Android",Sale price,');
@@ -140,7 +141,7 @@ describe("export.csv (Jira)", () => {
   });
 });
 
-describe("export.json (snag-export@8)", () => {
+describe("export.json (snag-export@9)", () => {
   it("validates against the schema", () => {
     const parsed = exportSchema.safeParse(buildExportJson(dataset()));
     expect(parsed.error?.issues).toBeUndefined();
@@ -151,7 +152,7 @@ describe("export.json (snag-export@8)", () => {
     const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(dataset()))));
     expect(json.screens).toHaveLength(3);
     const pdp = json.screens.find((s) => s.key === "101-2")!;
-    expect(json.format).toBe("snag-export@8");
+    expect(json.format).toBe("snag-export@9");
     expect(json.project.platforms).toEqual(["ios", "android"]);
     expect(pdp.buildShots.ios?.url).toContain("/build/101-2-ios-1.png");
     expect(pdp.buildShots.android).toBeNull();
@@ -207,8 +208,9 @@ describe("element (B16): path, node id, Figma node link and spec from Figma", ()
     // Issues without a node keep the typed name.
     expect(md).toContain("- **Element:** Price");
     const tasks = renderTasks(d);
-    expect(tasks).toContain("node `I101:541;12:3`");
-    // B17: Fix in Cursor shows attached specs only — no Element spec line.
+    expect(tasks).toContain("Element: Header › Logo (icon · 24×24)");
+    expect(tasks).not.toContain("I101:541;12:3"); // no node id; the Figma layer link only when chosen
+    // Fix with Venn proposal shows attached specs only — no Element spec line.
     expect(tasks).not.toContain("Element spec (from Figma)");
     const csv = renderCsv(d);
     expect(csv).toContain(`Figma node: ${nodeLink}`);
@@ -358,5 +360,21 @@ describe("crop geometry", () => {
     expect(region.left + region.width).toBeLessThanOrEqual(860);
     expect(region.top + region.height).toBeLessThanOrEqual(1864);
     expect(region.width).toBeGreaterThanOrEqual(200);
+  });
+});
+
+describe("proposal link (B19) in the report, tasks, CSV and JSON", () => {
+  it("shows the link where it is set and nothing where it isn't", () => {
+    const url = "https://store-editor.example.com/proposals/abc123";
+    const d = dataset({ issues: issues.map((i) => (i.number === 12 ? { ...i, proposalUrl: url } : i)) });
+    const md = renderReport(d);
+    expect(md).toContain(`- **Proposal:** ${url}`);
+    expect(md.match(/\*\*Proposal:\*\*/g)).toHaveLength(1);
+    expect(renderTasks(d)).toContain(`  Proposal: ${url}`);
+    const csv = renderCsv(d).slice(1).split("\r\n");
+    expect(csv.find((l) => l.includes("SNAG-12"))!.endsWith(`,${url}`)).toBe(true);
+    const json = exportSchema.parse(JSON.parse(JSON.stringify(buildExportJson(d))));
+    expect(json.issues.find((i) => i.number === 12)!.proposalUrl).toBe(url);
+    expect(json.issues.find((i) => i.number === 3)!.proposalUrl).toBeNull();
   });
 });

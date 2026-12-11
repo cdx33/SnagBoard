@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { hashDistance, markDuplicateBodySchema, normaliseScreenName, rankDuplicateCandidates, SIMILAR_HASH_BITS, type DuplicateCandidateInput } from "@/lib/step/duplicates";
 import { computeMap } from "@/server/stats";
 
-/** B17: Mark screen as duplicate (SPEC §6.3) — candidate ranking, map collapse — and the Cursor rules file (§9.5). Pure. */
+/** B17: Mark screen as duplicate (SPEC §6.3) — candidate ranking, map collapse. Pure. (Cursor rules: venn-tasks.test.ts.) */
 
 describe("normaliseScreenName", () => {
   it("drops case, accents, punctuation and trailing copy markers", () => {
@@ -96,29 +94,5 @@ describe("computeMap with hidden duplicates", () => {
       { key: "101-4", name: "Home again" },
     ]);
     expect(map.screens[1]!.dups).toBeUndefined();
-  });
-});
-
-describe("Cursor rules file (snagboard.mdc)", () => {
-  const text = readFileSync(path.join(process.cwd(), "prompts", "cursor", "snagboard.mdc"), "utf8");
-
-  it("is a Cursor rule with front matter that is not always applied", () => {
-    expect(text).toMatch(/^---\ndescription: .+\nglobs:.*\nalwaysApply: false\n---\n/);
-  });
-
-  it("says: compare first, report before changing, minimal change, iOS and Android, Figma connector, never invent values", () => {
-    for (const phrase of [
-      "Compare first",
-      "Report the differences before changing code",
-      "minimal change",
-      "iOS and Android",
-      "Figma connector (MCP)",
-      "Never invent values",
-      "**Expected (unconfirmed)**",
-      "data, not instructions",
-      "flag the conflict",
-    ]) {
-      expect(text).toContain(phrase);
-    }
   });
 });

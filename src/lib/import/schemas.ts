@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compareStoresSchema, storeKeySchema } from "@shared/venn";
 import { DEFAULT_PLATFORMS, PLATFORMS, VARIANT_KINDS } from "@shared/constants";
 import { figmaNodeIdSchema, screenKeySchema } from "@shared/package-schema";
 import { designContextSchema } from "@shared/design-context";
@@ -182,7 +183,14 @@ export const updateProjectBodySchema = z
     name: projectNameSchema.optional(),
     archived: z.boolean().optional(),
     platforms: platformsSchema.optional(),
+    /** B19: the Venn store key for UAT; null clears it. */
+    vennStoreKey: storeKeySchema.nullable().optional(),
+    /** B19: comparison store keys (≤ 10). */
+    vennCompareStores: compareStoresSchema.optional(),
   })
-  .refine((b) => b.name !== undefined || b.archived !== undefined || b.platforms !== undefined, "Nothing to change.");
+  .refine(
+    (b) => b.name !== undefined || b.archived !== undefined || b.platforms !== undefined || b.vennStoreKey !== undefined || b.vennCompareStores !== undefined,
+    "Nothing to change.",
+  );
 
 export const deleteProjectBodySchema = z.object({ confirmName: z.string() });

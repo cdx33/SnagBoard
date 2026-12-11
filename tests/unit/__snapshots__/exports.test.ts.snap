@@ -69,7 +69,7 @@ exports[`brief.md > matches the snapshot on a fixed dataset 1`] = `
 `;
 
 exports[`export.csv (Jira) > matches the snapshot on a fixed dataset 1`] = `
-"﻿Summary,Description,Priority,Component,Labels,Labels,Labels,Labels,Snag ID,Platform,Feature,Screen,Figma link,Snag link,Image link
+"﻿Summary,Description,Priority,Component,Labels,Labels,Labels,Labels,Snag ID,Platform,Feature,Screen,Figma link,Snag link,Image link,Proposal link
 SPLASH › Logo — Logo is 20 px too low,"Element: Header › Logo (icon · 24×24) · node I101:541;12:3
 Figma node: https://www.figma.com/design/FILE/?node-id=I101-541%3B12-3
 Element spec (from Figma): 24×24 · fill #542338 (Cherry Cocoa) · component Icon/Logo (Size=24)
@@ -83,7 +83,7 @@ Logo is 20 px too low
 
 Snagboard: https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios
 Figma: https://www.figma.com/design/FILE/?node-id=101-1
-Image: https://snag.example.com/api/p/abc234defghj/issues/3/crop.png?platform=ios",Low,,snag-abc234defghj-3,ios,,,SNAG-3,iOS,,SPLASH,https://www.figma.com/design/FILE/?node-id=101-1,https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/3/crop.png?platform=ios
+Image: https://snag.example.com/api/p/abc234defghj/issues/3/crop.png?platform=ios",Low,,snag-abc234defghj-3,ios,,,SNAG-3,iOS,,SPLASH,https://www.figma.com/design/FILE/?node-id=101-1,https://snag.example.com/p/abc234defghj/s/101-1?issue=3&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/3/crop.png?platform=ios,
 PDP - DEFAULT › Price — Price shows in black in the app; design uses Cherry Cocoa.,"Element: Price
 Platforms: iOS open (last confirmed: round 2) · Android resolved
 Where: design pin at 41% / 12%
@@ -96,7 +96,7 @@ Price shows in black in the app; design uses Cherry Cocoa.
 
 Snagboard: https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios
 Figma: https://www.figma.com/design/FILE/?node-id=101-2
-Image: https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios",Medium,Colour,snag-abc234defghj-12,ios,android,feature-sale-price,SNAG-12,"iOS, Android",Sale price,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios
+Image: https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios",Medium,Colour,snag-abc234defghj-12,ios,android,feature-sale-price,SNAG-12,"iOS, Android",Sale price,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=12&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/12/crop.png?platform=ios,
 "PDP - DEFAULT › Title, ""Hero"" — Title is too big,","Element: Title, ""Hero""
 Platforms: iOS open (last confirmed: round 2)
 Where: build shot box at 5% / 14% (40% × 3%)
@@ -109,7 +109,7 @@ and the ""quote"" must be escaped.
 
 Snagboard: https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios
 Figma: https://www.figma.com/design/FILE/?node-id=101-2
-Image: https://snag.example.com/api/p/abc234defghj/issues/14/crop.png?platform=ios",High,,snag-abc234defghj-14,ios,,,SNAG-14,iOS,,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/14/crop.png?platform=ios
+Image: https://snag.example.com/api/p/abc234defghj/issues/14/crop.png?platform=ios",High,,snag-abc234defghj-14,ios,,,SNAG-14,iOS,,PDP - DEFAULT (Default),https://www.figma.com/design/FILE/?node-id=101-2,https://snag.example.com/p/abc234defghj/s/101-2?issue=14&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/14/crop.png?platform=ios,
 CART › Checkout button — Button label is missing,"Element: Checkout button
 Platforms: iOS open · Android open
 Where: design pin at 41% / 12%
@@ -119,11 +119,11 @@ Button label is missing
 
 Snagboard: https://snag.example.com/p/abc234defghj/s/101-3?issue=20&platform=ios
 Figma: https://www.figma.com/design/FILE/?node-id=101-3
-Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=ios",High,,snag-abc234defghj-20,ios,android,,SNAG-20,"iOS, Android",,CART,https://www.figma.com/design/FILE/?node-id=101-3,https://snag.example.com/p/abc234defghj/s/101-3?issue=20&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=ios
+Image: https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=ios",High,,snag-abc234defghj-20,ios,android,,SNAG-20,"iOS, Android",,CART,https://www.figma.com/design/FILE/?node-id=101-3,https://snag.example.com/p/abc234defghj/s/101-3?issue=20&platform=ios,https://snag.example.com/api/p/abc234defghj/issues/20/crop.png?platform=ios,
 "
 `;
 
-exports[`export.md (snag-report@9) > matches the snapshot on a fixed dataset 1`] = `
+exports[`export.md (snag-report@10) > matches the snapshot on a fixed dataset 1`] = `
 "# Snag report — Sample app — App Design
 - Project: https://snag.example.com/p/abc234defghj
 - Figma: https://www.figma.com/design/FILE/?node-id=100-1
@@ -131,7 +131,7 @@ exports[`export.md (snag-report@9) > matches the snapshot on a fixed dataset 1`]
 - Platforms: iOS, Android
 - Counts: 4 open (P1 2 · P2 1 · P3 1)
 
-<!-- snag-report@9 -->
+<!-- snag-report@10 -->
 
 ## onboarding
 

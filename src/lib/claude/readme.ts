@@ -83,7 +83,7 @@ function filesSection(cardCount: number, screenFiles: number, sizes: ReadonlyMap
     "- `README.md` — this file",
     `- \`overview.md\` — project numbers (the dashboard's numbers, whole project)${sizes.has("overview.md") ? ` · ${kb(sizes.get("overview.md")!)}` : ""}`,
     `- \`issues.md\` — the issues in scope, by category and screen, with the card file under each issue${sizes.has("issues.md") ? ` · ${kb(sizes.get("issues.md")!)}` : ""}`,
-    `- \`tasks.md\` — the same issues as developer tasks (\`snag-tasks@7\`, data only: Summary, Where, Reported, Expected, Measured, Acceptance criteria), grouped by screen then feature; duplicates left out${sizes.has("tasks.md") ? ` · ${kb(sizes.get("tasks.md")!)}` : ""}`,
+    `- \`tasks.md\` — the same issues as Fix with Venn proposal tasks (\`snag-tasks@8\`, data only: Store, Problem, Expected, Element, Measured, links, Done when), grouped by screen; duplicates left out${sizes.has("tasks.md") ? ` · ${kb(sizes.get("tasks.md")!)}` : ""}`,
     `- \`activity.md\` — what happened, newest first${sizes.has("activity.md") ? ` · ${kb(sizes.get("activity.md")!)}` : ""}`,
     `- \`data.json\` — everything above as JSON (\`${CLAUDE_EXPORT_FORMAT}\`)${sizes.has("data.json") ? ` · ${kb(sizes.get("data.json")!)}` : ""}`,
     flat ? `- \`SNAG-<n>.png\` — ${cardCount} issue card${cardCount === 1 ? "" : "s"}` : `- \`images/issues/\` — ${cardCount} issue card${cardCount === 1 ? "" : "s"}`,

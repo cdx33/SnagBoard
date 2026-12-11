@@ -34,7 +34,7 @@ import { FeatureSelect, type FeatureChoice } from "./feature-select";
 import { AutoDataChip, ElementChip, ExpectedChip, nodeElement } from "./issue-form";
 import { TypeChip, TypeChips } from "./issue-type";
 import { IssueTimeline } from "./issue-timeline";
-import { JIRA_CHIP, SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
+import { JIRA_CHIP, PROPOSAL_CHIP, SEVERITY_CHIP, STATUS_CHIP } from "./issue-styles";
 import { needsSeverityConfirm } from "@/lib/issues/progress-chips";
 import { jiraUrl } from "@/lib/jira";
 import { templateTitle } from "@/lib/send/titles";
@@ -86,7 +86,8 @@ export function ThreadPopover({
   assignees,
   features,
   onSend,
-  onFixInCursor,
+  onFixWithVenn,
+  canRemoveProposal = false,
   nodes = null,
   figma = null,
 }: {
@@ -111,8 +112,10 @@ export function ThreadPopover({
   /** Features the issue can be linked to (empty: no picker). */
   features: readonly FeatureChoice[];
   onSend: (issue: IssueDto) => void;
-  /** B17: opens Fix in Cursor for this issue. */
-  onFixInCursor?: (issue: IssueDto) => void;
+  /** B17: opens Fix with Venn proposal for this issue. */
+  onFixWithVenn?: (issue: IssueDto) => void;
+  /** B19: the team may remove the proposal link (×). */
+  canRemoveProposal?: boolean;
   /** The screen's design tree (B16): retarget from the breadcrumb while editing. */
   nodes?: readonly DesignNode[] | null;
   /** "Open in Figma": the project's file and the screen's frame. */
@@ -435,7 +438,7 @@ export function ThreadPopover({
                   {here.resolvedAt ? ` · ${formatDateTime(here.resolvedAt)}` : ""}
                 </p>
               ) : null}
-              {issue.jiraKey || (issue.lastSentAt && issue.lastSentTo) ? (
+              {issue.jiraKey || issue.proposalUrl || (issue.lastSentAt && issue.lastSentTo) ? (
                 <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="last-sent">
                   {issue.jiraKey ? (
                     jiraUrl(issue.jiraKey) ? (
@@ -447,6 +450,24 @@ export function ThreadPopover({
                         {issue.jiraKey}
                       </span>
                     )
+                  ) : null}
+                  {issue.proposalUrl ? (
+                    <span className={cn(PROPOSAL_CHIP, "inline-flex items-center gap-1")} data-testid="thread-proposal">
+                      <a href={issue.proposalUrl} target="_blank" rel="noreferrer" className="hover:underline" title={issue.proposalUrl}>
+                        Proposal
+                      </a>
+                      {canRemoveProposal && !readOnly ? (
+                        <button
+                          type="button"
+                          aria-label="Remove proposal link"
+                          className="text-violet-500 hover:text-violet-900"
+                          onClick={() => quiet(actions.removeProposal(issue))}
+                          data-testid="thread-proposal-remove"
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </span>
                   ) : null}
                   {issue.lastSentAt && issue.lastSentTo ? (
                     <span>
@@ -600,9 +621,9 @@ export function ThreadPopover({
                 ) : null}
               </div>
               <div className="flex items-center gap-2">
-                {issue.status !== "suggested" && issue.number !== 0 && onFixInCursor ? (
-                  <Button size="xs" variant="outline" onClick={() => onFixInCursor(issue)} data-testid="fix-in-cursor">
-                    <WrenchIcon /> Fix in Cursor…
+                {issue.status !== "suggested" && issue.number !== 0 && onFixWithVenn ? (
+                  <Button size="xs" variant="outline" onClick={() => onFixWithVenn(issue)} data-testid="fix-with-venn">
+                    <WrenchIcon /> Fix with Venn proposal…
                   </Button>
                 ) : null}
               </div>

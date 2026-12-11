@@ -3,7 +3,8 @@ import { templateTitle } from "@/lib/send/titles";
 
 /**
  * Issue progress timeline (SPEC §6.2): Logged → Sent to … / Jira key → Fixed on iOS (round N) → Verified on iOS in round N /
- * Reopened / Still there. Built from the issue's events plus the project events that name it (sends, bulk Jira keys). Pure.
+ * Reopened / Still there, plus Proposal created (B19). Built from the issue's events plus the project events that name it (sends,
+ * bulk Jira keys, bulk proposal links). Pure.
  */
 
 export interface TimelineEvent {
@@ -15,7 +16,7 @@ export interface TimelineEvent {
   round: number;
 }
 
-export type TimelineKind = "logged" | "accepted" | "sent" | "jira" | "confirmed" | "fixed" | "verified" | "wont_fix" | "reopened" | "still_there" | "moved";
+export type TimelineKind = "logged" | "accepted" | "sent" | "jira" | "proposal" | "confirmed" | "fixed" | "verified" | "wont_fix" | "reopened" | "still_there" | "moved";
 
 export interface TimelineStep {
   kind: TimelineKind;
@@ -24,6 +25,8 @@ export interface TimelineStep {
   platform: Platform | null;
   round: number;
   text: string;
+  /** B19: the proposal's review URL ("Proposal created"). */
+  url?: string;
 }
 
 export function buildTimeline(issue: { number: number; roundCreated: number }, list: readonly TimelineEvent[]): TimelineStep[] {
@@ -45,6 +48,13 @@ export function buildTimeline(issue: { number: number; roundCreated: number }, l
         const keys = d.keys && typeof d.keys === "object" ? (d.keys as Record<string, unknown>) : null;
         const key = keys ? keys[String(issue.number)] : d.to;
         push("jira", typeof key === "string" && key ? `Jira key ${key}` : "Jira key removed");
+        break;
+      }
+      case "proposals_linked": {
+        const urls = d.urls && typeof d.urls === "object" ? (d.urls as Record<string, unknown>) : null;
+        const url = urls ? urls[String(issue.number)] : d.to;
+        if (typeof url === "string" && url) out.push({ kind: "proposal", at: e.at, by: e.by, platform: null, round: e.round, text: "Proposal created", url });
+        else push("proposal", "Proposal link removed");
         break;
       }
       case "issue_edited": {

@@ -32,7 +32,7 @@ import type { IssueDto } from "@/lib/issues/types";
 import type { CanvasCoords, CanvasTarget } from "./canvas-coords";
 import { DeleteScreenDialog } from "./delete-screen-dialog";
 import { MarkDuplicateDialog } from "./mark-duplicate-dialog";
-import { FixInCursorDialog } from "@/components/cursor/fix-in-cursor-dialog";
+import { FixWithVennDialog } from "@/components/venn/fix-with-venn-dialog";
 import { Button } from "@/components/ui/button";
 import type { MarkDuplicateResult } from "@/lib/step/duplicates";
 import { FirstPassDialog } from "./first-pass-dialog";
@@ -144,9 +144,9 @@ export function StepView({
   const [pasteOpen, setPasteOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // B17: Mark screen as duplicate (⋯ / screen menu / Shift+D) and Fix in Cursor — this screen.
+  // B17: Mark screen as duplicate (⋯ / screen menu / Shift+D) and Fix with Venn proposal — this screen.
   const [dupFor, setDupFor] = useState<{ key: string; displayName: string } | null>(null);
-  const [cursorOpen, setCursorOpen] = useState(false);
+  const [vennOpen, setVennOpen] = useState(false);
   const [selection, setSelection] = useState<SpecsSelection>(null);
   const [viewing, setViewing] = useState<{ key: string; shot: StepBuildShot } | null>(null);
   const [firstPassDone, setFirstPassDone] = useState(project.firstPassCompletedAt !== null);
@@ -464,6 +464,7 @@ export function StepView({
     go: goNow,
     platform,
     platforms: project.platforms,
+    isTeam,
     onPlatform: switchPlatform,
     assignees: initial.assignees,
     features: issueFeatures,
@@ -782,7 +783,7 @@ export function StepView({
         onSetupClaude={() => setupRef.current?.()}
         onDeleteScreen={isTeam && !readOnly && !recheckMode ? () => setDeleteOpen(true) : undefined}
         onMarkDuplicate={canMarkDuplicate ? () => setDupFor(screen) : undefined}
-        onFixInCursor={() => setCursorOpen(true)}
+        onFixWithVenn={() => setVennOpen(true)}
         readOnly={readOnly}
         platform={platform}
         recheck={
@@ -1091,13 +1092,13 @@ export function StepView({
       {dupFor ? (
         <MarkDuplicateDialog slug={slug} screen={dupFor} open onOpenChange={(o) => !o && setDupFor(null)} onDone={afterMarked} />
       ) : null}
-      {cursorOpen ? (
-        <FixInCursorDialog
+      {vennOpen ? (
+        <FixWithVennDialog
           slug={slug}
           scope={{ kind: "screen", key: screen.key }}
           title={`Open issues on ${screen.displayName}`}
           open
-          onOpenChange={setCursorOpen}
+          onOpenChange={setVennOpen}
           readOnly={archived}
         />
       ) : null}

@@ -13,6 +13,7 @@ const DOT: Record<TimelineKind, string> = {
   accepted: "bg-neutral-400",
   sent: "bg-indigo-500",
   jira: "bg-indigo-500",
+  proposal: "bg-violet-500",
   confirmed: "bg-neutral-400",
   fixed: "bg-green-600",
   verified: "bg-green-600",
@@ -22,7 +23,7 @@ const DOT: Record<TimelineKind, string> = {
   moved: "bg-neutral-400",
 };
 
-/** The thread's Progress timeline (SPEC §6.2): Logged → Sent / Jira → Fixed → Verified, from events. */
+/** The thread's Progress timeline (SPEC §6.2): Logged → Sent / Jira / Proposal → Fixed → Verified, from events. */
 export function IssueTimeline({ slug, number, version }: { slug: string; number: number; version: number }) {
   // The issue's version in the key refetches right after a change on this issue; the poll catches the rest.
   const { data, error } = useSWR(number > 0 ? `${issuePath(slug, number)}/timeline?v=${version}` : null, (url: string) => getJson<{ steps: TimelineStep[] }>(url), {
@@ -43,7 +44,13 @@ export function IssueTimeline({ slug, number, version }: { slug: string; number:
               {i < data.steps.length - 1 ? <span aria-hidden className="absolute top-2.5 bottom-0 left-[3px] w-px bg-neutral-200" /> : null}
               <span aria-hidden className={cn("mt-1 size-[7px] shrink-0 rounded-full", DOT[s.kind])} />
               <span className="min-w-0 flex-1">
-                <span className="font-medium text-neutral-800">{s.text}</span>
+                {s.url ? (
+                  <a href={s.url} target="_blank" rel="noreferrer" className="font-medium text-neutral-800 underline underline-offset-2" data-testid="timeline-proposal">
+                    {s.text}
+                  </a>
+                ) : (
+                  <span className="font-medium text-neutral-800">{s.text}</span>
+                )}
                 <span className="text-muted-foreground">
                   {s.by ? ` · ${s.by}` : ""} ·{" "}
                   <time dateTime={s.at} title={formatDateTime(s.at)}>

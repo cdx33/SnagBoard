@@ -8,7 +8,7 @@ import type { ExportDataset, ExportShot } from "./types";
 const shotJson = (s: ExportShot | null) =>
   s ? { platform: s.platform, url: s.url, width: s.width, height: s.height, round: s.round, uploadedBy: s.uploadedBy, createdAt: s.createdAt } : null;
 
-/** `export.json` — the `snag-export@8` dump (SPEC §9). */
+/** `export.json` — the `snag-export@9` dump (SPEC §9). */
 export function buildExportJson(d: ExportDataset): SnagExport {
   const screenByKey = new Map(d.screens.map((s) => [s.key, s]));
   const perPlatform = <T>(list: readonly Platform[], f: (p: Platform) => T): Partial<Record<Platform, T>> =>
@@ -92,6 +92,7 @@ export function buildExportJson(d: ExportDataset): SnagExport {
         duplicates: i.duplicates,
         roundCreated: i.roundCreated,
         jiraKey: i.jiraKey,
+        proposalUrl: i.proposalUrl,
         assignee: i.assignee,
         lastSentAt: i.lastSentAt,
         lastSentTo: i.lastSentTo,

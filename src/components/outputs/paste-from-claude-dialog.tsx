@@ -12,8 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiRequestError, getJson, postJson } from "@/lib/api-client";
 import { rowCanApply, type ChangePreviewRow, type ChangesApplied, type ChangesUndone } from "@/lib/changes/types";
 import { parseJiraKeys } from "@/lib/jira";
+import { parseProposalLinks } from "@shared/venn";
 import type { IssueDto } from "@/lib/issues/types";
-import { ChangesTable, JiraTable, SuggestionsTable, type SuggestionPreviewRow } from "./paste-previews";
+import { ChangesTable, JiraTable, ProposalsTable, SuggestionsTable, type SuggestionPreviewRow } from "./paste-previews";
 
 /** Undo one applied batch (button in the dialog result and in the toast). */
 async function undoBatch(slug: string, batch: string, onChanged: () => void): Promise<void> {
@@ -31,15 +32,18 @@ const FORMAT_LABEL: Record<Exclude<PasteFormat, "unknown">, string> = {
   changes: "Changes (snag-changes@1)",
   suggestions: "Suggestions (snag-suggestions@1)",
   jira: "Jira keys",
+  proposals: "Proposal links (SNAG-n → proposal <url>)",
 };
 
 type Preview =
   | { kind: "changes"; rows: ChangePreviewRow[]; note: string | null; team: boolean; versions: Record<string, number> }
   | { kind: "suggestions"; rows: SuggestionPreviewRow[]; valid: number }
-  | { kind: "jira" };
+  | { kind: "jira" }
+  | { kind: "proposals" };
 
 /**
- * "Paste from Claude" (SPEC §9): one dialog for `snag-changes@1`, `snag-suggestions@1` and Jira keys. The format is
+ * "Paste from Claude" (SPEC §9): one dialog for `snag-changes@1`, `snag-suggestions@1`, Jira keys and (B19) proposal links
+ * (`SNAG-n → proposal <url>`, from Cursor's Fix with Venn proposal answer). The format is
  * detected; Check shows a preview with warnings; nothing changes until Apply; a changes batch has one Undo.
  */
 export function PasteFromClaudeDialog({
@@ -69,12 +73,13 @@ export function PasteFromClaudeDialog({
   const [issues, setIssues] = useState<IssueDto[] | null>(null);
   const format = useMemo(() => detectPasteFormat(text, { jiraFirst: hint === "jira" }), [text, hint]);
   const jira = useMemo(() => (format === "jira" ? parseJiraKeys(stripCodeFence(text)) : null), [format, text]);
+  const proposals = useMemo(() => (format === "proposals" ? parseProposalLinks(text) : null), [format, text]);
 
   const team = isTeam || unlocked || (preview?.kind === "changes" && preview.team);
 
-  // Jira keys: the preview compares with the current issues.
+  // Jira keys and proposal links: the preview compares with the current issues.
   useEffect(() => {
-    if (!open || format !== "jira" || issues) return;
+    if (!open || (format !== "jira" && format !== "proposals") || issues) return;
     let cancelled = false;
     getJson<{ issues: IssueDto[] }>(`/api/p/${slug}/issues?status=all`)
       .then((r) => !cancelled && setIssues(r.issues))
@@ -105,8 +110,12 @@ export function PasteFromClaudeDialog({
       setPreview({ kind: "jira" });
       return;
     }
+    if (format === "proposals") {
+      setPreview({ kind: "proposals" });
+      return;
+    }
     if (format === "unknown") {
-      setError("This isn't snag-changes@1, snag-suggestions@1 or Jira keys. Paste Claude's JSON block (or lines like #12 ABC-123).");
+      setError("This isn't snag-changes@1, snag-suggestions@1, Jira keys or proposal links. Paste Claude's JSON block (or lines like #12 ABC-123 or SNAG-12 → proposal https://…).");
       return;
     }
     const parsed = format === "changes" ? parseChangesText(text) : parseSuggestionsText(text);
@@ -183,6 +192,23 @@ export function PasteFromClaudeDialog({
     }
   };
 
+  const proposalsToSet = (proposals?.links ?? []).filter((e) => byNumber.has(e.number) && byNumber.get(e.number)?.proposalUrl !== e.url);
+  const setProposals = async () => {
+    setBusy(true);
+    try {
+      const links = Object.fromEntries(proposalsToSet.map((r) => [String(r.number), r.url]));
+      const res = await postJson<{ updated: unknown[] }>(`/api/p/${slug}/proposal-links`, { links });
+      toast.success(`Set ${res.updated.length} proposal ${res.updated.length === 1 ? "link" : "links"}`);
+      onChanged();
+      reset();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't set the proposal links. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const needsUnlock =
     (preview?.kind === "changes" && !team && preview.rows.some((r) => r.needsTeam && r.warning === null)) || (preview?.kind === "jira" && !team);
   const pickedCount = preview?.kind === "changes" ? preview.rows.filter((r) => picked.has(r.id) && rowCanApply(r, team)).length : 0;
@@ -199,7 +225,8 @@ export function PasteFromClaudeDialog({
         <DialogHeader>
           <DialogTitle>{hint === "jira" ? "Paste Jira keys" : "Paste from Claude"}</DialogTitle>
           <DialogDescription>
-            Paste what Claude answered: a <code>snag-changes@1</code> or <code>snag-suggestions@1</code> JSON block, or Jira keys (<code>#12 ABC-123</code> per line). You&apos;ll see a preview first.
+            Paste what Claude or Cursor answered: a <code>snag-changes@1</code> or <code>snag-suggestions@1</code> JSON block, Jira keys (<code>#12 ABC-123</code> per line) or proposal
+            links (<code>SNAG-12 → proposal https://…</code>). You&apos;ll see a preview first.
           </DialogDescription>
         </DialogHeader>
 
@@ -240,6 +267,7 @@ export function PasteFromClaudeDialog({
         ) : null}
         {preview?.kind === "suggestions" ? <SuggestionsTable rows={preview.rows} valid={preview.valid} /> : null}
         {preview?.kind === "jira" && jira ? <JiraTable parsed={jira} issues={issues} byNumber={byNumber} /> : null}
+        {preview?.kind === "proposals" && proposals ? <ProposalsTable parsed={proposals} issues={issues} byNumber={byNumber} /> : null}
 
         {needsUnlock && !applied ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
@@ -285,6 +313,10 @@ export function PasteFromClaudeDialog({
           ) : preview?.kind === "suggestions" ? (
             <Button onClick={() => void addSuggestions()} disabled={busy || preview.valid === 0}>
               Add {preview.valid} {preview.valid === 1 ? "suggestion" : "suggestions"}
+            </Button>
+          ) : preview?.kind === "proposals" ? (
+            <Button onClick={() => void setProposals()} disabled={busy || proposalsToSet.length === 0} data-testid="set-proposals">
+              Set {proposalsToSet.length} {proposalsToSet.length === 1 ? "link" : "links"}
             </Button>
           ) : preview?.kind === "jira" ? (
             <Button onClick={() => void setKeys()} disabled={busy || !team || jiraKnown.length === 0}>

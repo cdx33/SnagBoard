@@ -4,6 +4,7 @@ import { screenKeySchema } from "@shared/package-schema";
 import { expectedSpecsSchema } from "@shared/expected-specs";
 import { issueElementSchema } from "@shared/element";
 import { jiraKeySchema } from "@/lib/jira";
+import { proposalUrlSchema } from "@shared/venn";
 
 /** Request contracts for `/api/p/[slug]/issues…` (B05). Used by the API routes and the step view. */
 
@@ -101,7 +102,7 @@ export const versionSchema = z.number().int().positive();
 
 export const patchIssueBodySchema = z
   .object({
-    /** Required, except when the body only sets `jiraKey` (SPEC §9). */
+    /** Required, except when the body only sets `jiraKey` and/or `proposalUrl` (SPEC §9). */
     version: versionSchema.optional(),
     elementName: elementNameSchema.optional(),
     /** B16 retarget: the new element (`null` clears it). B17: removes an attached Expected unless `expectedSpecs` is sent too. */
@@ -129,6 +130,8 @@ export const patchIssueBodySchema = z
     featureId: featureIdSchema.nullable().optional(),
     /** Team only. `null` clears the key. */
     jiraKey: jiraKeySchema.nullable().optional(),
+    /** B19: the Venn proposal review URL (anyone with the link); `null` removes it (team only). */
+    proposalUrl: proposalUrlSchema.nullable().optional(),
     /** Number of the original issue (SPEC §5); `null` = not a duplicate. */
     duplicateOf: z.number().int().min(1).max(1_000_000).nullable().optional(),
     /**
@@ -155,6 +158,7 @@ export const patchIssueBodySchema = z
       v.restore !== undefined ||
       v.featureId !== undefined ||
       v.jiraKey !== undefined ||
+      v.proposalUrl !== undefined ||
       v.duplicateOf !== undefined ||
       v.severityConfirmed !== undefined,
     "Nothing to change.",
@@ -162,7 +166,7 @@ export const patchIssueBodySchema = z
   .refine(
     (v) =>
       v.version !== undefined ||
-      (v.jiraKey !== undefined &&
+      ((v.jiraKey !== undefined || v.proposalUrl !== undefined) &&
         v.elementName === undefined &&
         v.element === undefined &&
         v.expectedSpecs === undefined &&
@@ -179,7 +183,7 @@ export const patchIssueBodySchema = z
         v.featureId === undefined &&
         v.duplicateOf === undefined &&
         v.severityConfirmed === undefined),
-    { message: "version is required (it may be left out only when the request just sets jiraKey).", path: ["version"] },
+    { message: "version is required (it may be left out only when the request just sets jiraKey and/or proposalUrl).", path: ["version"] },
   );
 export type PatchIssueBody = z.infer<typeof patchIssueBodySchema>;
 
@@ -261,3 +265,11 @@ export const jiraKeysBodySchema = z.object({
     .refine((r) => Object.keys(r).length <= 500, "At most 500 keys at once."),
 });
 export type JiraKeysBody = z.infer<typeof jiraKeysBodySchema>;
+
+/** B19: `POST /api/p/[slug]/proposal-links` — `{ "links": { "12": "https://…" } }` (Paste from Claude write-back). */
+export const proposalLinksBodySchema = z.object({
+  links: z
+    .record(z.string().regex(/^\d{1,9}$/, "Issue numbers look like 12"), proposalUrlSchema)
+    .refine((r) => Object.keys(r).length > 0 && Object.keys(r).length <= 1000, "Send 1 to 1000 links."),
+});
+export type ProposalLinksBody = z.infer<typeof proposalLinksBodySchema>;

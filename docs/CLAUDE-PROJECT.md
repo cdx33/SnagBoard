@@ -121,5 +121,5 @@ The same works through the API: `POST /api/p/<slug>/changes` with the header `x-
 | **Project update** | live link or ZIP | a short team update |
 | **Stand-up summary** | the data Copy adds or the live link | 8 lines for the stand-up |
 
-Each template's first line says what it expects. Handoff templates (Create Jira tickets, Fix in Cursor, Developer
+Each template's first line says what it expects. Handoff templates (Create Jira tickets, Fix with Venn proposal, Developer
 handoff) leave duplicates out.

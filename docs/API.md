@@ -77,7 +77,7 @@ gives an empty export). They only appear in the "Suggested" counter and on the i
 Exports are always fresh (`Cache-Control: no-store`). Links inside them are absolute and use the address you called.
 
 ### `GET /api/p/<slug>/export.md`
-Markdown snag report (`snag-report@9`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
+Markdown snag report (`snag-report@10`, format in `PACKAGE-FORMAT.md` §2). Ordered by category, screen position,
 issue number. "Expected (from Figma)" is the Expected a person attached to the issue; "Expected (unconfirmed)" is one
 attached automatically before B17 and not confirmed yet; no attachment = no Expected line (B17). Hidden duplicate
 screens are listed once after the header and their issues are left out. "Type" and "Feature" appear when the issue has one;
@@ -96,7 +96,7 @@ Response `200 text/markdown`, begins:
 - Exported: 2026-12-03 14:20 UTC · Round 2 · Filter: status=open · severity=P1,P2
 - Counts: 31 open (P1 4 · P2 19 · P3 8)
 
-<!-- snag-report@9 -->
+<!-- snag-report@10 -->
 ```
 
 ### `GET /api/p/<slug>/export.csv`
@@ -118,10 +118,10 @@ team-managed projects) → choose the file → pick the project → map `Summary
 Afterwards paste the new issue keys back with *Paste from Claude* / *Paste Jira keys* (or `POST …/jira-keys`).
 
 ### `GET /api/p/<slug>/export.json`
-Everything as `snag-export@8` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
+Everything as `snag-export@9` (zod schema: `shared/export-schema.ts`): `project`, whole-project `counts`,
 `categories`, **all** `screens` (image / thumb / annotations URLs, current build shot, compare tile URLs), the
 filtered `issues` with replies, links and the "expected" specs, and the project's `features` (status and states per
-platform, screens, open issues). `@8` adds issues' `expectedConfirmed` and `autoData` (`{expected?, feature?}` or `null`) and a top-level `hiddenScreens[]` (hidden duplicate screens: `{key, displayName, duplicateOf, duplicateOfName, note, markedAt, markedBy, stepUrl}`; their issues are left out). `@7` adds issues' `element` (the picked design node with its spec "from Figma", or `null`) and `links.figmaNode`. `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
+platform, screens, open issues). `@9` adds issues' `proposalUrl` (the Venn proposal review link or `null`, B19). `@8` adds issues' `expectedConfirmed` and `autoData` (`{expected?, feature?}` or `null`) and a top-level `hiddenScreens[]` (hidden duplicate screens: `{key, displayName, duplicateOf, duplicateOfName, note, markedAt, markedBy, stepUrl}`; their issues are left out). `@7` adds issues' `element` (the picked design node with its spec "from Figma", or `null`) and `links.figmaNode`. `@6` adds issues' `visualFacts` (SPEC §9.4, `null` for design-side or not yet measured). `@5` added issues' `duplicateOf` (number or `null`) and `duplicates` (numbers). `@4` adds issues' `feature` (`{key, name, kind}` or `null`) and `features[]`. `@3` added issues' `type` and `expectedSpecs`. `@2` added project `platforms`, screens' build shot and
 reviewed **per platform**, issues' `platforms[]` (status, resolved, last confirmed round), `assignee`, `lastSentAt`,
 `lastSentTo`, and counts per platform.
 
@@ -208,19 +208,24 @@ curl "<app>/c/<key>/issue/12.json"
 
 ### `GET /api/p/<slug>/send?template=<id>&onlyNew=true|false&<filters>`
 Link level. What **Send to… → Copy** gives: `{ "template", "onlyNew", "text", "numbers" }` (`no-store`). `text` is the
-template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@9`, `snag-tasks@7` for
-`fix-in-cursor`, `snag-features@1` for `feature-checklist` (filters don't apply), the live link's Markdown for
-`claude-project-update` and `triage`, or the JSON export). Handoff templates (`create-jira`, `fix-in-cursor`,
-`dev-handoff`) leave duplicates out.
+template's instructions (`prompts/send/<id>.md`), a `---` line, then the data (`snag-report@10`, `snag-features@1` for
+`feature-checklist` (filters don't apply), the live link's Markdown for `claude-project-update` and `triage`, or the
+JSON export). `fix-with-venn-proposal` is different: `text` is the finished task(s) (`snag-tasks@8`, SPEC §9.1) with the
+template's wording filled in, and these extra parameters apply: `vennPlatform=auto|ios|android|both` (auto = each
+issue's open platforms), `figma=1`, `issueLink=1`, `compare=<store>,<store>`, `submit=1`, `store=<key>` (overrides the
+project's Venn store; an invalid key gives `400`). The response then also has `platforms` (per issue) and `venn`
+(`{projectId, version, store, compareStores, platforms, team, issues}`) for the dialog. Handoff templates
+(`create-jira`, `fix-with-venn-proposal`, `dev-handoff`) leave duplicates out.
 `groupByFeature=true` (dev-handoff) adds one line asking to group the work by feature instead of by screen. `numbers` are the issues in it. With `onlyNew=true` an issue whose `lastSentTo`
 is this template and that has no edit, move, status change or reply since `lastSentAt` is left out.
 `GET /api/p/<slug>/send/templates` lists the templates (`id, title, description, data, track, onlyNew, groupByFeature, expects`); `expects` is a list of
 `send` (the data Copy adds), `zip` (an Export for Claude ZIP) and `live` (the live link).
 
-### `GET /api/p/<slug>/cursor.zip?<filters>`
-Link level. Fix in Cursor → Download for several issues (SPEC §9.1): a ZIP `snag-cursor-<slug>-<yyyymmdd>.zip` with
-`tasks.md` (the `fix-in-cursor` template + `snag-tasks@7` data, duplicates left out) and `SNAG-<n>.png` (the issue
-card) per issue, at most 50. Header `x-snag-numbers` lists the issues in it. Records nothing: the app posts to
+### `GET /api/p/<slug>/venn.zip?<filters>&<venn options>`
+Link level. Fix with Venn proposal → Download for several issues (SPEC §9.1): a ZIP `snag-venn-<slug>-<yyyymmdd>.zip`
+with `tasks.md` (the batch task, `snag-tasks@8`, same options as `send` above, duplicates left out) and the issue
+card per issue and task platform — `SNAG-<n>.png`, or `SNAG-<n>-ios.png` + `SNAG-<n>-android.png` when a task covers
+both — at most 50 issues. Header `x-snag-numbers` lists the issues in it. Records nothing: the app posts to
 `/sends` after the download starts.
 
 ### `GET /api/p/<slug>/cursor-rules.mdc`
@@ -229,7 +234,7 @@ shows it with Copy, Download and install steps.
 
 ### `POST /api/p/<slug>/sends`
 Browser (or passcode). Records a send: `{ "template", "numbers": [1, 2] }` (1–1000 numbers). Only the handoff templates
-(`create-jira`, `fix-in-cursor`, `dev-handoff`) record anything: `lastSentAt`/`lastSentTo` on those issues (not an
+(`create-jira`, `fix-with-venn-proposal`, `dev-handoff`; old sends may say `fix-in-cursor`) record anything: `lastSentAt`/`lastSentTo` on those issues (not an
 edit: `version` stays) and one `issues_sent` event. `{ "recorded": 2 }`.
 
 ---
@@ -334,7 +339,7 @@ deleted); human issues never are. Response `{ "restored": [31, 32] }`.
 
 ### `PATCH /api/p/<slug>/issues/<number>`
 Body fields, all optional but at least one: `elementName`, `body`, `severity` (`P1|P2|P3`), `geometry`
-(`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`,
+(`{x,y,w,h}`), `status` (`open|resolved|wont_fix`; allowed moves are in SPEC §5), `restore: true`, `jiraKey`, `proposalUrl`,
 `alsoOn` / `removeFrom` (`ios|android`; an issue keeps at least one platform), `assignee` (2–40 chars, `null` clears),
 `type` (`colour|font|spacing|missing|copy|layout|behaviour`, `null` clears), `element` (B16 retarget: the new element or
 `null`; `expectedSpecs` follows it, logged as `issue_edited`), `featureId` (catalogue feature id, `null` unlinks),
@@ -349,10 +354,12 @@ leaves the severity unconfirmed (SPEC §4). Issue JSON carries `severityConfirme
   issue where the move is allowed. `geometry` + `platform` + `buildShotId` on a build issue's other platform moves the
   pin there only (SPEC §6.2).
 
-- **`version` is required** (the issue's current `version`), **except** when the body only sets `jiraKey`.
+- **`version` is required** (the issue's current `version`), **except** when the body only sets `jiraKey` and/or `proposalUrl`.
   A stale `version` gives `409` with `error.latest`.
 - **`jiraKey`** is team only (passcode header or team cookie), upper-cased and checked (`ABC-123`); `null` clears it.
   A link holder gets `401`.
+- **`proposalUrl`** (B19): the Venn proposal's https review link (≤ 500 chars). Anyone with the link can set it;
+  clearing it (`null`) is team only (a link holder gets `401`). Logged as `proposals_linked`.
 - With the passcode header, no `Origin` is needed. Events are logged as by `api`.
 
 ```bash
@@ -374,6 +381,15 @@ come back in `missing` and are skipped.
 
 ```json
 { "updated": [ { "number": 12, "jiraKey": "ABC-123" } ], "missing": [99] }
+```
+
+### `POST /api/p/<slug>/proposal-links`
+Auth: **Browser** (anyone with the link, with a name) **or Passcode**. Sets many proposal links at once — what Paste from
+Claude uses for `SNAG-n → proposal <url>` lines (B19). Body `{ "links": { "12": "https://…", "14": "https://…" } }`
+(https only; 1–1000). Unchanged links are skipped; unknown numbers come back in `missing`. One `proposals_linked` event.
+
+```json
+{ "updated": [ { "number": 12, "proposalUrl": "https://…" } ], "unchanged": [14], "missing": [99] }
 ```
 
 ---
@@ -433,6 +449,6 @@ you get an empty `304` while nothing in the project changed. Browsers do this by
 | `POST /api/p/<slug>/rounds` | Team | Start a new round `{ "fromRound": 1 }` (`409` if the round already moved on). |
 | `POST /api/uploads` | Browser (team for imports) | Presigned upload URL: `{ "pathname", "contentType", "size", "clientPayload" }` → `{ "url", "headers", "publicUrl" }`. `PUT` the file to `url` with exactly those `headers`; the signature binds path, type and size (10 min). Import files are overwritable, build shots are not. Build shot paths: `projects/<id>/build/<key>-<platform>-<ms>.<png|jpg|webp>`, a stitched shot's parts add `-p1` … `-p6` before the extension (PNG/JPG/WebP, ≤ 15 MB each). |
 | `GET` · `PUT /api/storage/<key>` | Public · signed URL | **Local driver only** (dev and tests; `404` with R2): serves stored files and accepts presigned PUTs, like the R2 bucket. |
-| `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. `PATCH` also takes `platforms` (`["ios"]`, `["android"]` or both). Each registered screen may carry `designContext` (its design notes from the package's annotations). |
+| `POST /api/projects` · `GET /api/projects/lookup` · `PATCH/DELETE /api/projects/<id>` · `GET …/<id>/import`, `POST …/<id>/screens`, `POST …/<id>/finish` | Team | Create / look up / rename, archive, delete a project and the import wizard. `PATCH` also takes `platforms` (`["ios"]`, `["android"]` or both), `vennStoreKey` (the Venn store for UAT, lowercase `a-z0-9_-`, `null` clears) and `vennCompareStores` (≤ 10 keys) (B19). Each registered screen may carry `designContext` (its design notes from the package's annotations). |
 | `POST /api/projects/<id>/duplicate` · `POST /api/projects/<newId>/copy` | Team | Duplicate project (SPEC §10.1). First call: body `{name, options: {issues, buildShots, progress}}` → `201 {copy: {projectId, slug, name, done, copied, total, missing}}`. Then repeat the second call until `copy.done` is true (≈ 20 s of file copying per call; safe to repeat or resume). `409` for an unfinished import, `422` for issues without build shots. |
 | `GET` · `POST /api/inbox` · `DELETE /api/inbox/<packageId>` | Team (cookie or `x-snag-passcode`) | Packages waiting to import (from the database). `POST` registers a zip the packager already uploaded: body = `{ packageId, name, fileName, createdAt, screens, size, figmaUrl, url }`; `url` must be this app's storage URL of `inbox/<packageId>/<fileName>` and the stored size must match (`422` otherwise). Re-publishing replaces the entry. `DELETE` removes the entry and its files. |

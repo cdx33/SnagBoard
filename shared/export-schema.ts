@@ -6,13 +6,14 @@ import { visualFactsSchema } from "./visual-facts";
 import { FEATURE_KINDS, FEATURE_STATUSES } from "./features";
 
 /**
- * Machine-readable export — `snag-export@8` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
+ * Machine-readable export — `snag-export@9` (SPEC §9; @2 = per-platform data, B09; @3 = issue `type` + `expectedSpecs`, B10;
  * @4 = issue `feature` + project `features[]`, B11;
  * @5 = issue `duplicateOf` + `duplicates`, B12; @6 = issue `visualFacts`, B14;
  * @7 = issue `element` + `links.figmaNode`, B16;
- * @8 = issue `expectedConfirmed` + `autoData`, `hiddenScreens[]`, B17). Served by `GET /api/p/[slug]/export.json`.
+ * @8 = issue `expectedConfirmed` + `autoData`, `hiddenScreens[]`, B17;
+ * @9 = issue `proposalUrl`, B19). Served by `GET /api/p/[slug]/export.json`.
  */
-export const EXPORT_FORMAT = "snag-export@8";
+export const EXPORT_FORMAT = "snag-export@9";
 
 const platform = z.enum(PLATFORMS);
 const perPlatform = <T extends z.ZodType>(t: T) => z.object({ ios: t, android: t });
@@ -112,6 +113,8 @@ export const exportIssueSchema = z.object({
   duplicates: z.array(z.number().int().positive()),
   roundCreated: z.number().int().positive(),
   jiraKey: z.string().nullable(),
+  /** B19: the Venn proposal's review URL. */
+  proposalUrl: z.string().nullable(),
   assignee: z.string().nullable(),
   lastSentAt: isoOrNull,
   lastSentTo: z.string().nullable(),

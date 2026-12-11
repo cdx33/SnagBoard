@@ -15,7 +15,7 @@ export function OutputsCard({
   filters: DashboardFilters;
   isTeam: boolean;
   readOnly?: boolean;
-  project: { id: string; version: number; platforms: Platform[] };
+  project: { id: string; version: number; platforms: Platform[]; vennStoreKey: string | null; vennCompareStores: string[] };
   claude: { round: number; categories: { key: string; name: string }[]; features: { key: string; name: string }[] };
 }) {
   return (

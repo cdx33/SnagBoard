@@ -151,7 +151,7 @@ function draftStages(input: JourneyInput): Draft[] {
       return {
         id: "triage",
         state: "open",
-        reason: `${plural(notHandedOff, "open issue")} not sent to Jira or Cursor yet`,
+        reason: `${plural(notHandedOff, "open issue")} not sent to Jira or a Venn proposal yet`,
         actions: [
           { kind: "dialog", label: "Send to…", dialog: "send", template: "create-jira" },
           { kind: "mark", label: "Mark handed off", mark: "handed_off" },

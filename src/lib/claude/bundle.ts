@@ -22,7 +22,7 @@ export function claudeBundle(c: ClaudeDataset): ClaudeBundle {
   const files = planFiles(c, cards);
   const overview = renderOverview(c);
   const issues = renderIssues(c, cards);
-  // B17: the same issues as data-only Fix-in-Cursor tasks (snag-tasks@7, no steps; duplicates left out like every handoff).
+  // B17/B19: the same issues as data-only Fix with Venn proposal tasks (snag-tasks@8, no Task; duplicates left out like every handoff).
   const tasks = renderTasks({ ...c.data, issues: c.data.issues.filter((i) => i.duplicateOf === null) });
   const activity = renderActivity(c);
   const json = `${JSON.stringify(buildClaudeJson(c, cards, files))}\n`;

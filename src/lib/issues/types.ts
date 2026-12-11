@@ -30,6 +30,8 @@ export interface IssueDto {
   source: IssueSource;
   roundCreated: number;
   jiraKey: string | null;
+  /** B19: the Venn proposal's review URL (SPEC §4); null = none. */
+  proposalUrl: string | null;
   assignee: string | null;
   type: IssueType | null;
   /** The annotated element the issue was created over (SPEC §6.2 "Expected"); null when none. */

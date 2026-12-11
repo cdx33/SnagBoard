@@ -155,7 +155,7 @@ export async function renderHub(project: Project, key: string, appUrl: string, p
       const since = await parseHubSince(project, q.get("since"));
       const only = since ? new Set(await changedNumbersSince(project.id, since.at)) : null;
       const c = await loadClaudeData(project, filter, { mode: "full", since: null, cards: false, screens: false }, hubOpts(appUrl, { only }));
-      // Handoff tasks leave duplicates out (as Send → fix-in-cursor does).
+      // Handoff tasks leave duplicates out (as Send → fix-with-venn-proposal does).
       const data = { ...c.data, issues: c.data.issues.filter((i) => i.duplicateOf === null) };
       return pageOf(renderTasksPage({ base: b, c: { ...c, data }, params: keptParams(q), since, page: parsePage(q.get("page")) }));
     }

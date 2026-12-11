@@ -136,13 +136,16 @@ works" explains each stage.
    **Download ZIP** (or **Copy live link**) → in claude.ai attach it with the **Triage with Claude** template → paste
    Claude's `snag-changes@1` block into **Paste from Claude** → check the preview → **Apply** (one **Undo** per batch).
    Mark duplicates in the thread ("Mark as duplicate of #…"); they collapse under the original and aren't counted.
-8. **Hand off** with **Send to…** (dashboard, selected rows, or one issue): pick a task — Create Jira tickets, Fix in
-   Cursor, Dev handoff, Find duplicates, Triage with Claude, Project update, Stand-up or Client summary — then **Copy** (instructions + data), **Copy link**
+8. **Hand off** with **Send to…** (dashboard, selected rows, or one issue): pick a task — Create Jira tickets, Fix with
+   Venn proposal, Dev handoff, Find duplicates, Triage with Claude, Project update, Stand-up or Client summary — then **Copy** (instructions + data), **Copy link**
    or download. Handoffs remember what was sent, so "Only new or changed" sends just the rest next time.
    Templates live in `prompts/send/`.
-9. **Jira**: Send to… → Create Jira tickets (or download `export.csv` for Jira's CSV import) → paste the keys back with **Paste from Claude** (or **Paste Jira keys**).
-10. **New build**: **Start new round** → upload new build shots → **Start re-check** → Still there / Fixed for each issue.
-11. Done with a project: **Archive** it on the start page (read-only, exports still work; Restore any time).
+9. **Venn proposals** (store-config fixes): the team sets the project's **Venn store** (Dashboard → Outputs); **Fix with
+   Venn proposal** (thread, issue list, screen, feature) → Copy task → paste into Cursor with the Venn MCP and the
+   **Cursor rules** file → it drafts a UAT proposal → paste its `SNAG-n → proposal <url>` lines into **Paste from Claude**.
+10. **Jira**: Send to… → Create Jira tickets (or download `export.csv` for Jira's CSV import) → paste the keys back with **Paste from Claude** (or **Paste Jira keys**).
+11. **New build**: **Start new round** → upload new build shots → **Start re-check** → Still there / Fixed for each issue.
+12. Done with a project: **Archive** it on the start page (read-only, exports still work; Restore any time).
 
 ## 5. Develop locally
 Requires Node 24 (see `.nvmrc`; Node 22 also works).

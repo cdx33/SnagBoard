@@ -35,5 +35,7 @@ export const STATUS_CHIP: Record<IssueStatus, string> = {
 
 /** Jira key chip: neutral, so it never reads as a severity colour. */
 export const JIRA_CHIP = "rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-neutral-800 ring-1 ring-neutral-300";
+/** B19: the Venn proposal link chip (thread, issue lists). */
+export const PROPOSAL_CHIP = "rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-800 ring-1 ring-violet-200";
 
 export const SEVERITY_HELP = "P1 = broken or wrong content/function · P2 = visibly different from design · P3 = polish";
