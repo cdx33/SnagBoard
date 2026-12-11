@@ -1,0 +1,1 @@
+ALTER TABLE "build_shots" ADD COLUMN "stitch" jsonb;

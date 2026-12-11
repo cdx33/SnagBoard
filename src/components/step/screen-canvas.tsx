@@ -82,7 +82,10 @@ export interface ScreenCanvasProps {
   buildEmpty: ReactNode;
   /** Shown over the build pane (e.g. "Uploading…"). */
   buildBusy?: ReactNode;
-  onDropFile?: (file: File) => void;
+  /** Floating panel in the build pane (B18 Stitch tray). */
+  buildPanel?: ReactNode;
+  /** Every file of a drop (one = upload, several = stitch). */
+  onDropFiles?: (files: File[]) => void;
   /** Single column (narrow screens): which image to show. */
   narrow?: { target: CanvasTarget; switcher: ReactNode } | null;
   className?: string;
@@ -367,7 +370,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
 
   // ---------- drop ----------
   const [dropping, setDropping] = useState(false);
-  const dropProps = props.onDropFile
+  const dropProps = props.onDropFiles
     ? {
         onDragOver: (e: DragEvent) => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -377,10 +380,10 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         onDragLeave: () => setDropping(false),
         onDrop: (e: DragEvent) => {
           setDropping(false);
-          const file = e.dataTransfer.files[0];
-          if (!file) return;
+          const files = Array.from(e.dataTransfer.files);
+          if (!files.length) return;
           e.preventDefault();
-          props.onDropFile?.(file);
+          props.onDropFiles?.(files);
         },
       }
     : {};
@@ -493,6 +496,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           </div>
         </div>
       )}
+      {props.buildPanel}
       {props.buildBusy}
     </section>
   );
@@ -526,6 +530,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
             </>
           ))}
         </div>
+        {props.buildPanel}
         {props.buildBusy}
       </section>
     );

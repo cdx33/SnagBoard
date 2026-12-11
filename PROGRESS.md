@@ -27,6 +27,7 @@ Legend: `[ ]` not started · `[~]` in progress / blocked · `[x]` done
 | [x] | *(ad-hoc, no prompt file)* B15.2 | Duplicate project (team): rows + server-side R2 file copy, progress, resumable | B14, migration 0010 | Sonnet 5.5 | medium | off |
 | [x] | *(chat prompt, no file)* B16 | Precise element targeting: Figma element tree, hover/levels/snap/build mapping, element in issues + outputs | B15, migration 0012 | Opus 5.5 | high | **on** |
 | [x] | *(chat prompt)* B17 | Simpler comment form, Fix in Cursor tasks + Cursor rules, unconfirmed auto data, mark screen as duplicate | B16 merged, migration 0013 | Opus 5.5 | high | **on** |
+| [x] | *(chat prompt)* B18 | Stitch 2–6 screenshots into one long build shot (tray, seams, sticky bars, re-stitch); Fit width on long screens | B17 merged, migration 0014 | Opus 5.5 | high | **on** |
 
 **The build is complete (B01–B08).** B0R (R2 storage) is done and verified in production. B09 (platforms + Send to…),
 B10 (inspect & polish) and B10.1 (step-view fixes + UX pass) are built; since B10.1 their DB unit tests and the whole e2e
@@ -581,6 +582,31 @@ still points at an old endpoint — update it (ideally to a Neon `dev` branch). 
   number); the issue card PNG is the task's image.
 - 2026-12-10 · B17 · As in B16, DB unit tests and e2e ran on the local Postgres (`scripts/local-db.sh`); migration 0013 is additive
   (`IF NOT EXISTS`, `ADD VALUE IF NOT EXISTS`) and runs on deploy.
+- 2026-12-11 · B18 · **Keep sticky bars, Off** (user decision) = no band detection: the parts are joined by overlap only (the escape
+  hatch when detection grabbed real content or a screen has no fixed bars). The preview keeps both seam sets (bars cut / as-is), so the
+  toggle never loses manual seam changes; the saved `stitch` holds the active set.
+- 2026-12-11 · B18 · **Fit on long screens** (user decision): the default Fit (key `0`) fits the width on a screen taller than 1.5× the
+  viewport (`isLongScreen`), Fit screen otherwise; a picked zoom still sticks. Sync scroll is unchanged (relative position) and works with
+  stitched shots.
+- 2026-12-11 · B18 · **Order**: files of one drop / choice are sorted by name (natural order, `IMG_9` before `IMG_10`), then appended in
+  arrival order (paste one after another). A batch that would take the tray over 6 is refused whole ("Stitch up to 6 screenshots").
+  1 file without an open tray = a normal upload, as before.
+- 2026-12-11 · B18 · **Analysis**: every part is drawn at the stitched width and reduced to 96 grayscale columns at full row resolution
+  (columns averaged in JS — Chrome's canvas downscale blends neighbouring rows and moved band edges by 2 px). Bands = rows matching in every
+  part (≤ 10 % pixels > 24 levels apart, the rest ≤ 5 levels; ≤ 4 odd rows inside a band, ≥ 75 % matching, ≤ 25 % of a part). Overlap =
+  coarse search (~300 rows) inside the bottom 60 % of the upper part's content, refined on full rows; confidence = clear winner × absolute
+  match × vertical texture; mean diff > 12 → 0 px / confidence 0 ("No overlap found"). Runs in a module Worker (Turbopack bundles
+  `new Worker(new URL(…))`), main-thread fallback.
+- 2026-12-11 · B18 · **Storage**: parts keep their original files at `…/build/<key>-<platform>-<ts>-p<n>.<ext>` (same `<ts>` as the stitched
+  image; the upload route's build-shot rules apply). The server checks parts are under the project's `build/` prefix (not the screen's key:
+  a shot copied from a duplicate screen re-stitches with its original part files), the width, and that `stitchLayout` gives the image's
+  height (±1) ≤ 20 000. Duplicate project copies and remaps part files; Mark screen as duplicate copies `stitch` with a copied shot.
+- 2026-12-11 · B18 · **Re-stitch = a new build shot** (like Replace): pins on the old stitched shot stay on it ("On an older build shot");
+  editing in place would move normalised pins. Re-stitch reuses the stored parts (no upload).
+- 2026-12-11 · B18 · **Encoding**: PNG, else WebP 0.92 (when the browser really encodes WebP), else JPEG 0.9 — the first ≤ 15 MB; a canvas the
+  browser can't allocate gives "Your browser can't build an image this tall — use fewer screenshots or Chrome". Exports, cards, crops and
+  visual facts are unchanged (no format bump); the stitched shot is an ordinary build shot to them. Migration 0014 adds `build_shots.stitch`
+  (additive, runs on deploy). DB unit tests and e2e ran on the local Postgres (`scripts/local-db.sh`), as in B16/B17.
 ## Log
 <!-- Claude adds one line per finished prompt: date · prompt · commit · note -->
 - 2026-12-03 · B01 · PR #1 · Vercel preview green after env + framework fixes · Foundation: Next 16.5 app, Drizzle schema + first migration (applied to the dev

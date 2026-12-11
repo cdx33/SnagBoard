@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Annotations } from "@shared/package-schema";
 import { aspectDifference, hasAspectWarning } from "./aspect";
-import { buildShotPath, parseBuildShotPath } from "./build-shot";
+import { buildShotPartPath, buildShotPath, parseBuildShotPath } from "./build-shot";
 import { specLine, specsOf } from "@shared/expected-specs";
 import { countMatches, fontKey } from "./specs";
-import { fitScreenZoom, fitZoom, stepZoom } from "./zoom";
+import { fitScreenZoom, fitZoom, isLongScreen, stepZoom } from "./zoom";
 
 const PROJECT = "0b6a3c5e-3f1d-4b9a-9c1e-2d7f8a6b5c4d";
 
@@ -14,6 +14,14 @@ describe("build shot paths", () => {
     expect(path).toBe(`projects/${PROJECT}/build/101-530-android-1764770400000.jpg`);
     expect(parseBuildShotPath(path)).toEqual({ projectId: PROJECT, screenKey: "101-530", platform: "android" });
     expect(parseBuildShotPath(buildShotPath(PROJECT, "101-530", "ios", "image/png", 1764770400000))).toMatchObject({ platform: "ios" });
+  });
+
+  it("parses a stitched shot's part paths (B18), p1..p6 only", () => {
+    const part = buildShotPartPath(PROJECT, "101-530", "ios", "image/png", 1764770400000, 3);
+    expect(part).toBe(`projects/${PROJECT}/build/101-530-ios-1764770400000-p3.png`);
+    expect(parseBuildShotPath(part)).toEqual({ projectId: PROJECT, screenKey: "101-530", platform: "ios" });
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-ios-1764770400000-p7.png`)).toBeNull();
+    expect(parseBuildShotPath(`projects/${PROJECT}/build/101-530-ios-1764770400000-p0.png`)).toBeNull();
   });
 
   it("rejects other paths", () => {
@@ -90,8 +98,12 @@ describe("fit screen zoom", () => {
     expect(fitScreenZoom({ width: 494, height: 2000 }, { width: 430, height: 932 }, 932, 32)).toBeCloseTo(1);
     // Short pane: height wins.
     expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 932 }, 932, 32)).toBeCloseTo(0.5);
-    // Long screen: only the device viewport has to fit.
-    expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBeCloseTo(0.5);
+    // Slightly taller screen: only the device viewport has to fit.
+    expect(fitScreenZoom({ width: 2000, height: 530 }, { width: 430, height: 1300 }, 932, 32)).toBeCloseTo(0.5);
+    // Long screen (> 1.5× the viewport, B18): fit width, scroll vertically.
+    expect(fitScreenZoom({ width: 494, height: 530 }, { width: 430, height: 3000 }, 932, 32)).toBeCloseTo(1);
+    expect(isLongScreen(1398, 932)).toBe(false);
+    expect(isLongScreen(1399, 932)).toBe(true);
     // Small phone in a big pane: scales up (no tiny phone in grey).
     expect(fitScreenZoom({ width: 1000, height: 1000 }, { width: 375, height: 667 }, 667, 32)).toBeCloseTo(936 / 667);
   });

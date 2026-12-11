@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangleIcon, HistoryIcon, ImagePlusIcon, Maximize2Icon, RefreshCwIcon, UploadIcon } from "lucide-react";
+import { AlertTriangleIcon, HistoryIcon, ImagePlusIcon, LayersIcon, Maximize2Icon, RefreshCwIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
@@ -14,13 +14,26 @@ import type { StepBuildShot } from "@/lib/step/types";
 import { Lightbox, useLightbox } from "@/components/images/lightbox";
 import { compareModes, type LightboxImage } from "@/components/images/types";
 
-/** Build pane when there is no build shot: drop, choose or paste (SPEC §6.1). `readOnly` says why you can't. */
+/** "Stitched from 3 screenshots" (SPEC §6.1 Stitch). */
+export function stitchedLabel(shot: StepBuildShot): string | null {
+  return shot.stitch ? `Stitched from ${shot.stitch.parts.length} screenshots` : null;
+}
+
+/**
+ * Build pane when there is no build shot: drop, choose or paste (SPEC §6.1); 2–6 files at once go to the Stitch tray.
+ * On a long screen Stitch leads. `readOnly` says why you can't.
+ */
 export function BuildDropZone({
   onChoose,
+  onStitch,
+  long = false,
   readOnly,
   platform = null,
 }: {
   onChoose: () => void;
+  onStitch: () => void;
+  /** Long screen (taller than 1.5× the viewport): Stitch is the primary action. */
+  long?: boolean;
   readOnly: false | "narrow" | "archived";
   /** "iOS" when the project checks two platforms (the shot is for that one). */
   platform?: string | null;
@@ -46,11 +59,30 @@ export function BuildDropZone({
         <p className="text-muted-foreground text-sm">
           Drop a screenshot of the app here, choose a file, or paste it with <kbd className="font-sans">Ctrl/⌘ V</kbd>.
         </p>
+        {long ? <p className="text-sm font-medium text-indigo-700">Long screen — add 2–6 overlapping screenshots and stitch them.</p> : null}
       </div>
-      <Button variant="outline" onClick={onChoose}>
-        <UploadIcon /> Choose file
-      </Button>
-      <p className="text-muted-foreground text-xs">PNG, JPG or WebP · up to 15 MB</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {long ? (
+          <>
+            <Button onClick={onStitch}>
+              <LayersIcon /> Stitch screenshots
+            </Button>
+            <Button variant="outline" onClick={onChoose}>
+              <UploadIcon /> Choose file
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onChoose}>
+              <UploadIcon /> Choose file
+            </Button>
+            <Button variant="ghost" onClick={onStitch}>
+              <LayersIcon /> Stitch screenshots
+            </Button>
+          </>
+        )}
+      </div>
+      <p className="text-muted-foreground text-xs">PNG, JPG or WebP · up to 15 MB each · stitch 2–6 for a long screen</p>
     </div>
   );
 }
@@ -72,6 +104,7 @@ function HistoryList({
   platform,
   viewingId,
   onView,
+  onRestitch,
   design,
 }: {
   slug: string;
@@ -79,6 +112,8 @@ function HistoryList({
   platform: Platform;
   viewingId: string | null;
   onView: (shot: StepBuildShot | null) => void;
+  /** Absent when read-only. */
+  onRestitch: ((shot: StepBuildShot) => void) | null;
   /** The screen's design (Lightbox: design vs each shot). */
   design: LightboxImage;
 }) {
@@ -128,8 +163,14 @@ function HistoryList({
                   {formatDateTime(shot.createdAt)}
                   {shot.uploadedBy ? ` · ${shot.uploadedBy}` : ""}
                 </span>
+                {shot.stitch ? <span className="text-indigo-700">{stitchedLabel(shot)}</span> : null}
               </span>
             </button>
+            {shot.stitch && onRestitch ? (
+              <Button variant="ghost" size="xs" onClick={() => onRestitch(shot)} aria-label={`Re-stitch ${label(shot, i).toLowerCase()} build shot`}>
+                Re-stitch
+              </Button>
+            ) : null}
             <Button variant="ghost" size="icon-sm" aria-label={`Enlarge ${label(shot, i).toLowerCase()} build shot`} title="Enlarge" onClick={() => lightbox.open(i)}>
               <Maximize2Icon />
             </Button>
@@ -142,19 +183,26 @@ function HistoryList({
   );
 }
 
-/** Build pane header: older-shot banner, aspect warning, Replace and History (SPEC §6.1). */
+/** Build pane header: older-shot banner, aspect warning, stitched chip, Replace, Stitch… and History (SPEC §6.1). */
 export function BuildShotHeader({
   slug,
   screenKey,
   platform,
   viewing,
+  shown,
   aspectWarning,
   onBackToCurrent,
   onView,
   onReplace,
+  onStitch,
+  onRestitch,
   readOnly,
   design,
 }: {
+  /** The shot on the canvas (current or the older one being viewed). */
+  shown: StepBuildShot;
+  onStitch: () => void;
+  onRestitch: (shot: StepBuildShot) => void;
   design: LightboxImage;
   slug: string;
   screenKey: string;
@@ -187,10 +235,31 @@ export function BuildShotHeader({
           <TooltipContent>{ASPECT_WARNING}</TooltipContent>
         </Tooltip>
       ) : null}
+      {shown.stitch ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {readOnly ? (
+              <span className="flex items-center gap-1 text-indigo-700" tabIndex={0} data-testid="stitched-chip">
+                <LayersIcon className="size-3.5" /> Stitched · {shown.stitch.parts.length}
+              </span>
+            ) : (
+              <Button variant="ghost" size="xs" className="text-indigo-700" onClick={() => onRestitch(shown)} data-testid="stitched-chip">
+                <LayersIcon /> Stitched · {shown.stitch.parts.length}
+              </Button>
+            )}
+          </TooltipTrigger>
+          <TooltipContent>{stitchedLabel(shown)}{readOnly ? "" : " — click to re-stitch"}</TooltipContent>
+        </Tooltip>
+      ) : null}
       {readOnly ? null : (
-        <Button variant="ghost" size="xs" onClick={onReplace}>
-          <UploadIcon /> Replace build shot
-        </Button>
+        <>
+          <Button variant="ghost" size="xs" onClick={onReplace}>
+            <UploadIcon /> Replace build shot
+          </Button>
+          <Button variant="ghost" size="xs" onClick={onStitch} aria-label="Stitch screenshots" title="Stitch 2–6 screenshots of a long screen">
+            <LayersIcon /> <span className="hidden 2xl:inline">Stitch…</span>
+          </Button>
+        </>
       )}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
@@ -217,6 +286,14 @@ export function BuildShotHeader({
                 onView(shot);
                 setOpen(false);
               }}
+              onRestitch={
+                readOnly
+                  ? null
+                  : (shot) => {
+                      onRestitch(shot);
+                      setOpen(false);
+                    }
+              }
             />
           ) : null}
         </PopoverContent>

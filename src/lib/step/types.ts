@@ -1,4 +1,5 @@
 import type { OverlayTransform } from "@shared/expected-specs";
+import type { BuildShotStitch } from "@/lib/stitch/types";
 import type { Platform, ProjectStatus, VariantKind } from "@shared/constants";
 
 /** Step view data (B04). Plain JSON (dates as ISO strings) so server render and API polling match. */
@@ -34,6 +35,8 @@ export interface StepBuildShot {
   createdAt: string;
   /** Overlay alignment (SPEC §6.1 Align); null = not aligned. */
   overlay: OverlayTransform | null;
+  /** B18: parts and seams when stitched from several screenshots (SPEC §6.1 Stitch); null = one screenshot. */
+  stitch: BuildShotStitch | null;
 }
 
 /** "Light" screen: everything the step needs except annotation content. */

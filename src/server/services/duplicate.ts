@@ -1,4 +1,5 @@
 import "server-only";
+import type { BuildShotStitch } from "@/lib/stitch/types";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { PlatformState } from "@/lib/issues/platforms";
@@ -85,17 +86,22 @@ function ownKeys(storage: Storage, projectId: string, urls: readonly (string | n
   return [...keys].sort();
 }
 
+/** A build shot's files: the image and, when stitched (B18), its parts. */
+function shotUrls(b: { url: string; stitch: BuildShotStitch | null }): string[] {
+  return [b.url, ...(b.stitch?.parts.map((p) => p.url) ?? [])];
+}
+
 async function copyKeys(projectId: string): Promise<string[]> {
   const db = getDb();
   const [shots, screenRows] = await Promise.all([
     db
-      .select({ url: buildShots.url })
+      .select({ url: buildShots.url, stitch: buildShots.stitch })
       .from(buildShots)
       .innerJoin(screens, eq(buildShots.screenId, screens.id))
       .where(eq(screens.projectId, projectId)),
     db.select({ image: screens.imageUrl, thumb: screens.thumbUrl, annotations: screens.annotationsUrl }).from(screens).where(eq(screens.projectId, projectId)),
   ]);
-  return ownKeys(getStorage(), projectId, [...shots.map((s) => s.url), ...screenRows.flatMap((s) => [s.image, s.thumb, s.annotations])]);
+  return ownKeys(getStorage(), projectId, [...shots.flatMap(shotUrls), ...screenRows.flatMap((s) => [s.image, s.thumb, s.annotations])]);
 }
 
 const toStatus = (p: Pick<Project, "id" | "slug" | "name" | "copiedFrom">): DuplicateStatus => {
@@ -161,6 +167,7 @@ export async function startDuplicate(sourceId: string, body: DuplicateBody, by: 
     id: shotIds.get(b.id)!,
     screenId: screenNewIds.get(b.screenId)!,
     url: remap(b.url),
+    stitch: b.stitch ? { ...b.stitch, parts: b.stitch.parts.map((p) => ({ ...p, url: remap(p.url) })) } : null,
     round: round(b.round),
   }));
   const mapShot = (id: string) => shotIds.get(id) ?? null;
@@ -231,7 +238,7 @@ export async function startDuplicate(sourceId: string, body: DuplicateBody, by: 
     return screenId ? [{ ...o, id: randomUUID(), projectId: newId, screenId }] : [];
   });
 
-  const keys = ownKeys(storage, newId, [...screenInserts.flatMap((s) => [s.imageUrl, s.thumbUrl, s.annotationsUrl]), ...shotInserts.map((b) => b.url)]);
+  const keys = ownKeys(storage, newId, [...screenInserts.flatMap((s) => [s.imageUrl, s.thumbUrl, s.annotationsUrl]), ...shotInserts.flatMap(shotUrls)]);
   const copiedFrom: CopiedFrom = {
     projectId: source.id,
     name: source.name,
