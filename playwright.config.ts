@@ -1,7 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+import { testDatabaseUrl } from "./tests/db-guard";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${PORT}`;
+
+// e2e writes projects, issues and files: only ever to a local test database, never to DATABASE_URL (it can be production).
+const e2eDb = testDatabaseUrl(process.env, process.env.TEST_E2E_DATABASE_URL ? "TEST_E2E_DATABASE_URL" : "TEST_DATABASE_URL");
+if (!e2eDb) throw new Error("Refusing to run e2e: set TEST_DATABASE_URL (local Postgres; see scripts/local-db.sh). e2e never uses DATABASE_URL.");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -17,15 +22,17 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    // B18.2: Safari's image / canvas pipeline differs from Chromium's; only the stitch format spec runs there.
-    { name: "webkit", testMatch: /stitch-formats\.spec\.ts/, use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+    // B18.2: Safari's image / canvas pipeline differs from Chromium's; only the stitch specs for formats and temporary files run there.
+    { name: "webkit", testMatch: /stitch-(formats|temp-files)\.spec\.ts/, use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
     command: `npm run dev -- -p ${PORT}`,
     url: `${baseURL}/api/health`,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse a server that may have been started with another DATABASE_URL.
+    reuseExistingServer: false,
     timeout: 120_000,
     env: {
+      DATABASE_URL: e2eDb,
       // e2e never touches R2: files go to a local folder served by /api/storage (SPEC §3).
       STORAGE_DRIVER: "local",
       STORAGE_LOCAL_URL: `${baseURL}/api/storage`,
