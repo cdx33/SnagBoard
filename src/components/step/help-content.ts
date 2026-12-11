@@ -73,6 +73,12 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       { icon: CheckCircle2Icon, name: "Reviewed", description: "Mark the shown platform reviewed (or not).", keys: ["R"] },
       { icon: ArrowLeftRightIcon, name: "Mark reviewed & next", description: "Marks it, then the other platform or the next screen.", keys: [] },
       { icon: CopyIcon, name: "Paste a screenshot", description: "Adds the build shot for the shown platform.", keys: ["Ctrl/⌘", "V"] },
+      {
+        icon: LayersIcon,
+        name: "Stitch screenshots",
+        description: "Drop or choose 2–6 overlapping screenshots of a long screen; check the seams, then Use this.",
+        keys: [],
+      },
     ],
   },
   {

@@ -3,6 +3,7 @@ import { buildIssuesOnScreen, remeasureLater } from "../visual-facts";
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { parseDesignContext, sharedComponentNotes, type DesignContext, type SharedNote } from "@shared/design-context";
 import { LIMITS, PLATFORM_LABEL, PLATFORMS, type Platform } from "@shared/constants";
+import { stitchLayout, tooTall } from "@/lib/stitch/layout";
 import { buildShotPrefix, type AddBuildShotBody, type PatchBuildShotBody } from "@/lib/step/build-shot";
 import type { StepBuildShot, StepCategory, StepData, StepProject, StepScreen } from "@/lib/step/types";
 import { getStorage } from "../storage";
@@ -76,6 +77,7 @@ function toStepShot(b: Omit<typeof buildShots.$inferSelect, "overlayUpdatedAt">)
     uploadedBy: b.uploadedBy,
     createdAt: b.createdAt.toISOString(),
     overlay: b.overlay ?? null,
+    stitch: b.stitch ?? null,
   };
 }
 
@@ -118,6 +120,7 @@ export async function listStepScreens(projectId: string, opts: { hidden?: boolea
         createdAt: buildShots.createdAt,
         deletedAt: buildShots.deletedAt,
         overlay: buildShots.overlay,
+        stitch: buildShots.stitch,
       })
       .from(buildShots)
       .innerJoin(screens, eq(screens.id, buildShots.screenId))
@@ -248,6 +251,24 @@ export async function listBuildShots(project: Project, key: string, platform?: P
   return rows.map(toStepShot);
 }
 
+/**
+ * A stitched shot (SPEC §6.1 Stitch, B18): its parts are files of this project's build shots (a re-stitch of a shot copied
+ * from a duplicate screen reuses parts saved under the other screen's key), and the stitched image has exactly the size
+ * the parts and seams give.
+ */
+function assertStitch(project: Project, body: AddBuildShotBody): void {
+  const stitch = body.stitch!;
+  const storage = getStorage();
+  const prefix = buildShotPrefix(project.id);
+  if (!stitch.parts.every((p) => storage.keyFromUrl(p.url)?.startsWith(prefix))) {
+    throw new ApiError("unprocessable", "Every stitched screenshot must be a build shot file of this project.");
+  }
+  if (stitch.width !== body.width) throw new ApiError("unprocessable", "The stitched image's width doesn't match its screenshots.");
+  const { height } = stitchLayout(stitch);
+  if (tooTall(height)) throw new ApiError("unprocessable", `The stitched image is taller than ${LIMITS.stitchMaxHeight.toLocaleString("en")} px.`);
+  if (Math.abs(height - body.height) > 1) throw new ApiError("unprocessable", "The stitched image's height doesn't match its seams.");
+}
+
 /** Records an uploaded build shot for one platform (round = current round) and logs `build_shot_added`. */
 export async function addBuildShot(project: Project, key: string, body: AddBuildShotBody, by: string | null): Promise<StepBuildShot> {
   const platform = requirePlatform(project, body.platform);
@@ -255,10 +276,20 @@ export async function addBuildShot(project: Project, key: string, body: AddBuild
   if (!getStorage().keyFromUrl(body.url)?.startsWith(`${buildShotPrefix(project.id)}${key}-${platform}-`)) {
     throw new ApiError("unprocessable", `The file URL is not a ${PLATFORM_LABEL[platform]} build shot in this project's storage.`);
   }
+  if (body.stitch) assertStitch(project, body);
   const db = getDb();
   const [row] = await db
     .insert(buildShots)
-    .values({ screenId: screen.id, platform, round: project.currentRound, url: body.url, width: body.width, height: body.height, uploadedBy: by })
+    .values({
+      screenId: screen.id,
+      platform,
+      round: project.currentRound,
+      url: body.url,
+      width: body.width,
+      height: body.height,
+      uploadedBy: by,
+      stitch: body.stitch ?? null,
+    })
     .returning();
   await db.insert(events).values({
     projectId: project.id,

@@ -109,6 +109,10 @@ export const LIMITS = {
   replyBody: { min: 1, max: 2000 },
   buildShotMaxBytes: 15 * 1024 * 1024,
   buildShotTypes: ["image/png", "image/jpeg", "image/webp"],
+  /** B18 (SPEC §6.1 Stitch): parts per stitched build shot and the stitched image's max height (px). */
+  stitchMinParts: 2,
+  stitchMaxParts: 6,
+  stitchMaxHeight: 20_000,
   aspectWarnRatio: 0.15,
   boxDragThresholdPx: 8,
   moveDragThresholdPx: 4,

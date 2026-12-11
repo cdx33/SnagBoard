@@ -82,7 +82,10 @@ export interface ScreenCanvasProps {
   buildEmpty: ReactNode;
   /** Shown over the build pane (e.g. "Uploading…"). */
   buildBusy?: ReactNode;
-  onDropFile?: (file: File) => void;
+  /** Floating panel in the build pane (B18 Stitch tray). */
+  buildPanel?: ReactNode;
+  /** Every file of a drop (one = upload, several = stitch). */
+  onDropFiles?: (files: File[]) => void;
   /** Single column (narrow screens): which image to show. */
   narrow?: { target: CanvasTarget; switcher: ReactNode } | null;
   className?: string;
@@ -179,21 +182,46 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     [fitFor, paneWidth, setPrefs, visiblePanes],
   );
 
+  /** Where the user last was, as fractions of the scroll range (kept across layout and fit-zoom changes). */
+  const lastScroll = useRef({ fy: 0, fx: 0 });
+  const restoreScroll = useCallback(() => {
+    const { fy, fx } = lastScroll.current;
+    if (fy === 0 && fx === 0) return;
+    for (const el of visiblePanes()) {
+      const top = fy * (el.scrollHeight - el.clientHeight);
+      const left = fx * (el.scrollWidth - el.clientWidth);
+      expected.current.set(el, { top, left });
+      el.scrollTo({ top, left, behavior: "instant" });
+    }
+  }, [visiblePanes]);
+
   useLayoutEffect(() => {
     zoomRef.current = zoom;
+    if (pending.current.size === 0) {
+      // A fit zoom that changed with the pane's size (window resize, overlay ↔ side by side): stay at the same place.
+      restoreScroll();
+      return;
+    }
     for (const [el, pos] of pending.current) {
       expected.current.set(el, pos);
       el.scrollTo({ top: pos.top, left: pos.left, behavior: "instant" });
     }
     pending.current.clear();
-  }, [zoom]);
+  }, [zoom, restoreScroll]);
 
   // A new screen starts at the top.
   useLayoutEffect(() => {
+    lastScroll.current = { fy: 0, fx: 0 };
     for (const el of visiblePanes()) {
       el.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
   }, [design.url, visiblePanes]);
+
+  // Panes that mount when the layout changes (overlay ↔ side by side, narrow switch, first build shot)
+  // start where the user was, instead of at the top.
+  const narrowTarget = narrow?.target;
+  const hasBuild = build !== null;
+  useLayoutEffect(restoreScroll, [overlay, narrowTarget, hasBuild, restoreScroll]);
 
   // Ctrl/Cmd + wheel zooms around the cursor (non-passive so the browser doesn't zoom the page).
   const applyZoomRef = useRef(applyZoom);
@@ -248,6 +276,10 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
   // ---------- sync scroll ----------
   const onPaneScroll = useCallback(
     (src: HTMLDivElement) => {
+      lastScroll.current = {
+        fy: fraction(src.scrollTop, src.scrollHeight - src.clientHeight),
+        fx: fraction(src.scrollLeft, src.scrollWidth - src.clientWidth),
+      };
       const exp = expected.current.get(src);
       expected.current.delete(src);
       if (exp && Math.abs(exp.top - src.scrollTop) < 2 && Math.abs(exp.left - src.scrollLeft) < 2) return;
@@ -367,7 +399,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
 
   // ---------- drop ----------
   const [dropping, setDropping] = useState(false);
-  const dropProps = props.onDropFile
+  const dropProps = props.onDropFiles
     ? {
         onDragOver: (e: DragEvent) => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -377,10 +409,10 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
         onDragLeave: () => setDropping(false),
         onDrop: (e: DragEvent) => {
           setDropping(false);
-          const file = e.dataTransfer.files[0];
-          if (!file) return;
+          const files = Array.from(e.dataTransfer.files);
+          if (!files.length) return;
           e.preventDefault();
-          props.onDropFile?.(file);
+          props.onDropFiles?.(files);
         },
       }
     : {};
@@ -493,6 +525,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           </div>
         </div>
       )}
+      {props.buildPanel}
       {props.buildBusy}
     </section>
   );
@@ -526,6 +559,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
             </>
           ))}
         </div>
+        {props.buildPanel}
         {props.buildBusy}
       </section>
     );

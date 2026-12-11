@@ -377,17 +377,26 @@ test("toolbar Show: All / Open / Mine filter the pins", async ({ page, playwrigh
 });
 
 test("toolbar Zoom: Fit screen by default, − / + / menu, keys + − 0, Fit width", async ({ page }) => {
-  await open(page, PDP);
   const canvas = page.getByTestId("screen-canvas");
   const zoomOf = async () => Number(await canvas.getAttribute("data-zoom"));
   const zoomBtn = toolbar(page).getByRole("button", { name: /^Zoom: / });
+  // A 430 × 932 screen: Fit screen = one screen-height fits the pane (no tiny phone in grey).
+  await open(page, SPLASH);
   await expect(zoomBtn).toContainText("Fit");
   await expect.poll(zoomOf).toBeLessThan(1); // measured once the pane has its size
-  const fit = await zoomOf();
-  // Fit screen: one screen-height of the 430 × 932 viewport fits the pane (no tiny phone in grey).
+  const short = await zoomOf();
   const pane = await page.locator('[data-pane="design"]').boundingBox();
-  expect(932 * fit).toBeLessThanOrEqual(pane!.height);
-  expect(932 * fit).toBeGreaterThan(pane!.height * 0.6);
+  expect(932 * short).toBeLessThanOrEqual(pane!.height);
+  expect(932 * short).toBeGreaterThan(pane!.height * 0.6);
+
+  // B18: on a long screen (2000 px > 1.5 × 932) Fit fits the width (up to 100 %) and the design scrolls.
+  await open(page, PDP);
+  await expect(zoomBtn).toContainText("Fit");
+  const designPane = page.locator('[data-pane="design"]');
+  await expect
+    .poll(async () => (await zoomOf()) - Math.min(1, ((await designPane.evaluate((el) => el.clientWidth)) - 64) / 430))
+    .toBeCloseTo(0, 2);
+  const fit = await zoomOf();
   await tool(page, "Zoom in").click();
   await expect.poll(zoomOf).toBeGreaterThan(fit);
   await page.keyboard.press("0");

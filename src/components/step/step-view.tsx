@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
-import { PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type Platform } from "@shared/constants";
+import { LIMITS, PLATFORM_LABEL, POLL_INTERVAL_MS, UNDO_TOAST_MS, type Platform } from "@shared/constants";
 import { NameGate } from "@/components/app/name-gate";
 import { preloadScreenIssues } from "@/components/issues/use-screen-issues";
 import { useIssueWorkspace } from "@/components/issues/use-issue-workspace";
@@ -68,6 +68,10 @@ import { JourneyCompact, useJourney } from "@/components/journey/journey-compact
 import { NextStepBanner } from "@/components/journey/next-step-banner";
 import { screenStatus, SCREEN_STATUS_LABEL } from "@/lib/step/screen-status";
 import { useBuildShotUpload } from "./use-build-shot-upload";
+import { useStitch } from "./use-stitch";
+import { StitchTray } from "./stitch-tray";
+import { StitchDialog } from "./stitch-dialog";
+import { isLongScreen } from "@/lib/step/zoom";
 
 const NARROW_QUERY = "(max-width: 899px)";
 
@@ -326,22 +330,44 @@ export function StepView({
     },
     [mutate],
   );
-  const { uploading, start, gate } = useBuildShotUpload({ slug, projectId: project.id, onUploaded });
+  const { uploading, start, startStitched, gate } = useBuildShotUpload({ slug, projectId: project.id, onUploaded });
   // Archived projects are read-only for everyone (B08); small screens are read-only too (SPEC §11).
   const readOnly = narrow || archived;
+
+  // ---------- stitch (B18, SPEC §6.1 Stitch) ----------
+  const stitch = useStitch();
+  const { cancelTray, closeSession } = stitch;
+  const trayOpen = stitch.tray !== null;
+  /** Files from a drop, the file input or a paste: into the open tray, else 1 = upload, 2–6 = the tray. */
+  const takeFiles = useCallback(
+    (files: File[], target: StepScreen) => {
+      if (!files.length) return;
+      if (trayOpen) stitch.addFiles(files);
+      else if (files.length === 1) start(files[0]!, target, platformRef.current);
+      else if (files.length > LIMITS.stitchMaxParts) toast.error(`Stitch up to ${LIMITS.stitchMaxParts} screenshots.`);
+      else stitch.addFiles(files);
+    },
+    [start, stitch, trayOpen],
+  );
+  // Another screen or platform: the tray and the preview belong to the one they were opened on.
+  const stitchTarget = `${screen?.key}:${platform}`;
+  useEffect(() => {
+    cancelTray();
+    closeSession();
+  }, [stitchTarget, cancelTray, closeSession]);
 
   useEffect(() => {
     if (readOnly || !screen) return;
     const onPaste = (e: ClipboardEvent) => {
       if (isTypingTarget(e.target)) return;
-      const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-      if (!file) return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (!files.length) return;
       e.preventDefault();
-      start(file, screen, platformRef.current);
+      takeFiles(trayOpen ? files : files.slice(0, 1), screen);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [readOnly, screen, start]);
+  }, [readOnly, screen, takeFiles, trayOpen]);
 
   // ---------- specs ----------
   const annotations = useAnnotations(screen?.annotationsUrl ?? null);
@@ -855,6 +881,9 @@ export function StepView({
                   screenKey={screen.key}
                   platform={platform}
                   viewing={viewingShot}
+                  shown={shownShot ?? currentShot}
+                  onStitch={stitch.openTray}
+                  onRestitch={stitch.restitch}
                   aspectWarning={aspectWarning}
                   onBackToCurrent={() => setViewing(null)}
                   onView={(shot) => setViewing(shot ? { key: screen.key, shot } : null)}
@@ -869,11 +898,14 @@ export function StepView({
             <BuildDropZone
               platform={multi ? PLATFORM_LABEL[platform] : null}
               onChoose={() => fileInput.current?.click()}
+              onStitch={stitch.openTray}
+              long={isLongScreen(screen.frameH, project.viewportHeight)}
               readOnly={archived ? "archived" : narrow ? "narrow" : false}
             />
           }
           buildBusy={uploading === screen.key ? <UploadingNotice /> : null}
-          onDropFile={readOnly ? undefined : (file) => start(file, screen, platform)}
+          buildPanel={readOnly ? null : <StitchTray api={stitch} onAddFiles={() => fileInput.current?.click()} />}
+          onDropFiles={readOnly ? undefined : (files) => takeFiles(files, screen)}
           narrow={
             narrow
               ? {
@@ -955,15 +987,30 @@ export function StepView({
         ref={fileInput}
         type="file"
         accept={BUILD_SHOT_TYPES.join(",")}
+        multiple
         aria-label="Build shot file"
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (file) start(file, screen, platform);
+          takeFiles(files, screen);
         }}
       />
+      {stitch.session ? (
+        <StitchDialog
+          open
+          onOpenChange={(o) => (o ? undefined : stitch.closeSession())}
+          items={stitch.session.items}
+          initial={stitch.session.initial}
+          design={{ url: screen.imageUrl, width: screen.imageW, height: screen.imageH }}
+          onUse={async (upload) => {
+            const saved = await startStitched(upload, screen, platform);
+            if (saved) stitch.finished();
+            return saved;
+          }}
+        />
+      ) : null}
       <NameGate open={gate.open} onOpenChange={gate.onOpenChange} onDone={gate.onDone} />
       {issues.dialogs}
       <MapDialog

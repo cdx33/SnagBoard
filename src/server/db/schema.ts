@@ -28,6 +28,7 @@ import {
 import type { ImportPlan } from "@/lib/import/schemas";
 import type { PlatformState } from "@/lib/issues/platforms";
 import type { ExpectedSpecs, OverlayTransform } from "@shared/expected-specs";
+import type { BuildShotStitch } from "@/lib/stitch/types";
 import type { IssueElement } from "@shared/element";
 import { FEATURE_KINDS, FEATURE_SOURCES, type FeaturePlatformStates } from "@shared/features";
 import type { VisualFacts } from "@shared/visual-facts";
@@ -225,6 +226,8 @@ export const buildShots = pgTable(
     /** Overlay alignment (SPEC §6.1 Align): offset in design px + scale; null = not aligned. */
     overlay: jsonb().$type<OverlayTransform>(),
     overlayUpdatedAt: timestamp({ withTimezone: true }),
+    /** B18 (SPEC §6.1 Stitch): parts and seams of a stitched shot; null = a single screenshot. */
+    stitch: jsonb().$type<BuildShotStitch>(),
     createdAt: createdAt(),
     deletedAt: deletedAt(),
   },

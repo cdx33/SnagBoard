@@ -101,7 +101,7 @@ export async function markScreenDuplicate(
       continue;
     }
     const id = randomUUID();
-    copies.push({ id, screenId: original.id, platform: s.platform, round: s.round, url: s.url, width: s.width, height: s.height, uploadedBy: s.uploadedBy, overlay: s.overlay, overlayUpdatedAt: s.overlayUpdatedAt, createdAt: s.createdAt });
+    copies.push({ id, screenId: original.id, platform: s.platform, round: s.round, url: s.url, width: s.width, height: s.height, uploadedBy: s.uploadedBy, overlay: s.overlay, overlayUpdatedAt: s.overlayUpdatedAt, stitch: s.stitch, createdAt: s.createdAt });
     shotMap.set(s.id, id);
   }
   const mapShot = (id: string | null | undefined) => (id ? (shotMap.get(id) ?? id) : null);
